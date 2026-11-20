@@ -9,7 +9,9 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@prisma/client": "7",
     "next": "16.4.6",
+    "prisma": "7",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
@@ -29,6 +31,8 @@
     "unrs-resolver"
   ],
   "trustedDependencies": [
+    "@prisma/engines",
+    "prisma",
     "sharp",
     "unrs-resolver"
   ]
