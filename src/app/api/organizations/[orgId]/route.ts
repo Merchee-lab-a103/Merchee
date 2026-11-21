@@ -1,4 +1,4 @@
-// file: src/app/api/organizations/[orgId]/route.ts
+import { NextRequest } from "next/server";
 import { ok, parseBody } from "@/lib/api-stub";
 
 export async function PATCH(
