@@ -4,8 +4,16 @@ import { ok } from "@/lib/api-stub";
 
 export async function POST(
   _req: NextRequest,
-  { params }: { params: Promise<{ poId: string }> }
+  { params }: { params: Promise<{ poId: string }> },
 ) {
   const { poId } = await params;
-  return ok({ sourcePoId: poId, newPoId: "po_copy_01", status: "DRAFT", currentStep: 1 }, 201);
+  return ok(
+    {
+      sourcePoId: poId,
+      newPoId: "po_copy_01",
+      status: "DRAFT",
+      currentStep: 1,
+    },
+    201,
+  );
 }

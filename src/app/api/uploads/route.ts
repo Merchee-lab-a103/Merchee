@@ -13,6 +13,6 @@ export async function POST(req: NextRequest) {
       fileSize: file.size,
       mimeType: file.type,
     },
-    201
+    201,
   );
 }

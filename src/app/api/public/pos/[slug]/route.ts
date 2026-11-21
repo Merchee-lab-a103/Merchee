@@ -3,7 +3,7 @@ import { ok } from "@/lib/api-stub";
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: Promise<{ slug: string }> }
+  { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params;
   return ok({
@@ -17,7 +17,12 @@ export async function GET(
     standaloneProducts: [],
     subsections: [{ id: "sub_01", name: "IT Development" }],
     paymentMethods: [
-      { id: "pm_01", providerCode: "BCA", accountNumber: "5271984321", accountName: "Joachim Susatiyo" },
+      {
+        id: "pm_01",
+        providerCode: "BCA",
+        accountNumber: "5271984321",
+        accountName: "Joachim Susatiyo",
+      },
     ],
   });
 }

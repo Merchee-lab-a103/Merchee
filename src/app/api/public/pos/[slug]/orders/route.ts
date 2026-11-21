@@ -3,7 +3,7 @@ import { ok, parseBody } from "@/lib/api-stub";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ slug: string }> }
+  { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params;
   const body = await parseBody(req);
@@ -14,6 +14,6 @@ export async function POST(
       status: "UNPAID",
       ...body,
     },
-    201
+    201,
   );
 }

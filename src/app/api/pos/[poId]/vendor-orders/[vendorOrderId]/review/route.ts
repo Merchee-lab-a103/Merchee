@@ -3,9 +3,12 @@ import { ok, parseBody } from "@/lib/api-stub";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ poId: string; vendorOrderId: string }> }
+  { params }: { params: Promise<{ poId: string; vendorOrderId: string }> },
 ) {
   const { poId, vendorOrderId } = await params;
   const body = await parseBody<{ stars: number; review?: string }>(req);
-  return ok({ poId, vendorOrderId, stars: body.stars, review: body.review ?? "" }, 201);
+  return ok(
+    { poId, vendorOrderId, stars: body.stars, review: body.review ?? "" },
+    201,
+  );
 }

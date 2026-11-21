@@ -3,10 +3,13 @@ import { ok, fail, parseBody } from "@/lib/api-stub";
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: Promise<{ poId: string; orderId: string }> }
+  { params }: { params: Promise<{ poId: string; orderId: string }> },
 ) {
   const { poId, orderId } = await params;
-  const body = await parseBody<{ action: "APPROVE" | "REJECT"; rejectionReason?: string }>(req);
+  const body = await parseBody<{
+    action: "APPROVE" | "REJECT";
+    rejectionReason?: string;
+  }>(req);
 
   if (body.action === "REJECT" && !body.rejectionReason?.trim()) {
     return fail("Isi alasan penolakan.");

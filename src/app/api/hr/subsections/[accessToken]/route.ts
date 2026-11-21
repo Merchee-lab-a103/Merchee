@@ -3,7 +3,7 @@ import { ok } from "@/lib/api-stub";
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: Promise<{ accessToken: string }> }
+  { params }: { params: Promise<{ accessToken: string }> },
 ) {
   const { accessToken } = await params;
   return ok({
@@ -17,7 +17,12 @@ export async function GET(
     receivedConfirmed: false,
     packageSummary: [{ name: "Paket Staff", qty: 12 }],
     members: [
-      { orderId: "ord_01", buyerName: "Muhammad Garuda", items: "Kaos L Pendek, Tumbler", claimed: false },
+      {
+        orderId: "ord_01",
+        buyerName: "Muhammad Garuda",
+        items: "Kaos L Pendek, Tumbler",
+        claimed: false,
+      },
     ],
   });
 }

@@ -3,7 +3,7 @@ import { ok } from "@/lib/api-stub";
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: Promise<{ slug: string }> }
+  { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params;
   return ok({
@@ -19,11 +19,17 @@ export async function GET(
       sizeChangeDeadline: "2026-11-27T23:59:00+07:00",
       timeline: [
         { status: "UNPAID", timestamp: "2026-11-20T10:00:00+07:00" },
-        { status: "PENDING_VERIFICATION", timestamp: "2026-11-20T10:05:00+07:00" },
+        {
+          status: "PENDING_VERIFICATION",
+          timestamp: "2026-11-20T10:05:00+07:00",
+        },
         { status: "PAID", timestamp: "2026-11-20T12:30:00+07:00" },
       ],
       items: [
-        { name: "Paket Staff - Kaos Panitia", selectedOptions: { Ukuran: "L", Lengan: "Pendek" } },
+        {
+          name: "Paket Staff - Kaos Panitia",
+          selectedOptions: { Ukuran: "L", Lengan: "Pendek" },
+        },
         { name: "Tumbler (Satuan)", selectedOptions: {} },
       ],
       hrContact: {

@@ -3,7 +3,7 @@ import { ok } from "@/lib/api-stub";
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: Promise<{ poId: string }> }
+  { params }: { params: Promise<{ poId: string }> },
 ) {
   const { poId } = await params;
   return ok({
@@ -20,7 +20,12 @@ export async function GET(
       },
     ],
     arrivalChecklist: [
-      { productId: "prd_01", name: "Kaos Panitia", promisedQty: 164, receivedQty: 164 },
+      {
+        productId: "prd_01",
+        name: "Kaos Panitia",
+        promisedQty: 164,
+        receivedQty: 164,
+      },
     ],
   });
 }

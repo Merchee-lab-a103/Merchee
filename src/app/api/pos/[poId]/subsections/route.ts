@@ -3,7 +3,7 @@ import { ok, parseBody } from "@/lib/api-stub";
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: Promise<{ poId: string }> }
+  { params }: { params: Promise<{ poId: string }> },
 ) {
   const { poId } = await params;
   return ok([
@@ -20,12 +20,12 @@ export async function GET(
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ poId: string }> }
+  { params }: { params: Promise<{ poId: string }> },
 ) {
   const { poId } = await params;
   const body = await parseBody(req);
   return ok(
     { id: "sub_new", poId, hrAccessToken: `hr_tok_${Date.now()}`, ...body },
-    201
+    201,
   );
 }

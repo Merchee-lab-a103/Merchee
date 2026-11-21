@@ -4,7 +4,7 @@ import { ok, parseBody } from "@/lib/api-stub";
 
 export async function PUT(
   req: NextRequest,
-  { params }: { params: Promise<{ poId: string; productId: string }> }
+  { params }: { params: Promise<{ poId: string; productId: string }> },
 ) {
   const { poId, productId } = await params;
   const body = await parseBody<{

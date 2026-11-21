@@ -4,12 +4,16 @@ import { ok, parseBody } from "@/lib/api-stub";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ accessToken: string }> }
+  { params }: { params: Promise<{ accessToken: string }> },
 ) {
   const { accessToken } = await params;
   const body = await parseBody<{
     status: "RECEIVED" | "SHORTAGE";
-    shortages?: Array<{ productName: string; missingQty: number; note?: string }>;
+    shortages?: Array<{
+      productName: string;
+      missingQty: number;
+      note?: string;
+    }>;
   }>(req);
 
   return ok({

@@ -3,7 +3,7 @@ import { ok } from "@/lib/api-stub";
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: Promise<{ poId: string }> }
+  { params }: { params: Promise<{ poId: string }> },
 ) {
   const { poId } = await params;
   return ok({
@@ -12,8 +12,18 @@ export async function GET(
     totalCashOut: 12645000,
     netProfit: 4250000,
     cashInDetails: [
-      { itemName: "Paket Staff", soldQty: 133, unitPrice: 110000, total: 14630000 },
-      { itemName: "Crewneck (Satuan)", soldQty: 23, unitPrice: 98478, total: 2265000 },
+      {
+        itemName: "Paket Staff",
+        soldQty: 133,
+        unitPrice: 110000,
+        total: 14630000,
+      },
+      {
+        itemName: "Crewneck (Satuan)",
+        soldQty: 23,
+        unitPrice: 98478,
+        total: 2265000,
+      },
     ],
     cashOutDetails: [
       {

@@ -12,7 +12,12 @@ export async function GET() {
       status: "OPEN",
       currentStep: 2,
       orderDeadline: "2026-11-28T23:59:00+07:00",
-      stats: { totalOrders: 164, pendingVerification: 9, productCount: 5, packageCount: 1 },
+      stats: {
+        totalOrders: 164,
+        pendingVerification: 9,
+        productCount: 5,
+        packageCount: 1,
+      },
     },
   ]);
 }
@@ -30,6 +35,6 @@ export async function POST(req: NextRequest) {
       status: "DRAFT",
       currentStep: 1,
     },
-    201
+    201,
   );
 }

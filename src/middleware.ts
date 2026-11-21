@@ -11,7 +11,11 @@ const PUBLIC_PATHS = [
 ];
 
 function isPublicPath(pathname: string): boolean {
-  if (PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
+  if (
+    PUBLIC_PATHS.some(
+      (path) => pathname === path || pathname.startsWith(`${path}/`),
+    )
+  ) {
     return true;
   }
   // Halaman katalog publik PO (/po/[slug]) & API detail PO publik (/api/public/pos/[slug])
@@ -34,7 +38,9 @@ export function middleware(req: NextRequest) {
   if (pathname === "/login" && sessionCookie) {
     const rawCallback = req.nextUrl.searchParams.get("callbackUrl");
     const safeCallback =
-      rawCallback && rawCallback.startsWith("/") && !rawCallback.startsWith("//")
+      rawCallback &&
+      rawCallback.startsWith("/") &&
+      !rawCallback.startsWith("//")
         ? rawCallback
         : "/pilih-peran";
 
@@ -53,9 +59,12 @@ export function middleware(req: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: { code: "UNAUTHORIZED", message: "Silakan masuk terlebih dahulu." },
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Silakan masuk terlebih dahulu.",
+          },
         },
-        { status: 401 }
+        { status: 401 },
       );
     }
 

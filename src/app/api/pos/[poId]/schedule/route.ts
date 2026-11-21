@@ -3,7 +3,7 @@ import { ok, fail, parseBody } from "@/lib/api-stub";
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: Promise<{ poId: string }> }
+  { params }: { params: Promise<{ poId: string }> },
 ) {
   const { poId } = await params;
   const body = await parseBody<{

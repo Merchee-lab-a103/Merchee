@@ -3,7 +3,7 @@ import { ok, parseBody } from "@/lib/api-stub";
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: Promise<{ poId: string; methodId: string }> }
+  { params }: { params: Promise<{ poId: string; methodId: string }> },
 ) {
   const { poId, methodId } = await params;
   const body = await parseBody(req);
@@ -12,7 +12,7 @@ export async function PATCH(
 
 export async function DELETE(
   _req: NextRequest,
-  { params }: { params: Promise<{ poId: string; methodId: string }> }
+  { params }: { params: Promise<{ poId: string; methodId: string }> },
 ) {
   const { methodId } = await params;
   return ok({ deletedId: methodId });

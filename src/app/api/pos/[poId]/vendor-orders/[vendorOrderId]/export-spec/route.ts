@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: Promise<{ poId: string; vendorOrderId: string }> }
+  { params }: { params: Promise<{ poId: string; vendorOrderId: string }> },
 ) {
   const { vendorOrderId } = await params;
   return new NextResponse(`Rincian Ukuran & Desain Vendor ${vendorOrderId}`, {

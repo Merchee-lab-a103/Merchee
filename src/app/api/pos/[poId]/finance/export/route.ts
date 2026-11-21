@@ -3,7 +3,7 @@ import { parseBody } from "@/lib/api-stub";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ poId: string }> }
+  { params }: { params: Promise<{ poId: string }> },
 ) {
   const { poId } = await params;
   const body = await parseBody<{
@@ -17,11 +17,14 @@ export async function POST(
       ? "application/pdf"
       : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-  return new NextResponse(`Laporan Keuangan ${poId} (${(body.sections ?? []).join(", ")})`, {
-    status: 200,
-    headers: {
-      "Content-Type": contentType,
-      "Content-Disposition": `attachment; filename="laporan-keuangan-${poId}.${ext}"`,
+  return new NextResponse(
+    `Laporan Keuangan ${poId} (${(body.sections ?? []).join(", ")})`,
+    {
+      status: 200,
+      headers: {
+        "Content-Type": contentType,
+        "Content-Disposition": `attachment; filename="laporan-keuangan-${poId}.${ext}"`,
+      },
     },
-  });
+  );
 }

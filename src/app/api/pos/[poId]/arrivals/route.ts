@@ -3,11 +3,16 @@ import { ok, parseBody } from "@/lib/api-stub";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ poId: string }> }
+  { params }: { params: Promise<{ poId: string }> },
 ) {
   const { poId } = await params;
   const body = await parseBody<{
-    items: Array<{ productId: string; variantKey?: string; promisedQty: number; receivedQty: number }>;
+    items: Array<{
+      productId: string;
+      variantKey?: string;
+      promisedQty: number;
+      receivedQty: number;
+    }>;
     shortageNotes?: Array<{ subsectionId: string; note: string }>;
   }>(req);
 

@@ -17,7 +17,11 @@ export async function requireAuth() {
   if (!session?.user) {
     return {
       session: null,
-      errorResponse: fail("Silakan masuk terlebih dahulu.", 401, "UNAUTHORIZED"),
+      errorResponse: fail(
+        "Silakan masuk terlebih dahulu.",
+        401,
+        "UNAUTHORIZED",
+      ),
     };
   }
   return { session, errorResponse: null };
@@ -37,7 +41,11 @@ export async function requirePoOwner(poId: string) {
     return {
       session,
       po: null,
-      errorResponse: fail("Kamu tidak punya akses ke PO ini.", 403, "FORBIDDEN"),
+      errorResponse: fail(
+        "Kamu tidak punya akses ke PO ini.",
+        403,
+        "FORBIDDEN",
+      ),
     };
   }
 
@@ -66,7 +74,11 @@ export async function requireOrderOwner(orderId: string) {
     return {
       session,
       order: null,
-      errorResponse: fail("Kamu tidak punya akses ke pesanan ini.", 403, "FORBIDDEN"),
+      errorResponse: fail(
+        "Kamu tidak punya akses ke pesanan ini.",
+        403,
+        "FORBIDDEN",
+      ),
     };
   }
 
