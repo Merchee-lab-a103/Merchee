@@ -60,16 +60,20 @@ const buttonVariants = [
   "outline",
   "ghost",
   "destructive",
+  "dashed",
   "link",
 ] as const;
-const buttonSizes = ["xs", "sm", "default", "lg"] as const;
+const buttonSizes = ["xs", "sm", "md", "default", "lg"] as const;
 const badgeVariants = [
-  "default",
-  "secondary",
-  "outline",
-  "ghost",
+  "info",
+  "warning",
   "destructive",
+  "default",
+  "outline",
+  "secondary",
+  "ghost",
   "link",
+  "tag",
 ] as const;
 
 function Section({
@@ -115,8 +119,7 @@ export default function ComponentShowcase() {
         <h1 className="text-h1-mobile sm:text-h1">Cek komponen</h1>
       </header>
 
-      <Section
-        title="Button">
+      <Section title="Button">
         {buttonVariants.map((variant) => (
           <Row key={variant} label={`variant="${variant}"`}>
             {buttonSizes.map((size) => (
@@ -131,8 +134,7 @@ export default function ComponentShowcase() {
         ))}
       </Section>
 
-      <Section
-        title="Icon button">
+      <Section title="Icon button">
         <Row>
           {[
             { icon: X, label: "Tutup" },
@@ -150,40 +152,32 @@ export default function ComponentShowcase() {
               <Icon />
             </Button>
           ))}
-          <Button variant="secondary" size="icon" aria-label="Tambah">
+          <Button variant="dashed" size="icon" aria-label="Tambah">
             <Plus />
           </Button>
         </Row>
       </Section>
 
-      <Section
-        title="Badge">
-        <Row label="Variant bawaan shadcn">
+      <Section title="Badge">
+        <Row label="Variant">
           {badgeVariants.map((variant) => (
             <Badge key={variant} variant={variant}>
               {variant}
             </Badge>
           ))}
         </Row>
-        <Row label="Tone Merchee (contoh lewat className, nanti jadikan variant)">
-          <Badge className="bg-accent text-accent-foreground">✓ Lengkap</Badge>
-          <Badge className="bg-warning-tint text-warning">
-            Perlu konfirmasi
-          </Badge>
-          <Badge className="bg-destructive-tint text-destructive">
-            Kurang 1
-          </Badge>
+        <Row label="Contoh pemakaian">
+          <Badge variant="info">✓ Lengkap</Badge>
+          <Badge variant="warning">Perlu konfirmasi</Badge>
+          <Badge variant="destructive">Kurang 1</Badge>
           <Badge>Jahit &amp; sablon</Badge>
           <Badge variant="outline">Belum</Badge>
           <Badge variant="secondary">Vendor</Badge>
-          <Badge className="bg-accent text-accent-foreground min-w-11 justify-center font-extrabold">
-            XL
-          </Badge>
+          <Badge variant="tag">XL</Badge>
         </Row>
       </Section>
 
-      <Section
-        title="Input & Field">
+      <Section title="Input & Field">
         <FieldGroup className="grid gap-6 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="norek">Nomor rekening</FieldLabel>
@@ -206,8 +200,7 @@ export default function ComponentShowcase() {
         </FieldGroup>
       </Section>
 
-      <Section
-        title="Tabs (segmented)">
+      <Section title="Tabs (segmented)">
         <Tabs defaultValue="sinar-jaya">
           <TabsList>
             <TabsTrigger value="sinar-jaya">Sinar Jaya</TabsTrigger>
@@ -233,8 +226,7 @@ export default function ComponentShowcase() {
         </Tabs>
       </Section>
 
-      <Section
-        title="Switch">
+      <Section title="Switch">
         <Row>
           <div className="flex items-center gap-3">
             <Switch id="kaos" defaultChecked />
@@ -251,8 +243,7 @@ export default function ComponentShowcase() {
         </Row>
       </Section>
 
-      <Section
-        title="Card">
+      <Section title="Card">
         <div className="grid gap-4 sm:grid-cols-3">
           <Card>
             <CardHeader>
@@ -291,10 +282,11 @@ export default function ComponentShowcase() {
         </div>
       </Section>
 
-      <Section
-        title="Dialog (desktop)">
+      <Section title="Dialog (desktop)">
         <Dialog>
-          <DialogTrigger render={<Button variant="outline" />}>
+          <DialogTrigger
+            render={<Button variant="outline" className="self-start" />}
+          >
             Buka dialog &quot;Catat barang datang&quot;
           </DialogTrigger>
           <DialogContent>
@@ -318,10 +310,11 @@ export default function ComponentShowcase() {
         </Dialog>
       </Section>
 
-      <Section
-        title="Drawer / bottom sheet (HP)">
+      <Section title="Drawer / bottom sheet (HP)">
         <Drawer showSwipeHandle>
-          <DrawerTrigger render={<Button variant="outline" />}>
+          <DrawerTrigger
+            render={<Button variant="outline" className="self-start" />}
+          >
             Buka bottom sheet &quot;Ulasan vendor&quot;
           </DrawerTrigger>
           <DrawerContent>
@@ -331,7 +324,7 @@ export default function ComponentShowcase() {
                 Bantu PIC lain memilih vendor.
               </DrawerDescription>
             </DrawerHeader>
-            <div className="text-body-sm text-muted-foreground px-4">
+            <div className="text-body-sm text-muted-foreground px-5">
               Konten sheet (bintang & catatan).
             </div>
             <DrawerFooter>
@@ -344,8 +337,7 @@ export default function ComponentShowcase() {
         </Drawer>
       </Section>
 
-      <Section
-        title="Toast">
+      <Section title="Toast">
         <Row>
           <Button
             variant="outline"
@@ -378,8 +370,7 @@ export default function ComponentShowcase() {
         </Row>
       </Section>
 
-      <Section
-        title="Skeleton">
+      <Section title="Skeleton">
         <div className="flex flex-col gap-3">
           <Skeleton className="h-7 w-80 max-w-full" />
           <Skeleton className="h-3.5 w-60 max-w-full" />
