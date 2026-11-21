@@ -1,13 +1,466 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum Role {
+  PIC
+  BUYER
+  HR_BIDANG
+  VENDOR
+}
+
+enum PoTargetType {
+  STAFF
+  GENERAL
+}
+
+enum PoStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  COMPLETED
+}
+
+enum SampleStatus {
+  ACCEPTED
+  WAITING
+}
+
+enum PaymentProviderCode {
+  BCA
+  MANDIRI
+  BNI
+  BRI
+  GOPAY
+  OVO
+  DANA
+  QRIS
+}
+
+enum OrderStatus {
+  UNPAID
+  PENDING_VERIFICATION
+  REJECTED
+  PAID
+  SENT_TO_VENDOR
+  IN_PRODUCTION
+  READY_FOR_PICKUP
+  PICKED_UP
+}
+
+enum VendorOrderType {
+  MAIN_VENDOR
+  OTHER_VENDOR
+  ONLINE_STORE
+}
+
+enum VendorSendStatus {
+  NOT_SENT
+  SENT
+}
+
+enum VendorPaymentScheme {
+  DP_50
+  FULL
+  ONLINE_STORE
+}
+
+enum VendorPaymentStatus {
+  UNPAID
+  DP_PAID
+  PAID
+}
+
+enum DistributionStatus {
+  READY
+  SHORTAGE
+  COMPLETED
+}
+
+// ==========================================
+// BETTERAUTH CORE MODELS
+// ==========================================
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  roles         Role[]    @default([])
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sessions      Session[]
+  accounts      Account[]
+
+  // Relasi bisnis Merchee
+  organizations Organization[]
+  managedPos    PreOrder[]     @relation("PoPic")
+  orders        Order[]        @relation("BuyerOrders")
+  vendorProfile Vendor?
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@map("account")
+}
+
+model Verification {
+  id         String    @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime? @default(now())
+  updatedAt  DateTime? @updatedAt
+
+  @@map("verification")
+}
+
+// ==========================================
+// ORGANISASI & PRE-ORDER (PO)
+// ==========================================
+
+model Organization {
+  id          String     @id @default(cuid())
+  name        String
+  description String?
+  ownerId     String
+  owner       User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  pos         PreOrder[]
+
+  @@index([ownerId])
+}
+
+model PreOrder {
+  id                   String          @id @default(cuid())
+  organizationId       String
+  organization         Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  picId                String
+  pic                  User            @relation("PoPic", fields: [picId], references: [id], onDelete: Restrict)
+
+  title                String
+  publicSlug           String          @unique
+  targetType           PoTargetType    @default(STAFF)
+  status               PoStatus        @default(DRAFT)
+  currentStep          Int             @default(1) // 1..6 sesuai stepper
+
+  // Jadwal & Lokasi Pembagian
+  orderDeadline        DateTime?
+  sizeChangeDeadline   DateTime?
+  distributionDate     DateTime?
+  distributionLocation String?
+
+  publishedAt          DateTime?
+  closedAt             DateTime?
+  completedAt          DateTime?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  products             Product[]
+  packages             Package[]
+  subsections          Subsection[]
+  paymentMethods       PaymentMethod[]
+  orders               Order[]
+  vendorOrders         VendorOrder[]
+  arrivalRecords       ArrivalRecord[]
+
+  @@index([organizationId])
+  @@index([picId])
+  @@index([status])
+}
+
+// ==========================================
+// PRODUK, VARIAN, & PAKET
+// ==========================================
+
+model Product {
+  id             String           @id @default(cuid())
+  poId           String
+  po             PreOrder         @relation(fields: [poId], references: [id], onDelete: Cascade)
+
+  name           String
+  price          Int              // Harga jual satuan (Rupiah)
+  imageUrl       String?
+  designFileUrl  String?          // PDF / PNG / AI maks 20 MB untuk vendor
+  designFileName String?
+  designFileSize Int?
+
+  // Pengaturan Vendor per Barang (Langkah 4 dari 4)
+  vendorId       String?
+  vendor         Vendor?          @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  vendorName     String?
+  vendorSource   String?          // Contoh: Konveksi, Percetakan, Toko Online
+  costPerPiece   Int              @default(0) // Modal per pcs
+  sampleStatus   SampleStatus     @default(WAITING)
+
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  variants       ProductVariant[]
+  packageItems   PackageItem[]
+  orderItems     OrderItem[]
+  arrivalRecords ArrivalRecord[]
+
+  @@index([poId])
+}
+
+model ProductVariant {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  typeName  String   // Contoh: "Ukuran", "Lengan", "Warna"
+  options   String[] // Contoh: ["S", "M", "L", "XL", "XXL"]
+
+  @@index([productId])
+}
+
+model Package {
+  id           String        @id @default(cuid())
+  poId         String
+  po           PreOrder      @relation(fields: [poId], references: [id], onDelete: Cascade)
+  name         String
+  packagePrice Int
+  imageUrl     String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  items        PackageItem[]
+  orderItems   OrderItem[]
+
+  @@index([poId])
+}
+
+model PackageItem {
+  id        String  @id @default(cuid())
+  packageId String
+  package   Package @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity  Int     @default(1)
+
+  @@unique([packageId, productId])
+}
+
+// ==========================================
+// BIDANG (HR) & METODE PEMBAYARAN
+// ==========================================
+
+model Subsection {
+  id                 String             @id @default(cuid())
+  poId               String
+  po                 PreOrder           @relation(fields: [poId], references: [id], onDelete: Cascade)
+  name               String
+  hrName             String
+  hrWhatsapp         String
+  hrAccessToken      String             @unique @default(cuid())
+
+  // Status Pembagian & Konfirmasi HR
+  distributionStatus DistributionStatus @default(READY)
+  hrReceivedAt       DateTime?
+  shortageNotes      Json?              // Array laporan kekurangan barang dari HR / PIC
+
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  orders             Order[]
+
+  @@index([poId])
+}
+
+model PaymentMethod {
+  id            String              @id @default(cuid())
+  poId          String
+  po            PreOrder            @relation(fields: [poId], references: [id], onDelete: Cascade)
+  providerCode  PaymentProviderCode
+  accountNumber String
+  accountName   String
+  qrUrl         String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  orders        Order[]
+
+  @@index([poId])
+}
+
+// ==========================================
+// PESANAN PEMBELI & RIWAYAT STATUS
+// ==========================================
+
+model Order {
+  id               String               @id @default(cuid())
+  poId             String
+  po               PreOrder             @relation(fields: [poId], references: [id], onDelete: Cascade)
+  buyerId          String
+  buyer            User                 @relation("BuyerOrders", fields: [buyerId], references: [id], onDelete: Restrict)
+  subsectionId     String?
+  subsection       Subsection?          @relation(fields: [subsectionId], references: [id], onDelete: SetNull)
+
+  fullName         String
+  totalAmount      Int
+  status           OrderStatus          @default(UNPAID)
+
+  // Bukti Pembayaran
+  paymentMethodId  String?
+  paymentMethod    PaymentMethod?       @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
+  proofImageUrl    String?
+  proofUploadedAt  DateTime?
+  rejectionReason  String?
+
+  // Perubahan Ukuran & Klaim Pembagian
+  optionsUpdatedAt DateTime?
+  claimed          Boolean              @default(false)
+  claimedAt        DateTime?
+
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  items            OrderItem[]
+  statusHistory    OrderStatusHistory[]
+
+  @@unique([poId, buyerId]) // Satu pembeli satu pesanan aktif per PO (sesuai WBS)
+  @@index([poId, status])
+  @@index([subsectionId])
+}
+
+model OrderItem {
+  id                String   @id @default(cuid())
+  orderId           String
+  order             Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  packageId         String?  // Null jika dibeli satuan
+  package           Package? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  productId         String
+  product           Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity          Int      @default(1)
+  unitPriceSnapshot Int      // Menyimpan harga saat transaksi terjadi
+  selectedOptions   Json     // Contoh: { "Ukuran": "L", "Lengan": "Pendek" }
+
+  @@index([orderId])
+}
+
+model OrderStatusHistory {
+  id        String      @id @default(cuid())
+  orderId   String
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status    OrderStatus
+  note      String?
+  createdAt DateTime    @default(now())
+
+  @@index([orderId])
+}
+
+// ==========================================
+// VENDOR, PRODUKSI, BARANG DATANG, & ULASAN
+// ==========================================
+
+model Vendor {
+  id           String        @id @default(cuid())
+  userId       String?       @unique // Untuk login vendor di Sprint 2
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name         String
+  category     String        // Konveksi, Percetakan, Toko Online
+  bankAccount  String?
+  whatsapp     String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  products     Product[]
+  vendorOrders VendorOrder[]
+}
+
+model VendorOrder {
+  id                   String              @id @default(cuid())
+  poId                 String
+  po                   PreOrder            @relation(fields: [poId], references: [id], onDelete: Cascade)
+  vendorId             String?
+  vendor               Vendor?             @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  vendorName           String
+  vendorType           VendorOrderType     @default(MAIN_VENDOR)
+
+  bankAccount          String?
+  totalCost            Int
+  dpAmount             Int                 @default(0)
+  paymentScheme        VendorPaymentScheme @default(DP_50)
+
+  sendStatus           VendorSendStatus    @default(NOT_SENT)
+  sentAt               DateTime?
+
+  paymentStatus        VendorPaymentStatus @default(UNPAID)
+  dpProofUrl           String?
+  finalProofUrl        String?
+
+  productionStage      String?
+  estimatedArrivalDate DateTime?
+
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  review               VendorReview?
+
+  @@index([poId])
+}
+
+model VendorReview {
+  id            String      @id @default(cuid())
+  vendorOrderId String      @unique
+  vendorOrder   VendorOrder @relation(fields: [vendorOrderId], references: [id], onDelete: Cascade)
+  stars         Int         // 1..5
+  review        String?
+  createdAt     DateTime    @default(now())
+}
+
+model ArrivalRecord {
+  id          String   @id @default(cuid())
+  poId        String
+  po          PreOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variantKey  String?  // Contoh: "L / Pendek"
+  promisedQty Int
+  receivedQty Int
+  recordedAt  DateTime @default(now())
+
+  @@index([poId])
 }
