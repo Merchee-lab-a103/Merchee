@@ -2,6 +2,7 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { fail } from "@/lib/api-stub";
+import { prisma } from "@/lib/prisma";
 
 export async function getServerSession() {
   return auth.api.getSession({
@@ -27,17 +28,40 @@ export async function requireAuth() {
   return { session, errorResponse: null };
 }
 
-/**
- * Stub Guard PIC: memastikan user sudah login, tanpa query database
- */
-export async function requirePoOwner(poId: string) {
+/** Memastikan sesi aktif milik pengguna dengan peran PIC. */
+export async function requirePic() {
   const { session, errorResponse } = await requireAuth();
+  if (errorResponse || !session) return { session: null, errorResponse };
+
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { roles: true },
+  });
+  if (!user?.roles.includes("PIC")) {
+    return {
+      session: null,
+      errorResponse: fail("Akses ini khusus untuk PIC.", 403, "FORBIDDEN"),
+    };
+  }
+  return { session, errorResponse: null };
+}
+
+/** Memastikan PO ada dan dimiliki oleh PIC aktif. */
+export async function requirePoOwner(poId: string) {
+  const { session, errorResponse } = await requirePic();
   if (errorResponse || !session) {
     return { session: null, po: null, errorResponse };
   }
 
-  // Opsional: gunakan ID "forbidden" untuk simulasi tampilan 403 di UI
-  if (poId === "forbidden") {
+  const po = await prisma.preOrder.findUnique({ where: { id: poId } });
+  if (!po) {
+    return {
+      session,
+      po: null,
+      errorResponse: fail("PO tidak ditemukan.", 404, "NOT_FOUND"),
+    };
+  }
+  if (po.picId !== session.user.id) {
     return {
       session,
       po: null,
@@ -48,17 +72,7 @@ export async function requirePoOwner(poId: string) {
       ),
     };
   }
-
-  return {
-    session,
-    po: {
-      id: poId,
-      picId: session.user.id,
-      title: "Merch Staff COMPFEST 18",
-      status: "DRAFT",
-    },
-    errorResponse: null,
-  };
+  return { session, po, errorResponse: null };
 }
 
 /**

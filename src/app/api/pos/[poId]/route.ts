@@ -1,48 +1,84 @@
 import { NextRequest } from "next/server";
-import { ok, parseBody } from "@/lib/api-stub";
+import { ok, fail, parseBody } from "@/lib/api-stub";
 import { requirePoOwner } from "@/lib/auth-session";
+import { prisma } from "@/lib/prisma";
+import {
+  isDraft,
+  poNotEditable,
+  publishReadiness,
+  validNonEmptyString,
+} from "@/lib/po-api";
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: Promise<{ poId: string }> },
+  { params }: RouteContext<"/api/pos/[poId]">,
 ) {
   const { poId } = await params;
-
   const { errorResponse } = await requirePoOwner(poId);
   if (errorResponse) return errorResponse;
-
+  const po = await prisma.preOrder.findUniqueOrThrow({
+    where: { id: poId },
+    include: {
+      organization: true,
+      paymentMethods: true,
+      _count: {
+        select: { products: true, packages: true, paymentMethods: true },
+      },
+    },
+  });
   return ok({
-    id: poId,
-    title: "Merch Staff COMPFEST 18",
-    organizationName: "COMPFEST 18",
-    targetType: "STAFF",
-    status: "DRAFT",
-    currentStep: 1,
-    publicSlug: "merch-staff-compfest-18",
+    ...po,
     schedule: {
-      orderDeadline: "2026-11-28T23:59:00+07:00",
-      sizeChangeDeadline: "2026-11-27T23:59:00+07:00",
-      distributionDate: "2026-12-10",
-      distributionLocation: "Sekretariat COMPFEST, Gedung Baru Fasilkom UI",
+      orderDeadline: po.orderDeadline,
+      sizeChangeDeadline: po.sizeChangeDeadline,
+      distributionDate: po.distributionDate,
+      distributionLocation: po.distributionLocation,
     },
-    publishReadiness: {
-      hasProductsOrPackages: true,
-      hasSchedule: true,
-      hasPaymentMethods: true,
-      missingItems: [],
+    catalogSummary: {
+      productCount: po._count.products,
+      packageCount: po._count.packages,
     },
+    publishReadiness: publishReadiness(po),
   });
 }
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: Promise<{ poId: string }> },
+  { params }: RouteContext<"/api/pos/[poId]">,
 ) {
   const { poId } = await params;
+  const { po, errorResponse } = await requirePoOwner(poId);
+  if (errorResponse || !po) return errorResponse!;
+  if (!isDraft(po)) return poNotEditable();
+  const body = await parseBody<{ title?: unknown; currentStep?: unknown }>(req);
+  const data: { title?: string; currentStep?: number } = {};
+  if (body.title !== undefined) {
+    if (!validNonEmptyString(body.title)) return fail("Judul PO tidak valid.");
+    data.title = body.title.trim();
+  }
+  if (body.currentStep !== undefined) {
+    if (
+      typeof body.currentStep !== "number" ||
+      !Number.isInteger(body.currentStep) ||
+      body.currentStep < 1 ||
+      body.currentStep > 6
+    )
+      return fail("currentStep harus bernilai 1 sampai 6.");
+    data.currentStep = body.currentStep;
+  }
+  if (!Object.keys(data).length)
+    return fail("Tidak ada data yang dapat diperbarui.");
+  return ok(await prisma.preOrder.update({ where: { id: poId }, data }));
+}
 
-  const { errorResponse } = await requirePoOwner(poId);
-  if (errorResponse) return errorResponse;
-
-  const body = await parseBody<{ title?: string; currentStep?: number }>(req);
-  return ok({ id: poId, ...body });
+export async function DELETE(
+  _req: NextRequest,
+  { params }: RouteContext<"/api/pos/[poId]">,
+) {
+  const { poId } = await params;
+  const { po, errorResponse } = await requirePoOwner(poId);
+  if (errorResponse || !po) return errorResponse!;
+  if (!isDraft(po)) return poNotEditable();
+  await prisma.preOrder.delete({ where: { id: poId } });
+  return ok({ deletedId: poId });
 }

@@ -4,9 +4,14 @@ export function ok<T>(data: T, status = 200) {
   return NextResponse.json({ success: true, data }, { status });
 }
 
-export function fail(message: string, status = 400, code = "BAD_REQUEST") {
+export function fail(
+  message: string,
+  status = 400,
+  code = "BAD_REQUEST",
+  details?: Record<string, unknown>,
+) {
   return NextResponse.json(
-    { success: false, error: { code, message } },
+    { success: false, error: { code, message, ...details } },
     { status },
   );
 }
