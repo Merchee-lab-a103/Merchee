@@ -1,12 +1,35 @@
-import { ok } from "@/lib/api-stub";
+import { fail, ok } from "@/lib/api-stub";
+import { requireAuth } from "@/lib/auth-session";
+import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  return ok({
-    id: "usr_01",
-    name: "Joachim Susatiyo",
-    email: "joachim@example.com",
-    image: null,
-    roles: ["PIC", "BUYER"],
-    organizations: [{ id: "org_01", name: "COMPFEST 18" }],
+  const { session, errorResponse } = await requireAuth();
+  if (errorResponse || !session) return errorResponse;
+
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      image: true,
+      roles: true,
+      organizations: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+    },
   });
+
+  if (!user) {
+    return fail(
+      "Sesi tidak lagi valid. Silakan masuk kembali.",
+      401,
+      "UNAUTHORIZED",
+    );
+  }
+
+  return ok(user);
 }

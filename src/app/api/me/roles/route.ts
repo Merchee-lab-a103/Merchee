@@ -1,9 +1,57 @@
 import { NextRequest } from "next/server";
-import { ok, parseBody } from "@/lib/api-stub";
+import { fail, ok, parseBody } from "@/lib/api-stub";
+import { requireAuth } from "@/lib/auth-session";
+import { prisma } from "@/lib/prisma";
+
+const SELF_ASSIGNABLE_ROLES = ["PIC", "BUYER"] as const;
+type SelfAssignableRole = (typeof SELF_ASSIGNABLE_ROLES)[number];
+
+function isSelfAssignableRole(role: unknown): role is SelfAssignableRole {
+  return (
+    typeof role === "string" &&
+    SELF_ASSIGNABLE_ROLES.includes(role as SelfAssignableRole)
+  );
+}
 
 export async function POST(req: NextRequest) {
-  const body = await parseBody<{
-    role: "PIC" | "BUYER" | "HR_BIDANG" | "VENDOR";
-  }>(req);
-  return ok({ addedRole: body.role ?? "BUYER", roles: ["PIC", "BUYER"] }, 201);
+  const { session, errorResponse } = await requireAuth();
+  if (errorResponse || !session) return errorResponse;
+
+  const body = await parseBody<{ role?: unknown }>(req);
+  if (!isSelfAssignableRole(body.role)) {
+    return fail("Peran hanya dapat berupa PIC atau BUYER.");
+  }
+
+  const role = body.role;
+  const updateResult = await prisma.user.updateMany({
+    where: {
+      id: session.user.id,
+      NOT: {
+        roles: {
+          has: role,
+        },
+      },
+    },
+    data: {
+      roles: {
+        push: role,
+      },
+    },
+  });
+
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { roles: true },
+  });
+
+  if (!user) {
+    return fail(
+      "Sesi tidak lagi valid. Silakan masuk kembali.",
+      401,
+      "UNAUTHORIZED",
+    );
+  }
+
+  const added = updateResult.count === 1;
+  return ok({ role, added, roles: user.roles }, added ? 201 : 200);
 }
