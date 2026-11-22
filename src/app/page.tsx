@@ -1,386 +1,76 @@
-"use client";
-import * as React from "react";
+import { PublicShell } from "@/components/public-shell";
 import {
-  ChevronLeft,
-  ChevronRight,
-  Ellipsis,
-  Menu,
-  Plus,
-  X,
-} from "lucide-react";
+  GoogleSignInButton,
+  GoogleSignInPlaceholder,
+} from "@/components/google-sign-in-button";
+import { Suspense } from "react";
+import { CountUp } from "@/components/count-up";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { toast } from "@/components/ui/toast";
+const stats = [
+  { label: "Kaos · ukuran M", value: 52, suffix: "pcs" },
+  { label: "Lunas", value: 133, total: "/ 164", animate: true },
+  { label: "Bidang selesai", value: 5, total: "/ 8", animate: true },
+];
 
-const buttonVariants = [
-  "default",
-  "secondary",
-  "outline",
-  "ghost",
-  "destructive",
-  "dashed",
-  "link",
-] as const;
-const buttonSizes = ["xs", "sm", "md", "default", "lg"] as const;
-const badgeVariants = [
-  "info",
-  "warning",
-  "destructive",
-  "default",
-  "outline",
-  "secondary",
-  "ghost",
-  "link",
-  "tag",
-] as const;
+// Muncul pelan dari bawah saat halaman dibuka (kelas dari tw-animate-css)
+const enter =
+  "motion-safe:animate-in fade-in slide-in-from-bottom-4 duration-700 ease-out fill-mode-both";
 
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
+export default function HomePage() {
   return (
-    <section className="bg-card shadow-card flex flex-col gap-4 rounded-xl border p-6">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-h5">{title}</h2>
-      </div>
-      {children}
-    </section>
-  );
-}
+    <PublicShell>
+      <main className="mx-auto grid w-full max-w-280 flex-1 content-start items-center gap-7 sm:content-center sm:gap-10 sm:pb-16 lg:grid-cols-2">
+        {/* Kolom kiri: judul besar */}
+        <section className="flex flex-col gap-8 pt-3 sm:pt-0">
+          <div className={`flex flex-col gap-3 sm:gap-4 ${enter}`}>
+            <h1 className="text-[38px] leading-[1.06] font-extrabold tracking-[-0.035em] sm:text-[58px] sm:leading-[1.04]">
+              Buka PO merch tanpa{" "}
+              <span className="text-primary">spreadsheet</span>
+            </h1>
+            <p className="text-body-lg text-foreground-secondary max-w-125 sm:text-[18px] sm:leading-[1.55]">
+              Pesan, bayar, rekap ke vendor, pembagian, sampai pembukuan di satu
+              tempat.
+            </p>
+          </div>
 
-function Row({
-  label,
-  children,
-}: {
-  label?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      {label && (
-        <span className="text-caption text-muted-foreground font-bold tracking-wide uppercase">
-          {label}
-        </span>
-      )}
-      <div className="flex flex-wrap items-center gap-3">{children}</div>
-    </div>
-  );
-}
-
-export default function ComponentShowcase() {
-  return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-10 sm:px-8">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-h1-mobile sm:text-h1">Cek komponen</h1>
-      </header>
-
-      <Section title="Button">
-        {buttonVariants.map((variant) => (
-          <Row key={variant} label={`variant="${variant}"`}>
-            {buttonSizes.map((size) => (
-              <Button key={size} variant={variant} size={size}>
-                Kirim penawaran ({size})
-              </Button>
+          {/* Angka sesuai prototype */}
+          <dl className={`hidden grid-cols-3 gap-3 sm:grid ${enter} delay-150`}>
+            {stats.map((s) => (
+              <div
+                key={s.label}
+                className="bg-card shadow-card flex flex-col gap-1 rounded-lg border p-4"
+              >
+                <dt className="text-label text-muted-foreground">{s.label}</dt>
+                <dd className="text-[26px] leading-tight font-extrabold tracking-tight">
+                  {s.animate ? <CountUp to={s.value} /> : s.value} {s.suffix}
+                  {s.total && (
+                    <span className="text-body-sm text-muted-foreground font-semibold">
+                      {s.total}
+                    </span>
+                  )}
+                </dd>
+              </div>
             ))}
-            <Button variant={variant} disabled>
-              Disabled
-            </Button>
-          </Row>
-        ))}
-      </Section>
+          </dl>
+        </section>
 
-      <Section title="Icon button">
-        <Row>
-          {[
-            { icon: X, label: "Tutup" },
-            { icon: Menu, label: "Buka menu" },
-            { icon: Ellipsis, label: "Aksi lain" },
-            { icon: ChevronLeft, label: "Sebelumnya" },
-            { icon: ChevronRight, label: "Berikutnya" },
-          ].map(({ icon: Icon, label }) => (
-            <Button
-              key={label}
-              variant="outline"
-              size="icon"
-              aria-label={label}
-            >
-              <Icon />
-            </Button>
-          ))}
-          <Button variant="dashed" size="icon" aria-label="Tambah">
-            <Plus />
-          </Button>
-        </Row>
-      </Section>
-
-      <Section title="Badge">
-        <Row label="Variant">
-          {badgeVariants.map((variant) => (
-            <Badge key={variant} variant={variant}>
-              {variant}
-            </Badge>
-          ))}
-        </Row>
-        <Row label="Contoh pemakaian">
-          <Badge variant="info">✓ Lengkap</Badge>
-          <Badge variant="warning">Perlu konfirmasi</Badge>
-          <Badge variant="destructive">Kurang 1</Badge>
-          <Badge>Jahit &amp; sablon</Badge>
-          <Badge variant="outline">Belum</Badge>
-          <Badge variant="secondary">Vendor</Badge>
-          <Badge variant="tag">XL</Badge>
-        </Row>
-      </Section>
-
-      <Section title="Input & Field">
-        <FieldGroup className="grid gap-6 sm:grid-cols-2">
-          <Field>
-            <FieldLabel htmlFor="norek">Nomor rekening</FieldLabel>
-            <Input id="norek" defaultValue="7710 445 566" />
-            <FieldDescription>Sesuai buku tabungan.</FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="atas-nama">Atas nama</FieldLabel>
-            <Input id="atas-nama" placeholder="Sesuai buku tabungan" />
-          </Field>
-          <Field data-invalid>
-            <FieldLabel htmlFor="diterima">Diterima</FieldLabel>
-            <Input id="diterima" defaultValue="17" aria-invalid />
-            <FieldError>Kurang 1 dari 18.</FieldError>
-          </Field>
-          <Field data-disabled>
-            <FieldLabel htmlFor="tgl">Tanggal datang</FieldLabel>
-            <Input id="tgl" defaultValue="27 Nov 2026" disabled />
-          </Field>
-        </FieldGroup>
-      </Section>
-
-      <Section title="Tabs (segmented)">
-        <Tabs defaultValue="sinar-jaya">
-          <TabsList>
-            <TabsTrigger value="sinar-jaya">Sinar Jaya</TabsTrigger>
-            <TabsTrigger value="lanyard">Lanyard Print ID ✓</TabsTrigger>
-            <TabsTrigger value="toko">Toko online ✓</TabsTrigger>
-          </TabsList>
-          <TabsContent value="sinar-jaya" className="text-body-sm pt-3">
-            Kaos 164 · Crewneck 23
-          </TabsContent>
-          <TabsContent value="lanyard" className="text-body-sm pt-3">
-            Lanyard 164
-          </TabsContent>
-          <TabsContent value="toko" className="text-body-sm pt-3">
-            Stickerin · Tumblr.co
-          </TabsContent>
-        </Tabs>
-        <Tabs defaultValue="barang">
-          <TabsList variant="line">
-            <TabsTrigger value="barang">Per barang</TabsTrigger>
-            <TabsTrigger value="bidang">Per bidang</TabsTrigger>
-            <TabsTrigger value="orang">Per orang</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </Section>
-
-      <Section title="Switch">
-        <Row>
-          <div className="flex items-center gap-3">
-            <Switch id="kaos" defaultChecked />
-            <Label htmlFor="kaos">Terima pesanan Kaos</Label>
+        {/* Kolom kanan: kartu masuk */}
+        <section
+          className={`${enter} bg-card shadow-form flex flex-col gap-5 rounded-2xl border px-5 py-6 delay-300 sm:rounded-[28px] sm:px-10 sm:py-11`}
+        >
+          <div className="flex flex-col gap-1.5 sm:gap-2">
+            <h2 className="text-h4 sm:text-[32px] sm:leading-tight">
+              Masuk ke Merchee
+            </h2>
+            <p className="text-body text-foreground-secondary sm:text-body-lg">
+              Dapat link PO dari panitia? Masuk dulu.
+            </p>
           </div>
-          <div className="flex items-center gap-3">
-            <Switch id="pdh" />
-            <Label htmlFor="pdh">Terima pesanan Kemeja PDH</Label>
-          </div>
-          <div className="flex items-center gap-3">
-            <Switch id="off" disabled />
-            <Label htmlFor="off">Disabled</Label>
-          </div>
-        </Row>
-      </Section>
-
-      <Section title="Card">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Card>
-            <CardHeader>
-              <CardTitle>Pembayaran</CardTitle>
-              <CardDescription>DP 50% · ✓ Masuk 21 Nov</CardDescription>
-              <CardAction>
-                <Badge variant="outline">Belum</Badge>
-              </CardAction>
-            </CardHeader>
-            <CardContent className="text-body-sm">
-              Pelunasan Rp7.120.000 setelah barang diterima.
-            </CardContent>
-            <CardFooter>
-              <Button variant="outline" size="sm">
-                Lihat bukti
-              </Button>
-            </CardFooter>
-          </Card>
-          <Card className="border-primary shadow-card-raised border-2">
-            <CardHeader>
-              <CardTitle>Penawaran kamu</CardTitle>
-              <CardDescription>Contoh variant selected.</CardDescription>
-            </CardHeader>
-            <CardContent className="text-body-sm">
-              Mulai 100 pcs · Rp75.000
-            </CardContent>
-          </Card>
-          <Card className="bg-secondary text-secondary-foreground border-0">
-            <CardHeader>
-              <CardDescription className="text-ring">
-                Sisa untuk kas panitia
-              </CardDescription>
-              <CardTitle className="text-h2">Rp5.034.000</CardTitle>
-            </CardHeader>
-          </Card>
-        </div>
-      </Section>
-
-      <Section title="Dialog (desktop)">
-        <Dialog>
-          <DialogTrigger
-            render={<Button variant="outline" className="self-start" />}
-          >
-            Buka dialog &quot;Catat barang datang&quot;
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Catat barang datang</DialogTitle>
-              <DialogDescription>
-                Sinar Jaya · Kaos 163 dari 164 diterima.
-              </DialogDescription>
-            </DialogHeader>
-            <Field>
-              <FieldLabel htmlFor="dlg-tgl">Tanggal datang</FieldLabel>
-              <Input id="dlg-tgl" defaultValue="27 Nov 2026" />
-            </Field>
-            <DialogFooter>
-              <DialogClose render={<Button variant="outline" />}>
-                Batal
-              </DialogClose>
-              <Button>Simpan · 186 dari 187 diterima</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </Section>
-
-      <Section title="Drawer / bottom sheet (HP)">
-        <Drawer showSwipeHandle>
-          <DrawerTrigger
-            render={<Button variant="outline" className="self-start" />}
-          >
-            Buka bottom sheet &quot;Ulasan vendor&quot;
-          </DrawerTrigger>
-          <DrawerContent>
-            <DrawerHeader>
-              <DrawerTitle>Gimana vendornya?</DrawerTitle>
-              <DrawerDescription>
-                Bantu PIC lain memilih vendor.
-              </DrawerDescription>
-            </DrawerHeader>
-            <div className="text-body-sm text-muted-foreground px-5">
-              Konten sheet (bintang & catatan).
-            </div>
-            <DrawerFooter>
-              <Button size="lg">Kirim ulasan &amp; selesaikan PO</Button>
-              <DrawerClose render={<Button variant="ghost" />}>
-                Lewati
-              </DrawerClose>
-            </DrawerFooter>
-          </DrawerContent>
-        </Drawer>
-      </Section>
-
-      <Section title="Toast">
-        <Row>
-          <Button
-            variant="outline"
-            onClick={() =>
-              toast.add({ title: "Pembayaran diterima", type: "success" })
-            }
-          >
-            Sukses
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() =>
-              toast.add({
-                title: "Gagal menyimpan",
-                description: "Periksa koneksi lalu coba lagi.",
-                type: "error",
-              })
-            }
-          >
-            Error
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() =>
-              toast.add({ title: "Link PO disalin", type: "info" })
-            }
-          >
-            Info
-          </Button>
-        </Row>
-      </Section>
-
-      <Section title="Skeleton">
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-7 w-80 max-w-full" />
-          <Skeleton className="h-3.5 w-60 max-w-full" />
-          <div className="flex gap-3">
-            <Skeleton className="size-12 rounded-full" />
-            <Skeleton className="h-9 w-40 rounded-full" />
-          </div>
-          <Skeleton className="h-32 w-full rounded-xl" />
-        </div>
-      </Section>
-    </main>
+          <Suspense fallback={<GoogleSignInPlaceholder />}>
+            <GoogleSignInButton />
+          </Suspense>
+        </section>
+      </main>
+    </PublicShell>
   );
 }
