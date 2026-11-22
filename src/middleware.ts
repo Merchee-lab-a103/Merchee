@@ -34,8 +34,8 @@ export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const sessionCookie = getSessionCookie(req);
 
-  // 1. Jika sudah login dan membuka /login -> arahkan ke callbackUrl atau /pilih-peran
-  if (pathname === "/login" && sessionCookie) {
+  // 1. Jika sudah login dan membuka / atau /login -> arahkan ke callbackUrl atau /pilih-peran
+  if ((pathname === "/" || pathname === "/login") && sessionCookie) {
     const rawCallback = req.nextUrl.searchParams.get("callbackUrl");
     const safeCallback =
       rawCallback &&
