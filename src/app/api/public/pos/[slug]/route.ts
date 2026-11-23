@@ -1,28 +1,54 @@
 import { NextRequest } from "next/server";
-import { ok } from "@/lib/api-stub";
+import { ok, fail } from "@/lib/api-stub";
+import { prisma } from "@/lib/prisma";
+import { serializePackage, serializeProduct } from "@/lib/po-api";
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: Promise<{ slug: string }> },
+  { params }: RouteContext<"/api/public/pos/[slug]">,
 ) {
   const { slug } = await params;
-  return ok({
-    id: "po_01",
-    slug,
-    title: "Merch Staff COMPFEST 18",
-    status: "OPEN",
-    orderDeadline: "2026-11-28T23:59:00+07:00",
-    sizeChangeDeadline: "2026-11-27T23:59:00+07:00",
-    packages: [],
-    standaloneProducts: [],
-    subsections: [{ id: "sub_01", name: "IT Development" }],
-    paymentMethods: [
-      {
-        id: "pm_01",
-        providerCode: "BCA",
-        accountNumber: "5271984321",
-        accountName: "Joachim Susatiyo",
+  const po = await prisma.preOrder.findFirst({
+    where: {
+      publicSlug: slug,
+      status: { in: ["OPEN", "CLOSED", "COMPLETED"] },
+    },
+    include: {
+      organization: { select: { id: true, name: true } },
+      paymentMethods: true,
+      products: { include: { variants: true }, orderBy: { createdAt: "asc" } },
+      packages: {
+        include: {
+          items: { include: { product: { include: { variants: true } } } },
+        },
+        orderBy: { createdAt: "asc" },
       },
-    ],
+    },
+  });
+  if (!po) return fail("PO tidak ditemukan.", 404, "NOT_FOUND");
+  return ok({
+    id: po.id,
+    slug: po.publicSlug,
+    title: po.title,
+    targetType: po.targetType,
+    status: po.status,
+    organization: po.organization,
+    schedule: {
+      orderDeadline: po.orderDeadline,
+      sizeChangeDeadline: po.sizeChangeDeadline,
+      distributionDate: po.distributionDate,
+      distributionLocation: po.distributionLocation,
+    },
+    paymentMethods: po.paymentMethods.map(
+      ({ id, providerCode, accountNumber, accountName, qrUrl }) => ({
+        id,
+        providerCode,
+        accountNumber,
+        accountName,
+        qrUrl,
+      }),
+    ),
+    products: po.products.map(serializeProduct),
+    packages: po.packages.map(serializePackage),
   });
 }
