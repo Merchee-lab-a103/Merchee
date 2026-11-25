@@ -164,9 +164,7 @@ function VendorRow({
           <span>
             Modal <b className="text-foreground text-body">{cost}</b> / pcs
           </span>
-          <span className="flex items-center gap-2">
-            Contoh barang <SampleBadge status={vendor?.sampleStatus} />
-          </span>
+          <SampleBadge status={vendor?.sampleStatus} />
         </div>
       </div>
     </li>
