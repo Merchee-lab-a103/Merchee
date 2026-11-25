@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRightIcon,
@@ -22,7 +22,7 @@ const roles = [
     title: "Buka PO",
     subtitle: "PIC merch",
     cta: "Masuk sebagai PIC",
-    href: "/po",
+    href: "/dashboard",
     icon: PackageIcon,
   },
   {
@@ -52,6 +52,10 @@ export default function PilihPeranPage() {
   const router = useRouter();
   const email = useSession().data?.user.email;
   const [chosen, setChosen] = useState<Role | null>(null);
+
+  // Halaman cuma disembunyikan saat pindah (cacheComponents), jadi reset pilihan
+  // supaya kartu bisa diklik lagi waktu kembali.
+  useLayoutEffect(() => () => setChosen(null), []);
 
   async function choose(role: Role, href: string) {
     if (chosen) return;
