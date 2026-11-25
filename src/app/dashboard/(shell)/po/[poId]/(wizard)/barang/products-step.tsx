@@ -376,7 +376,9 @@ function ProductEditor({
       />
 
       <div className="flex flex-col gap-1.5 self-end md:self-start">
-        <Label htmlFor="product-name">Nama barang</Label>
+        <Label htmlFor="product-name" required>
+          Nama barang
+        </Label>
         <Input
           id="product-name"
           value={draft.name}
@@ -387,7 +389,9 @@ function ProductEditor({
         />
       </div>
       <div className="col-span-2 flex flex-col gap-1.5 md:col-span-1">
-        <Label htmlFor="product-price">Harga satuan</Label>
+        <Label htmlFor="product-price" required>
+          Harga satuan
+        </Label>
         <MoneyInput
           id="product-price"
           value={draft.price}

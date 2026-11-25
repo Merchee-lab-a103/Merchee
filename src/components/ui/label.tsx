@@ -3,7 +3,15 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-function Label({ className, ...props }: React.ComponentProps<"label">) {
+function Label({
+  className,
+  required = false,
+  children,
+  ...props
+}: React.ComponentProps<"label"> & {
+  /** Tampilkan bintang merah untuk kolom wajib. */
+  required?: boolean;
+}) {
   return (
     <label
       data-slot="label"
@@ -12,8 +20,20 @@ function Label({ className, ...props }: React.ComponentProps<"label">) {
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+      {required && <RequiredMark className="-ml-1.5" />}
+    </label>
   );
 }
 
-export { Label };
+/** Bintang merah penanda kolom wajib. */
+function RequiredMark({ className }: { className?: string }) {
+  return (
+    <span aria-hidden className={cn("text-destructive ml-0.5", className)}>
+      *
+    </span>
+  );
+}
+
+export { Label, RequiredMark };

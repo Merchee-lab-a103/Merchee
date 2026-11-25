@@ -77,7 +77,9 @@ export function ScheduleCard() {
     <Card className="gap-3.5 p-4 md:gap-4 md:p-5.75">
       <h2 className="text-h5 md:text-h4">Tanggal</h2>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="order-deadline">Batas pesan &amp; bayar</Label>
+        <Label htmlFor="order-deadline" required>
+          Batas pesan &amp; bayar
+        </Label>
         <DateField
           id="order-deadline"
           title="Batas pesan & bayar"
@@ -96,7 +98,9 @@ export function ScheduleCard() {
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="size-deadline">Batas ganti ukuran</Label>
+        <Label htmlFor="size-deadline" required>
+          Batas ganti ukuran
+        </Label>
         <DateField
           id="size-deadline"
           title="Batas ganti ukuran"

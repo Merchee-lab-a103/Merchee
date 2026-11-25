@@ -297,7 +297,7 @@ function MethodForm({
     >
       <p className="text-body font-extrabold">{providerLabel(provider)}</p>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`number-${id}`}>
+        <Label htmlFor={`number-${id}`} required>
           {isQris ? "Nomor penanggung jawab" : "Nomor"}
         </Label>
         <Input
@@ -313,7 +313,9 @@ function MethodForm({
         )}
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`name-${id}`}>Atas nama</Label>
+        <Label htmlFor={`name-${id}`} required>
+          Atas nama
+        </Label>
         <Input
           id={`name-${id}`}
           value={accountName}
@@ -325,7 +327,9 @@ function MethodForm({
       </div>
       {isQris && (
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`qr-${id}`}>Link gambar QR</Label>
+          <Label htmlFor={`qr-${id}`} required>
+            Link gambar QR
+          </Label>
           <Input
             id={`qr-${id}`}
             value={qrUrl}

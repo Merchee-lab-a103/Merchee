@@ -79,7 +79,9 @@ export function NewPoForm() {
         <h1 className="text-h1-mobile md:text-h1">Buat PO baru</h1>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="org">Nama kepanitiaan atau organisasi</Label>
+          <Label htmlFor="org" required>
+            Nama kepanitiaan atau organisasi
+          </Label>
           <Input
             id="org"
             value={orgInput ?? myOrg?.name ?? ""}
@@ -89,7 +91,9 @@ export function NewPoForm() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="title">Nama PO</Label>
+          <Label htmlFor="title" required>
+            Nama PO
+          </Label>
           <Input
             id="title"
             value={title}
