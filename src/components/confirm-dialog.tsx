@@ -1,0 +1,96 @@
+"use client";
+
+import type { ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer";
+import { useIsDesktop } from "@/lib/use-is-desktop";
+
+/** Konfirmasi aksi berbahaya: pop-up di desktop, bottom sheet di mobile. */
+export function ConfirmDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  confirmLabel,
+  pending = false,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description?: ReactNode;
+  confirmLabel: string;
+  pending?: boolean;
+  onConfirm: () => void;
+}) {
+  const desktop = useIsDesktop();
+  const cancel = (
+    <Button
+      variant="outline"
+      size="lg"
+      disabled={pending}
+      onClick={() => onOpenChange(false)}
+    >
+      Batal
+    </Button>
+  );
+  const confirm = (
+    <Button
+      variant="destructive"
+      size="lg"
+      disabled={pending}
+      onClick={onConfirm}
+    >
+      {confirmLabel}
+    </Button>
+  );
+
+  if (desktop)
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent showCloseButton={false} className="sm:max-w-120">
+          <DialogHeader className="pr-0">
+            <DialogTitle>{title}</DialogTitle>
+            {description && (
+              <DialogDescription>{description}</DialogDescription>
+            )}
+          </DialogHeader>
+          <DialogFooter>
+            {cancel}
+            {confirm}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange} showSwipeHandle>
+      <DrawerContent>
+        <DrawerHeader>
+          <DrawerTitle>{title}</DrawerTitle>
+          {description && <DrawerDescription>{description}</DrawerDescription>}
+        </DrawerHeader>
+        <DrawerFooter className="gap-2.5">
+          {confirm}
+          {cancel}
+        </DrawerFooter>
+      </DrawerContent>
+    </Drawer>
+  );
+}

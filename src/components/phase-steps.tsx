@@ -1,0 +1,133 @@
+import { CheckIcon } from "lucide-react";
+
+import { cn } from "@/lib/utils";
+
+export const phases = [
+  "Atur produk",
+  "Pesanan & bayar",
+  "Rekap & kirim",
+  "Produksi",
+  "Pembagian",
+  "Keuangan",
+] as const;
+
+/**
+ * Stepper fase PO 1–6; fase aktif tampil sebagai pil berlabel.
+ * `compact` = titik saja (kartu PO di HP), `large` = ukuran header wizard desktop.
+ */
+export function PhaseSteps({
+  current,
+  compact = false,
+  large = false,
+  className,
+}: {
+  /** 1-based */
+  current: number;
+  compact?: boolean;
+  large?: boolean;
+  className?: string;
+}) {
+  return (
+    <ol
+      className={cn(
+        "flex items-center",
+        compact ? "gap-1" : large ? "gap-2" : "gap-1.5",
+        className,
+      )}
+    >
+      {phases.map((label, i) => {
+        const step = i + 1;
+        const done = step < current;
+        const active = step === current;
+        const last = step === phases.length;
+        const dot = large ? "size-7 text-label" : undefined;
+        return (
+          <li
+            key={label}
+            className={cn(
+              "flex items-center",
+              compact ? "gap-1" : large ? "gap-2" : "gap-1.5",
+              !last && !large && "flex-1",
+            )}
+          >
+            {active && !compact ? (
+              <span
+                className={cn(
+                  "border-primary bg-card flex shrink-0 items-center rounded-full border",
+                  large
+                    ? "h-9.5 gap-2 pr-4.25 pl-1.25 shadow-[0_6px_8px_rgb(47_92_232/0.18)]"
+                    : "h-7.5 gap-1.5 pr-3.25 pl-1",
+                )}
+              >
+                <Dot
+                  step={step}
+                  state="active"
+                  className={large ? dot : "size-5.5"}
+                />
+                <span
+                  className={cn(
+                    "whitespace-nowrap",
+                    large
+                      ? "text-body-sm font-bold"
+                      : "text-label font-extrabold",
+                  )}
+                >
+                  {label}
+                </span>
+              </span>
+            ) : (
+              <Dot
+                step={step}
+                state={done ? "done" : active ? "active" : "todo"}
+                label={label}
+                className={dot}
+              />
+            )}
+            {!last && (
+              <span
+                className={cn(
+                  "h-0.5 rounded-full",
+                  large ? "w-6" : "flex-1",
+                  done ? "bg-foreground" : compact ? "bg-border" : "bg-input",
+                )}
+              />
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Dot({
+  step,
+  state,
+  label,
+  className,
+}: {
+  step: number;
+  state: "done" | "active" | "todo";
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-label={label}
+      aria-current={state === "active" ? "step" : undefined}
+      className={cn(
+        "text-caption flex size-6 shrink-0 items-center justify-center rounded-full font-extrabold",
+        state === "done" && "bg-foreground text-primary-foreground",
+        state === "active" && "bg-primary text-primary-foreground",
+        state === "todo" &&
+          "border-input text-foreground-secondary bg-card border",
+        className,
+      )}
+    >
+      {state === "done" ? (
+        <CheckIcon className="size-3.5" strokeWidth={3} />
+      ) : (
+        step
+      )}
+    </span>
+  );
+}

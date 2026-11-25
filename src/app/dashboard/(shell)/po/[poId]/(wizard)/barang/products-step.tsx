@@ -1,0 +1,662 @@
+"use client";
+
+import { Fragment, useRef, useState } from "react";
+import { useParams } from "next/navigation";
+import {
+  ImagePlusIcon,
+  PlusIcon,
+  Trash2Icon,
+  UploadIcon,
+  XIcon,
+} from "lucide-react";
+
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { DiscardButton } from "@/components/discard-button";
+import { EditorCard } from "@/components/editor-card";
+import { FileRow } from "@/components/file-row";
+import { ItemRow } from "@/components/item-row";
+import { LoadError } from "@/components/load-failed";
+import { MoneyInput } from "@/components/money-input";
+import { ProductThumb } from "@/components/product-thumb";
+import { Tag } from "@/components/tag";
+import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ApiError } from "@/lib/api/client";
+import {
+  createProduct,
+  deleteProduct,
+  listPackages,
+  listProducts,
+  updateProduct,
+  uploadFile,
+} from "@/lib/api/endpoints";
+import type { Product } from "@/lib/api/types";
+import { useApi } from "@/lib/api/use-api";
+import { rupiah } from "@/lib/format";
+import { toastSaveFailed } from "@/lib/toast-save-failed";
+import { useClickOutside } from "@/lib/use-click-outside";
+import { cn } from "@/lib/utils";
+
+import { ListSkeleton } from "../../po-context";
+
+const PRESET_TYPES = ["Ukuran", "Warna", "Lengan", "Model"];
+const MAX_DESIGN_BYTES = 20 * 1024 * 1024;
+
+type Variant = { typeName: string; options: string[] };
+type Draft = {
+  name: string;
+  price: number | null;
+  imageUrl: string | null;
+  designFileUrl: string | null;
+  designFileName: string | null;
+  designFileSize: number | null;
+  variants: Variant[];
+};
+
+const same = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
+
+function toDraft(p?: Product): Draft {
+  return {
+    name: p?.name ?? "",
+    price: p?.price ?? null,
+    imageUrl: p?.imageUrl ?? null,
+    designFileUrl: p?.designFileUrl ?? null,
+    designFileName: p?.designFileName ?? null,
+    designFileSize: p?.designFileSize ?? null,
+    variants: (p?.variants ?? []).map(({ typeName, options }) => ({
+      typeName,
+      options,
+    })),
+  };
+}
+
+/** Keterangan konfirmasi hapus kalau barang masih dipakai di paket. */
+function inPackagesText(name: string, packages: string[]) {
+  if (!packages.length) return undefined;
+  return (
+    <>
+      {name} ada di paket:{" "}
+      {packages.map((p, i) => (
+        <Fragment key={p}>
+          {i > 0 && ", "}
+          <b className="text-accent-foreground font-extrabold">{p}</b>
+        </Fragment>
+      ))}
+      . Kalau dihapus, {name} juga dikeluarkan dari paket tersebut.
+    </>
+  );
+}
+
+/** "Ukuran: S, M, L · Lengan: Pendek" atau "Tanpa varian". */
+export function variantSummary(variants: Variant[]) {
+  return variants.length
+    ? variants.map((v) => `${v.typeName}: ${v.options.join(", ")}`).join(" · ")
+    : "Tanpa varian";
+}
+
+export function ProductsStep() {
+  const { poId } = useParams<{ poId: string }>();
+  const { data, error, reload } = useApi(`products:${poId}`, () =>
+    listProducts(poId),
+  );
+  // Dipakai konfirmasi hapus: barang di paket ikut dikeluarkan dari paketnya.
+  const packages = useApi(`packages:${poId}`, () => listPackages(poId));
+  // Cuma satu kartu yang terbuka. "new" = kartu barang baru.
+  const [open, setOpen] = useState<string | null>(null);
+  // Biar barang baru tetap kelihatan selama daftar dimuat ulang.
+  const [created, setCreated] = useState<Product | null>(null);
+  const show = (id: string) => setOpen(id);
+  const hide = (id: string) => setOpen((o) => (o === id ? null : o));
+
+  if (error)
+    return <LoadError error={error} title="PO gagal dimuat" onRetry={reload} />;
+  if (!data) return <ListSkeleton />;
+
+  const products =
+    created && !data.some((p) => p.id === created.id)
+      ? [...data, created]
+      : data;
+  const newOpen = open === "new" || products.length === 0;
+  const addButton = { onClick: () => show("new") };
+
+  return (
+    <section className="flex flex-col gap-3.5 md:max-w-235">
+      <div className="hidden items-center justify-between md:flex">
+        <h2 className="text-h4">Barang</h2>
+        <Button variant="outline" size="md" {...addButton}>
+          + Tambah barang
+        </Button>
+      </div>
+
+      {products.map((p) =>
+        open === p.id ? (
+          <ProductEditor
+            key={p.id}
+            poId={poId}
+            product={p}
+            onSaved={reload}
+            onClose={() => hide(p.id)}
+            packageNames={(packages.data ?? [])
+              .filter((pkg) => pkg.items.some((i) => i.productId === p.id))
+              .map((pkg) => pkg.name)}
+            onPackagesStale={packages.reload}
+            onDeleted={() => {
+              setCreated((c) => (c?.id === p.id ? null : c));
+              hide(p.id);
+              reload();
+              packages.reload();
+            }}
+          />
+        ) : (
+          <ProductRow key={p.id} product={p} onEdit={() => show(p.id)} />
+        ),
+      )}
+      {newOpen && (
+        <ProductEditor
+          key="new"
+          poId={poId}
+          onSaved={(p) => {
+            setCreated(p);
+            // Jangan dibuka lagi kalau kartunya sudah ditutup waktu masih menyimpan.
+            setOpen((o) => (o === "new" ? p.id : o));
+            reload();
+          }}
+          onClose={() => hide("new")}
+          // Kalau belum ada barang sama sekali, kartu ini tidak bisa ditutup.
+          onDiscard={products.length > 0 ? () => hide("new") : undefined}
+        />
+      )}
+
+      <Button variant="dashed" size="lg" className="md:hidden" {...addButton}>
+        + Tambah barang
+      </Button>
+    </section>
+  );
+}
+
+function ProductRow({
+  product,
+  onEdit,
+}: {
+  product: Product;
+  onEdit: () => void;
+}) {
+  return (
+    <ItemRow
+      thumb={<ProductThumb src={product.imageUrl} className="max-md:size-11" />}
+      title={product.name}
+      subtitle={variantSummary(product.variants)}
+      value={rupiah(product.price)}
+      onEdit={onEdit}
+    />
+  );
+}
+
+function ProductEditor({
+  poId,
+  product,
+  onSaved,
+  onClose,
+  onDiscard,
+  packageNames = [],
+  onPackagesStale,
+  onDeleted,
+}: {
+  poId: string;
+  product?: Product;
+  onSaved: (product: Product) => void;
+  onClose: () => void;
+  /** Khusus kartu baru: buang isian tanpa menyimpan. */
+  onDiscard?: () => void;
+  /** Paket yang memakai barang ini. */
+  packageNames?: string[];
+  onPackagesStale?: () => void;
+  onDeleted?: () => void;
+}) {
+  const card = useRef<HTMLDivElement>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [draft, setDraft] = useState(() => toDraft(product));
+  // Nilai terbaru untuk handler async (upload, blur), tanpa menunggu render.
+  const latest = useRef(draft);
+  const dirty = useRef(false);
+  const productId = useRef(product?.id);
+  const creating = useRef(false);
+  const [invalid, setInvalid] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [fileTooBig, setFileTooBig] = useState(false);
+  const [addingTo, setAddingTo] = useState<number | null>(null);
+  const [newVariant, setNewVariant] = useState(false);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const designInput = useRef<HTMLInputElement>(null);
+
+  async function save(next: Draft) {
+    if (!next.name.trim() || !next.price) {
+      setInvalid(true);
+      return;
+    }
+    setInvalid(false);
+    if (creating.current) return;
+    dirty.current = false;
+    const body = { ...next, name: next.name.trim(), price: next.price };
+    const id = productId.current;
+    if (!id) creating.current = true;
+    try {
+      const saved = id
+        ? await updateProduct(poId, id, body)
+        : await createProduct(poId, body);
+      productId.current = saved.id;
+      onSaved(saved);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401))
+        toastSaveFailed(() => save(latest.current));
+    } finally {
+      creating.current = false;
+    }
+  }
+
+  function change(patch: Partial<Draft>, persist = true) {
+    const next = { ...latest.current, ...patch };
+    latest.current = next;
+    setDraft(next);
+    if (persist) save(next);
+    else dirty.current = true;
+  }
+
+  function blur() {
+    if (dirty.current) save(latest.current);
+  }
+
+  // Klik di luar kartu = simpan lalu tutup. Kalau belum lengkap, kartu tetap terbuka.
+  useClickOutside(card, () => {
+    if (uploading || confirming) return;
+    const d = latest.current;
+    const filled =
+      d.name.trim() ||
+      d.price ||
+      d.variants.length ||
+      d.imageUrl ||
+      d.designFileUrl;
+    if (filled && (!d.name.trim() || !d.price)) {
+      setInvalid(true);
+      return;
+    }
+    if (dirty.current) save(d);
+    onClose();
+  });
+
+  async function upload(file: File, kind: "image" | "design") {
+    if (kind === "design" && file.size > MAX_DESIGN_BYTES) {
+      setFileTooBig(true);
+      return;
+    }
+    setFileTooBig(false);
+    setUploading(true);
+    try {
+      const f = await uploadFile(file);
+      change(
+        kind === "image"
+          ? { imageUrl: f.fileUrl }
+          : {
+              designFileUrl: f.fileUrl,
+              designFileName: f.fileName,
+              designFileSize: f.fileSize,
+            },
+      );
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401))
+        toastSaveFailed(() => upload(file, kind));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  // Barang yang ada di paket dihapus pakai force (sudah dikonfirmasi lewat pop-up).
+  async function remove() {
+    const id = productId.current;
+    if (!id) return;
+    setDeleting(true);
+    try {
+      await deleteProduct(poId, id, packageNames.length > 0);
+      setConfirming(false);
+      onDeleted?.();
+    } catch (e) {
+      setDeleting(false);
+      if (e instanceof ApiError && e.status === 401) return;
+      // Daftar paket di layar ketinggalan; muat ulang biar konfirmasinya menyebut paketnya.
+      if (e instanceof ApiError && e.code === "PRODUCT_IN_PACKAGE")
+        onPackagesStale?.();
+      else toastSaveFailed(remove);
+    }
+  }
+
+  function addOption(index: number, option: string) {
+    const variants = latest.current.variants.map((v, i) =>
+      i === index && !v.options.some((o) => same(o, option))
+        ? { ...v, options: [...v.options, option] }
+        : v,
+    );
+    change({ variants });
+  }
+
+  return (
+    <EditorCard
+      ref={card}
+      className="grid grid-cols-[5.5rem_1fr] items-start gap-x-3 gap-y-4 md:grid-cols-[7.75rem_1fr_16.75rem] md:gap-x-4 md:gap-y-4.5"
+    >
+      {onDiscard && !product && <DiscardButton onClick={onDiscard} />}
+      <button
+        type="button"
+        aria-label="Foto barang"
+        disabled={uploading}
+        onClick={() => photoInput.current?.click()}
+        className="md:row-span-4 md:mr-2"
+      >
+        <ProductThumb
+          src={draft.imageUrl}
+          placeholder={
+            <ImagePlusIcon className="text-foreground-secondary size-6 md:size-8" />
+          }
+          className="hover:ring-ring size-22 rounded-lg hover:ring-4 md:size-31"
+        />
+      </button>
+      <input
+        ref={photoInput}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) upload(file, "image");
+          e.target.value = "";
+        }}
+      />
+
+      <div className="flex flex-col gap-1.5 self-end md:self-start">
+        <Label htmlFor="product-name">Nama barang</Label>
+        <Input
+          id="product-name"
+          value={draft.name}
+          aria-invalid={invalid && !draft.name.trim()}
+          onChange={(e) => change({ name: e.target.value }, false)}
+          onBlur={blur}
+          className="text-h6 h-12.5 md:text-[20px] md:font-extrabold"
+        />
+      </div>
+      <div className="col-span-2 flex flex-col gap-1.5 md:col-span-1">
+        <Label htmlFor="product-price">Harga satuan</Label>
+        <MoneyInput
+          id="product-price"
+          value={draft.price}
+          aria-invalid={invalid && !draft.price}
+          onValueChange={(price) => change({ price }, false)}
+          onBlur={blur}
+          className="text-h6 text-accent-foreground h-12.5 md:text-[20px] md:font-extrabold"
+        />
+      </div>
+
+      {invalid && (
+        <FieldError className="col-span-2">
+          Nama dan harga wajib diisi.
+        </FieldError>
+      )}
+
+      <div className="col-span-2 flex flex-col gap-2.5">
+        {draft.variants.map((v, i) => (
+          <div
+            key={v.typeName}
+            className="flex flex-col gap-2 md:flex-row md:items-center"
+          >
+            <span className="text-body-sm shrink-0 font-bold md:w-18">
+              {v.typeName}
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {v.options.map((o) => (
+                <Tag key={o}>{o}</Tag>
+              ))}
+              {addingTo === i ? (
+                <OptionInput
+                  autoFocus
+                  onAdd={(o) => addOption(i, o)}
+                  onBlur={() => setAddingTo(null)}
+                />
+              ) : (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label={`Tambah pilihan ${v.typeName}`}
+                  onClick={() => setAddingTo(i)}
+                  className="text-accent-foreground border-[#9db2ea] max-md:size-10 max-md:border-dashed"
+                >
+                  <PlusIcon className="size-4" />
+                </Button>
+              )}
+            </div>
+          </div>
+        ))}
+
+        {newVariant ? (
+          <NewVariant
+            existing={draft.variants}
+            onAdd={(v) => {
+              change({ variants: [...latest.current.variants, v] });
+              setNewVariant(false);
+            }}
+            onCancel={() => setNewVariant(false)}
+          />
+        ) : (
+          <Button
+            variant="link"
+            className="text-body-sm self-start"
+            onClick={() => setNewVariant(true)}
+          >
+            + Jenis varian lain
+          </Button>
+        )}
+      </div>
+
+      <div className="col-span-2 flex flex-col gap-2 border-t border-[#e8eefb] pt-4.25">
+        <Label>Desain untuk vendor</Label>
+        {draft.designFileUrl ? (
+          <FileRow
+            name={draft.designFileName ?? ""}
+            size={draft.designFileSize}
+            actions={
+              <>
+                <Button
+                  variant="outline"
+                  size="md"
+                  disabled={uploading}
+                  onClick={() => designInput.current?.click()}
+                >
+                  Ganti
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Hapus desain"
+                  className="bg-card hidden md:inline-flex"
+                  onClick={() =>
+                    change({
+                      designFileUrl: null,
+                      designFileName: null,
+                      designFileSize: null,
+                    })
+                  }
+                >
+                  <XIcon className="size-4.5" />
+                </Button>
+              </>
+            }
+          />
+        ) : (
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => designInput.current?.click()}
+            className="bg-muted border-input flex flex-col items-center justify-center gap-1 rounded-[14px] border border-dashed p-4.5 md:flex-row md:gap-3 md:border-solid"
+          >
+            <span className="text-primary text-body-sm flex items-center gap-1.5 font-bold">
+              <UploadIcon className="size-4" />
+              Unggah file desain
+            </span>
+            <span
+              className={cn(
+                "text-label text-muted-foreground",
+                fileTooBig && "text-destructive font-semibold",
+              )}
+            >
+              PDF, PNG, atau AI · maks 20 MB
+            </span>
+          </button>
+        )}
+        <input
+          ref={designInput}
+          type="file"
+          accept=".pdf,.png,.ai,application/pdf,image/png"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) upload(file, "design");
+            e.target.value = "";
+          }}
+        />
+      </div>
+
+      {product && (
+        <div className="col-span-2 flex justify-end md:col-start-2">
+          <Button
+            variant="destructive"
+            size="md"
+            onClick={() => setConfirming(true)}
+          >
+            <Trash2Icon className="size-4" />
+            Hapus
+          </Button>
+          <ConfirmDialog
+            open={confirming}
+            onOpenChange={setConfirming}
+            title={`Hapus barang ${product.name}?`}
+            description={inPackagesText(product.name, packageNames)}
+            confirmLabel="Hapus"
+            pending={deleting}
+            onConfirm={remove}
+          />
+        </div>
+      )}
+    </EditorCard>
+  );
+}
+
+function OptionInput({
+  onAdd,
+  onBlur,
+  autoFocus,
+}: {
+  onAdd: (option: string) => void;
+  onBlur?: () => void;
+  autoFocus?: boolean;
+}) {
+  const [value, setValue] = useState("");
+  return (
+    <Input
+      autoFocus={autoFocus}
+      value={value}
+      placeholder="Ketik pilihan, Enter"
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={onBlur}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        if (value.trim()) onAdd(value.trim());
+        setValue("");
+      }}
+      className="text-body-sm h-11 w-full rounded-full px-4 font-medium md:w-42.5"
+    />
+  );
+}
+
+function NewVariant({
+  existing,
+  onAdd,
+  onCancel,
+}: {
+  existing: Variant[];
+  onAdd: (variant: Variant) => void;
+  onCancel: () => void;
+}) {
+  const [typeName, setTypeName] = useState("");
+  const [options, setOptions] = useState<string[]>([]);
+  const taken = (name: string) => existing.some((v) => same(v.typeName, name));
+  const presets = PRESET_TYPES.filter((p) => !taken(p));
+  const valid = typeName.trim() && !taken(typeName) && options.length > 0;
+
+  return (
+    <fieldset className="border-primary bg-muted md:bg-card flex flex-col gap-3.5 rounded-lg border p-4 md:p-4.5">
+      <legend className="text-label text-accent-foreground px-1.5 font-bold">
+        Jenis varian baru
+      </legend>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          value={typeName}
+          placeholder="Contoh: Bahan"
+          aria-label="Nama jenis varian"
+          onChange={(e) => setTypeName(e.target.value)}
+          className="text-body-sm h-11 w-full md:w-37.5"
+        />
+        <span className="text-label text-muted-foreground">atau pilih:</span>
+        {presets.map((p) => (
+          <Button
+            key={p}
+            variant="outline"
+            size="md"
+            aria-pressed={same(p, typeName)}
+            onClick={() => setTypeName(p)}
+            className="aria-pressed:border-primary aria-pressed:bg-accent"
+          >
+            {p}
+          </Button>
+        ))}
+      </div>
+      <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+        <span className="text-body-sm font-bold md:mr-5">Pilihan</span>
+        <div className="flex flex-wrap items-center gap-2">
+          {options.map((o) => (
+            <Tag
+              key={o}
+              onRemove={() => setOptions(options.filter((x) => x !== o))}
+            >
+              {o}
+            </Tag>
+          ))}
+          <OptionInput
+            onAdd={(o) =>
+              !options.some((x) => same(x, o)) && setOptions([...options, o])
+            }
+          />
+        </div>
+      </div>
+      <div className="flex gap-2.5 max-md:flex-row-reverse">
+        <Button
+          size="md"
+          disabled={!valid}
+          className="max-md:flex-1"
+          onClick={() => onAdd({ typeName: typeName.trim(), options })}
+        >
+          Tambah varian
+        </Button>
+        <Button
+          variant="outline"
+          size="md"
+          className="max-md:flex-1"
+          onClick={onCancel}
+        >
+          Batal
+        </Button>
+      </div>
+    </fieldset>
+  );
+}
