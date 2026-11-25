@@ -103,7 +103,11 @@ export function ScheduleCard() {
           withTime
           min={today}
           value={form.sizeChange}
-          invalid={errors.sizePast || errors.sizeAfterDistribution}
+          invalid={
+            errors.sizePast ||
+            errors.sizeAfterOrder ||
+            errors.sizeAfterDistribution
+          }
           onChange={(sizeChange) => setForm({ sizeChange })}
           onClose={save}
           className="md:text-h6 rounded-[14px]"
@@ -111,6 +115,11 @@ export function ScheduleCard() {
         {errors.sizePast && (
           <FieldError>
             Batas ganti ukuran tidak boleh sebelum waktu sekarang.
+          </FieldError>
+        )}
+        {errors.sizeAfterOrder && (
+          <FieldError>
+            Batas ganti ukuran tidak boleh setelah batas pesan.
           </FieldError>
         )}
         {errors.sizeAfterDistribution && (
