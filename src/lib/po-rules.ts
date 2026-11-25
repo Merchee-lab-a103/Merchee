@@ -21,8 +21,7 @@ export function scheduleErrors(f: ScheduleForm, now: string) {
     orderPast: !!f.order && f.order < now,
     sizePast: !!f.sizeChange && f.sizeChange < now,
     distributionPast: !!f.distribution && f.distribution < now.slice(0, 10),
-    // Aturan "ganti ukuran ≤ batas pesan" sengaja tidak dipakai lagi,
-    // tapi backend masih menolaknya.
+    sizeAfterOrder: !!f.order && !!f.sizeChange && f.sizeChange > f.order,
     sizeAfterDistribution:
       !!f.distribution && !!f.sizeChange && sizeDay > f.distribution,
     distributionTooEarly:
