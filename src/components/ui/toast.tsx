@@ -10,7 +10,6 @@ import {
   CircleCheckIcon,
   InfoIcon,
   TriangleAlertIcon,
-  OctagonXIcon,
   Loader2Icon,
 } from "lucide-react";
 
@@ -42,7 +41,7 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
     <ToastPrimitive.Root
       data-slot="toast"
       className={cn(
-        "border-border shadow-card-raised group/toast bg-popover text-popover-foreground focus-visible:border-primary focus-visible:ring-ring pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-lg border shadow-lg will-change-transform outline-none select-none focus-visible:ring-4",
+        "group/toast bg-foreground text-primary-foreground focus-visible:ring-ring pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-lg shadow-[0_16px_20px_rgb(11_27_63/0.35)] will-change-transform outline-none select-none focus-visible:ring-4",
         "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)*-1+calc(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))]",
         "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_500ms_cubic-bezier(0.22,1,0.36,1),opacity_500ms,height_150ms]",
         "after:absolute after:top-full after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
@@ -69,7 +68,7 @@ function ToastContent({ className, ...props }: ToastPrimitive.Content.Props) {
     <ToastPrimitive.Content
       data-slot="toast-content"
       className={cn(
-        "flex h-full items-center gap-3 overflow-hidden p-4 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100",
+        "flex h-full items-center gap-3 overflow-hidden py-3 pr-3 pl-4 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100 sm:py-3.5 sm:pr-3.5 sm:pl-4.5",
         className,
       )}
       {...props}
@@ -81,7 +80,10 @@ function ToastTitle({ className, ...props }: ToastPrimitive.Title.Props) {
   return (
     <ToastPrimitive.Title
       data-slot="toast-title"
-      className={cn("text-sm font-medium", className)}
+      className={cn(
+        "text-body sm:text-body-sm font-extrabold whitespace-nowrap",
+        className,
+      )}
       {...props}
     />
   );
@@ -94,7 +96,7 @@ function ToastDescription({
   return (
     <ToastPrimitive.Description
       data-slot="toast-description"
-      className={cn("text-muted-foreground text-sm", className)}
+      className={cn("text-label text-[#c9d8ff]", className)}
       {...props}
     />
   );
@@ -102,14 +104,17 @@ function ToastDescription({
 
 function ToastAction({
   className,
-  render = <Button variant="outline" size="sm" />,
+  render = <Button size="md" />,
   ...props
 }: ToastPrimitive.Action.Props) {
   return (
     <ToastPrimitive.Action
       data-slot="toast-action"
       render={render}
-      className={cn("shrink-0", className)}
+      className={cn(
+        "bg-card text-foreground hover:bg-card/90 shrink-0 shadow-none",
+        className,
+      )}
       {...props}
     />
   );
@@ -153,7 +158,16 @@ function ToastIcon({ type }: { type: string | undefined }) {
   }
 
   if (type === "error") {
-    icon = <OctagonXIcon className="text-destructive" aria-hidden="true" />;
+    // Frame 54: lingkaran merah "!" (hanya desktop).
+    return (
+      <span
+        data-slot="toast-icon"
+        aria-hidden="true"
+        className="bg-destructive text-body hidden size-7 shrink-0 items-center justify-center rounded-full font-extrabold sm:flex"
+      >
+        !
+      </span>
+    );
   }
 
   if (type === "loading") {
@@ -181,12 +195,11 @@ function ToastList() {
     <Toast key={toastItem.id} toast={toastItem}>
       <ToastContent>
         <ToastIcon type={toastItem.type} />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-px">
           <ToastTitle />
           <ToastDescription />
         </div>
         <ToastAction />
-        <ToastClose />
       </ToastContent>
     </Toast>
   ));
