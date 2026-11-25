@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Label, RequiredMark } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
 import {
   createPackage,
@@ -69,9 +69,19 @@ export function PackagesStep() {
 
   return (
     <section className="flex flex-col gap-3.5 md:max-w-235">
-      <div className="hidden items-center justify-between md:flex">
-        <h2 className="text-h4">Paket</h2>
-        <Button variant="outline" size="md" {...addButton}>
+      <div className="flex items-center justify-between">
+        <h2 className="text-h5 md:text-h4">
+          Paket{" "}
+          <span className="text-muted-foreground text-body font-semibold tracking-normal">
+            (opsional)
+          </span>
+        </h2>
+        <Button
+          variant="outline"
+          size="md"
+          className="hidden md:inline-flex"
+          {...addButton}
+        >
           + Buat paket
         </Button>
       </div>
@@ -248,7 +258,9 @@ function PackageEditor({
       {onDiscard && !pkg && <DiscardButton onClick={onDiscard} />}
       <div className="flex flex-col gap-4 md:flex-row">
         <div className="flex flex-1 flex-col gap-1.5">
-          <Label htmlFor="package-name">Nama paket</Label>
+          <Label htmlFor="package-name" required>
+            Nama paket
+          </Label>
           <Input
             id="package-name"
             value={draft.name}
@@ -258,7 +270,9 @@ function PackageEditor({
           />
         </div>
         <div className="flex flex-col gap-1.5 md:w-82.5">
-          <Label htmlFor="package-price">Harga paket</Label>
+          <Label htmlFor="package-price" required>
+            Harga paket
+          </Label>
           <MoneyInput
             id="package-price"
             value={draft.price}
@@ -288,7 +302,10 @@ function PackageEditor({
       </div>
 
       <div className="flex flex-col gap-3 border-t pt-4 md:border-0 md:pt-0">
-        <span className="text-body font-bold">Isi paket</span>
+        <span className="text-body font-bold">
+          Isi paket
+          <RequiredMark />
+        </span>
         <div className="grid gap-2.5 md:grid-cols-5 md:gap-3">
           {products.map((p) => {
             const on = draft.productIds.includes(p.id);

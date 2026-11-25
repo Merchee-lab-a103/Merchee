@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { RequiredMark } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -112,9 +113,18 @@ function Rows({ poId, initial }: { poId: string; initial: Subsection[] }) {
       </div>
 
       <div className="bg-muted text-caption text-foreground-secondary hidden grid-cols-[9.5rem_1fr_10.5rem_5.5rem] gap-3 px-5.75 py-3 font-bold tracking-[0.06em] uppercase md:grid">
-        <span>Bidang</span>
-        <span>HR pengambil</span>
-        <span>WhatsApp HR</span>
+        <span>
+          Bidang
+          <RequiredMark />
+        </span>
+        <span>
+          HR pengambil
+          <RequiredMark />
+        </span>
+        <span>
+          WhatsApp HR
+          <RequiredMark />
+        </span>
       </div>
 
       <ul className="divide-y px-4 md:px-0">
