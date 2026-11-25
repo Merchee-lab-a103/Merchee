@@ -107,6 +107,18 @@ export async function DELETE(
   await prisma.$transaction(async (tx) => {
     if (force) await tx.packageItem.deleteMany({ where: { productId } });
     await tx.product.delete({ where: { id: productId } });
+
+    // NEW: Find and delete empty packages in this PO
+    const packagesWithItems = await tx.package.findMany({
+      where: { poId },
+      include: { items: true },
+    });
+    const emptyPackageIds = packagesWithItems
+      .filter((p) => p.items.length === 0)
+      .map((p) => p.id);
+    if (emptyPackageIds.length > 0) {
+      await tx.package.deleteMany({ where: { id: { in: emptyPackageIds } } });
+    }
   });
   return ok({ deletedId: productId, forced: force });
 }
