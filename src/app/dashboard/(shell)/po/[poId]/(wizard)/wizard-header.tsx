@@ -10,7 +10,12 @@ import { PhaseSteps } from "@/components/phase-steps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
-import { getPo, listPaymentProviders, publishPo } from "@/lib/api/endpoints";
+import {
+  getPo,
+  listPaymentProviders,
+  listProducts,
+  publishPo,
+} from "@/lib/api/endpoints";
 import type { PublishMissingItem } from "@/lib/api/types";
 import { toLocalInput } from "@/lib/format";
 import {
@@ -25,6 +30,7 @@ import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 
 import { usePo } from "../po-context";
+import { useVendors } from "./vendor-context";
 
 const steps = [
   { slug: "barang", tab: "Barang", short: "Barang", next: "Lanjut ke paket →" },
@@ -247,6 +253,7 @@ export function WizardHeader() {
 
 function PublishButton() {
   const { po, reload } = usePo();
+  const { vendors } = useVendors();
   const router = useRouter();
   const [saving, setSaving] = useState(false);
 
@@ -259,6 +266,16 @@ function PublishButton() {
         setSaving(false);
         toastIncomplete(incomplete.index, incomplete.problems);
         router.push(`/dashboard/po/${po.id}/${steps[incomplete.index].slug}`);
+        return;
+      }
+      // Modal per pcs wajib (WBS). Data vendor belum tersimpan di server,
+      // jadi dicek dari isian di layar.
+      const products = await listProducts(po.id);
+      if (products.some((p) => !vendors[p.id]?.costPerPiece)) {
+        setSaving(false);
+        toastIncomplete(steps.length - 1, [
+          "Isi vendor dan modal per pcs untuk semua barang.",
+        ]);
         return;
       }
       await publishPo(po.id);

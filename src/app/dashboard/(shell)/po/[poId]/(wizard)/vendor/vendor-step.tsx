@@ -22,6 +22,7 @@ import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 
 import { ListSkeleton, usePo } from "../../po-context";
+import { useVendors } from "../vendor-context";
 
 /**
  * Sprint 1 masih isi manual ("Cari vendor" disembunyikan). API vendor belum menyimpan,
@@ -33,7 +34,7 @@ export function VendorStep() {
   const { data, error, reload } = useApi(`products:${poId}`, () =>
     listProducts(poId),
   );
-  const [vendors, setVendors] = useState<Record<string, ProductVendorBody>>({});
+  const { vendors, setVendor } = useVendors();
   const [open, setOpen] = useState<string | null>(null);
 
   if (error)
@@ -73,7 +74,7 @@ export function VendorStep() {
                   value={vendors[p.id]}
                   onCancel={() => setOpen(null)}
                   onSaved={(v) => {
-                    setVendors({ ...vendors, [p.id]: v });
+                    setVendor(p.id, v);
                     setOpen(null);
                   }}
                 />
@@ -228,7 +229,9 @@ function VendorForm({
         {product.name}
       </p>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`vendor-${product.id}`}>Nama vendor</Label>
+        <Label htmlFor={`vendor-${product.id}`} required>
+          Nama vendor
+        </Label>
         <Input
           id={`vendor-${product.id}`}
           value={vendorName}
@@ -237,7 +240,9 @@ function VendorForm({
       </div>
       <div className="flex flex-col gap-1.5">
         {/* Di WBS namanya "sumber". */}
-        <Label htmlFor={`source-${product.id}`}>Jenis vendor</Label>
+        <Label htmlFor={`source-${product.id}`} required>
+          Jenis vendor
+        </Label>
         <Input
           id={`source-${product.id}`}
           value={vendorSource}
@@ -261,7 +266,9 @@ function VendorForm({
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`cost-${product.id}`}>Modal per pcs</Label>
+        <Label htmlFor={`cost-${product.id}`} required>
+          Modal per pcs
+        </Label>
         <MoneyInput
           id={`cost-${product.id}`}
           value={costPerPiece}
