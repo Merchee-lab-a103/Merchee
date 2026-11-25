@@ -1,5 +1,3 @@
-// Satu fungsi per endpoint yang dipakai Epic 02 (lihat docs/api-map.md).
-
 import { apiFetch } from "./client";
 import type {
   CreatePoBody,
@@ -53,7 +51,7 @@ export const updateProduct = (
     `${po(poId)}/products/${encodeURIComponent(productId)}`,
     send("PATCH", body),
   );
-/** 409 `PRODUCT_IN_PACKAGE` bila barang ada di paket; ulangi dengan `force` setelah konfirmasi. */
+/** Barang yang masih ada di paket ditolak (409), kecuali pakai `force`. */
 export const deleteProduct = (poId: string, productId: string, force = false) =>
   apiFetch<{ deletedId: string; forced: boolean }>(
     `${po(poId)}/products/${encodeURIComponent(productId)}${force ? "?force=true" : ""}`,
@@ -81,6 +79,12 @@ export const updatePackage = (
   apiFetch<Package>(
     `${po(poId)}/packages/${encodeURIComponent(packageId)}`,
     send("PATCH", body),
+  );
+
+export const deletePackage = (poId: string, packageId: string) =>
+  apiFetch<{ deletedId: string }>(
+    `${po(poId)}/packages/${encodeURIComponent(packageId)}`,
+    send("DELETE"),
   );
 
 export const listSubsections = (poId: string) =>
@@ -116,10 +120,15 @@ export const updatePaymentMethod = (
     `${po(poId)}/payment-methods/${encodeURIComponent(methodId)}`,
     send("PATCH", body),
   );
+export const deletePaymentMethod = (poId: string, methodId: string) =>
+  apiFetch<{ deletedId: string }>(
+    `${po(poId)}/payment-methods/${encodeURIComponent(methodId)}`,
+    send("DELETE"),
+  );
 export const listPaymentProviders = () =>
   apiFetch<PaymentProvider[]>("/api/payment-providers");
 
-/** 409 `PUBLISH_NOT_READY` membawa `details.missingItems`. */
+/** Kalau data belum lengkap: 409 + `details.missingItems`. */
 export const publishPo = (poId: string) =>
   apiFetch<PublishResult>(`${po(poId)}/publish`, send("POST"));
 
