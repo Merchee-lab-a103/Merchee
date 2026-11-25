@@ -41,37 +41,58 @@ export async function PATCH(
   }
   let items: any[] | undefined;
   if (body.items !== undefined) {
-    if (
-      !Array.isArray(body.items) ||
-      !body.items.length ||
-      !body.items.every(
-        (i: any) =>
-          validNonEmptyString(i?.productId) && validPositiveInt(i.quantity),
-      ) ||
-      new Set(body.items.map((i: any) => i.productId)).size !==
-        body.items.length
-    )
-      return fail("Item paket tidak valid.");
-    const products = await prisma.product.findMany({
-      where: { poId, id: { in: body.items.map((i: any) => i.productId) } },
-      select: { id: true },
-    });
-    if (products.length !== body.items.length)
-      return fail("Semua barang paket harus berasal dari PO ini.");
+    if (!Array.isArray(body.items)) return fail("Item paket tidak valid.");
+    // Allow empty array - only validate non-empty items
+    if (body.items.length > 0) {
+      if (
+        !body.items.every(
+          (i: any) =>
+            validNonEmptyString(i?.productId) && validPositiveInt(i.quantity),
+        ) ||
+        new Set(body.items.map((i: any) => i.productId)).size !==
+          body.items.length
+      )
+        return fail("Item paket tidak valid.");
+      const products = await prisma.product.findMany({
+        where: { poId, id: { in: body.items.map((i: any) => i.productId) } },
+        select: { id: true },
+      });
+      if (products.length !== body.items.length)
+        return fail("Semua barang paket harus berasal dari PO ini.");
+    }
     items = body.items;
   }
   if (!Object.keys(data).length && items === undefined)
     return fail("Tidak ada data yang dapat diperbarui.");
   const pkg = await prisma.$transaction(async (tx) => {
-    if (items) await tx.packageItem.deleteMany({ where: { packageId } });
-    return tx.package.update({
+    if (items !== undefined) {
+      await tx.packageItem.deleteMany({ where: { packageId } });
+      if (items.length > 0) {
+        await tx.packageItem.createMany({
+          data: items.map((i) => ({
+            packageId,
+            productId: i.productId,
+            quantity: i.quantity,
+          })),
+        });
+      }
+    }
+    const updated = await tx.package.findUnique({
       where: { id: packageId },
-      data: { ...data, ...(items ? { items: { create: items } } : {}) },
       include: {
         items: { include: { product: { include: { variants: true } } } },
       },
     });
+    // Auto-delete empty package
+    if (updated && updated.items.length === 0) {
+      await tx.package.delete({ where: { id: packageId } });
+      return { deleted: true, deletedId: packageId } as any;
+    }
+    return updated;
   });
+  if (pkg && (pkg as any).deleted) {
+    return ok({ deleted: true, deletedId: packageId });
+  }
   return ok(serializePackage(pkg));
 }
 export async function DELETE(
