@@ -82,6 +82,16 @@ export function PoOpened() {
             </p>
           </div>
 
+          {po.status === "OPEN" && (
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href={`/dashboard/po/${po.id}/bidang`} />}
+            >
+              Atur bidang
+            </Button>
+          )}
+
           <div className="bg-card flex flex-col gap-3 rounded-xl border p-3.5 md:contents">
             <div className="bg-muted md:border-primary flex items-center gap-2 rounded-lg p-1.5 pl-3.5 md:border md:pl-4">
               <span className="text-body min-w-0 flex-1 truncate font-bold">

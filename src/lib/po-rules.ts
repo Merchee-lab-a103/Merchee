@@ -68,6 +68,27 @@ export function checkWhatsapp(value: string) {
     : "Nomor WhatsApp harus diawali 08 atau 62, 10–14 digit.";
 }
 
+export function subsectionFields(value: unknown) {
+  if (!value || typeof value !== "object") return null;
+  const { name, hrName, hrWhatsapp } = value as Record<string, unknown>;
+  if (
+    typeof name !== "string" ||
+    !name.trim() ||
+    typeof hrName !== "string" ||
+    !hrName.trim() ||
+    typeof hrWhatsapp !== "string" ||
+    !hrWhatsapp.trim() ||
+    checkWhatsapp(hrWhatsapp)
+  )
+    return null;
+
+  return {
+    name: name.trim(),
+    hrName: hrName.trim(),
+    hrWhatsapp: hrWhatsapp.trim(),
+  };
+}
+
 /** Link gambar QR untuk QRIS: wajib, dan harus berupa link http(s). */
 export function checkQrUrl(value: string) {
   if (!value.trim()) return "Link gambar QR wajib diisi.";

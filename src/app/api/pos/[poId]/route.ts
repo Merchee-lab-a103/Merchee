@@ -22,7 +22,12 @@ export async function GET(
       organization: true,
       paymentMethods: true,
       _count: {
-        select: { products: true, packages: true, paymentMethods: true },
+        select: {
+          products: true,
+          packages: true,
+          paymentMethods: true,
+          subsections: true,
+        },
       },
     },
   });

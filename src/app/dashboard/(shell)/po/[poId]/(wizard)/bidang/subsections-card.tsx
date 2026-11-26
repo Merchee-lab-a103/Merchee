@@ -20,22 +20,27 @@ import {
 import type { Subsection } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
 import { waLink } from "@/lib/format";
-import { checkWhatsapp } from "@/lib/po-rules";
+import { checkWhatsapp, subsectionFields } from "@/lib/po-rules";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 
 type Row = {
-  key: number;
+  key: string;
   id?: string;
   name: string;
   hrName: string;
   hrWhatsapp: string;
   editing: boolean;
+  dirty?: boolean;
+  saving?: boolean;
   /** Kolom WhatsApp sudah ditinggalkan, jadi error boleh ditampilkan. */
   touched?: boolean;
 };
 
-// API bidang masih stub (tidak menyimpan), jadi daftar dipegang di state lokal.
-export function SubsectionsCard() {
+export function SubsectionsCard({
+  allowEditSaved = true,
+}: {
+  allowEditSaved?: boolean;
+}) {
   const { poId } = useParams<{ poId: string }>();
   const { data, error, reload } = useApi(`subsections:${poId}`, () =>
     listSubsections(poId),
@@ -53,35 +58,43 @@ export function SubsectionsCard() {
           ))}
         </div>
       ) : (
-        <Rows poId={poId} initial={data} />
+        <Rows poId={poId} initial={data} allowEditSaved={allowEditSaved} />
       )}
     </Card>
   );
 }
 
-function Rows({ poId, initial }: { poId: string; initial: Subsection[] }) {
+function Rows({
+  poId,
+  initial,
+  allowEditSaved,
+}: {
+  poId: string;
+  initial: Subsection[];
+  allowEditSaved: boolean;
+}) {
   const [rows, setRows] = useState<Row[]>(() =>
-    initial.map((s, key) => ({ key, ...s, editing: false })),
+    initial.map((s) => ({ key: s.id, ...s, editing: false })),
   );
 
-  function patch(key: number, value: Partial<Row>) {
+  function patch(key: string, value: Partial<Row>) {
     setRows((all) => all.map((r) => (r.key === key ? { ...r, ...value } : r)));
   }
 
   async function save(row: Row) {
-    const body = {
-      name: row.name.trim(),
-      hrName: row.hrName.trim(),
-      hrWhatsapp: row.hrWhatsapp.trim(),
-    };
-    if (!body.name || !body.hrName || !body.hrWhatsapp) return;
-    if (checkWhatsapp(body.hrWhatsapp)) return;
+    const body = subsectionFields(row);
+    if (!body || row.saving) return;
+    patch(row.key, { saving: true });
     try {
-      if (row.id) await updateSubsection(poId, row.id, body);
-      else patch(row.key, { id: (await createSubsection(poId, body)).id });
+      const stored = row.id
+        ? await updateSubsection(poId, row.id, body)
+        : await createSubsection(poId, body);
+      patch(row.key, { ...stored, editing: false, dirty: false });
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401))
         toastSaveFailed(() => save(row));
+    } finally {
+      patch(row.key, { saving: false });
     }
   }
 
@@ -89,7 +102,7 @@ function Rows({ poId, initial }: { poId: string; initial: Subsection[] }) {
     setRows((all) => [
       ...all,
       {
-        key: Date.now(),
+        key: crypto.randomUUID(),
         name: "",
         hrName: "",
         hrWhatsapp: "",
@@ -129,9 +142,9 @@ function Rows({ poId, initial }: { poId: string; initial: Subsection[] }) {
 
       <ul className="divide-y px-4 md:px-0">
         {rows.map((row) => {
-          const onBlur = () => save(row);
           const waError = checkWhatsapp(row.hrWhatsapp);
           const showError = row.touched && waError;
+          const editable = !row.id || allowEditSaved;
           const field = (
             key: "name" | "hrName" | "hrWhatsapp",
             label: string,
@@ -141,12 +154,14 @@ function Rows({ poId, initial }: { poId: string; initial: Subsection[] }) {
               placeholder={label}
               value={row[key]}
               inputMode={key === "hrWhatsapp" ? "tel" : undefined}
-              onChange={(e) => patch(row.key, { [key]: e.target.value })}
+              onChange={(e) =>
+                patch(row.key, { [key]: e.target.value, dirty: true })
+              }
               aria-invalid={key === "hrWhatsapp" && !!showError}
               onBlur={() => {
                 if (key === "hrWhatsapp") patch(row.key, { touched: true });
-                onBlur();
               }}
+              disabled={row.saving}
               className="text-body h-11"
             />
           );
@@ -200,8 +215,16 @@ function Rows({ poId, initial }: { poId: string; initial: Subsection[] }) {
                 ) : (
                   field("name", "Bidang")
                 )}
-                {field("hrName", "HR pengambil")}
-                {field("hrWhatsapp", "WhatsApp HR")}
+                {editable ? (
+                  field("hrName", "HR pengambil")
+                ) : (
+                  <span>{row.hrName}</span>
+                )}
+                {editable ? (
+                  field("hrWhatsapp", "WhatsApp HR")
+                ) : (
+                  <span>{row.hrWhatsapp}</span>
+                )}
                 {chat}
                 {error}
               </div>
@@ -219,6 +242,7 @@ function Rows({ poId, initial }: { poId: string; initial: Subsection[] }) {
                     <button
                       type="button"
                       className="min-w-0 flex-1 text-left"
+                      disabled={!editable}
                       onClick={() => patch(row.key, { editing: true })}
                     >
                       <span className="text-body block font-extrabold">
@@ -233,6 +257,18 @@ function Rows({ poId, initial }: { poId: string; initial: Subsection[] }) {
                 )}
                 {!row.editing && error}
               </div>
+              {editable && (!row.id || row.dirty || row.editing) && (
+                <div className="mt-2 flex justify-end">
+                  <Button
+                    type="button"
+                    size="md"
+                    disabled={row.saving || !subsectionFields(row)}
+                    onClick={() => save(row)}
+                  >
+                    {row.saving ? "Menyimpan…" : "Simpan bidang"}
+                  </Button>
+                </div>
+              )}
             </li>
           );
         })}
