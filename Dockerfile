@@ -14,6 +14,7 @@ COPY --from=dependencies /app/node_modules ./node_modules
 
 COPY . .
 
+ENV DATABASE_URL="postgresql://user:password@localhost:5432/merchee?schema=public"
 RUN bun run prisma:generate
 
 RUN bun run build
@@ -28,13 +29,14 @@ RUN apt update -y && \
 ENV HOSTNAME="0.0.0.0"
 ENV PORT=3000
 ENV NODE_ENV=production
-ENV DATABASE_URL="postgresql://user:password@localhost:5432/merchee?schema=public"
 
 COPY --from=builder --chown=bun:bun /app/public ./public
 
 RUN mkdir .next
 RUN chown bun:bun .next
 
+COPY --from=builder --chown=bun:bun /app/prisma ./prisma
+COPY --from=builder --chown=bun:bun /app/prisma7.config.ts ./prisma7.config.ts
 COPY --from=builder --chown=bun:bun /app/.next/standalone ./
 COPY --from=builder --chown=bun:bun /app/.next/static ./.next/static
 
