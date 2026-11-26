@@ -246,9 +246,32 @@ async function verifyBrowser(
       1,
     );
     await shot("14-catalog-360");
-    await page.setViewportSize({ width: 1280, height: 900 });
+    for (const width of [480, 640, 768, 900, 1023, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await assertFits(width);
+      const main = await page.getByRole("main").boundingBox();
+      assert.equal(
+        main.width,
+        Math.min(width, 1200),
+        `buyer width at ${width}px`,
+      );
+      const action = await button("Lanjut").evaluate((element) => ({
+        width: element.parentElement.getBoundingClientRect().width,
+        position: getComputedStyle(element.parentElement).position,
+      }));
+      assert.equal(action.position, width < 1024 ? "fixed" : "static");
+      if (width < 1024) assert.equal(action.width, width);
+      assert(await button("Lanjut").isEnabled());
+      if (width === 768) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await shot("package-catalog-768");
+      }
+    }
     await page.evaluate(() => window.scrollTo(0, 0));
-    await assertFits(1280);
+    assert.equal(
+      await page.getByRole("status").filter({ hasText: "Rp175.000" }).count(),
+      1,
+    );
     await shot("package-catalog-1280");
     await page.setViewportSize({ width: 360, height: 800 });
     await button("Lanjut").click();

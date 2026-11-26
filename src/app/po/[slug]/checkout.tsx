@@ -376,7 +376,7 @@ export function Checkout({
             <Card key={pkg.id} className="gap-3 p-3 lg:p-5">
               <ProductThumb
                 src={pkg.imageUrl}
-                className="aspect-[2/1] h-auto w-full rounded-lg lg:aspect-[3/1]"
+                className="aspect-[2/1] h-auto max-h-62.5 w-full rounded-lg"
               />
               <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                 <h2 className="text-h5 min-w-0 wrap-break-word">{pkg.name}</h2>

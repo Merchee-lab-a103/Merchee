@@ -36,7 +36,7 @@ export function TotalBar({
   children: ReactNode;
 }) {
   return (
-    <BottomBar className="mx-auto flex max-w-107.5 items-center gap-3 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] md:flex lg:static lg:z-auto lg:max-w-none lg:flex-col lg:items-stretch lg:rounded-xl lg:border lg:px-4 lg:py-4">
+    <BottomBar className="flex items-center gap-3 px-[clamp(1.25rem,4vw,2.5rem)] pb-[max(1rem,env(safe-area-inset-bottom))] md:flex lg:static lg:z-auto lg:flex-col lg:items-stretch lg:rounded-xl lg:border lg:px-4 lg:py-4">
       <div className="min-w-0 shrink-0">
         <p className="text-caption text-muted-foreground">Total</p>
         <p className="text-h6 tabular-nums" role="status">
