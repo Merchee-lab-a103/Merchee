@@ -1,0 +1,555 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { betterAuth } from "better-auth";
+import { testUtils } from "better-auth/plugins";
+
+import { auth } from "../src/lib/auth.ts";
+import { prisma } from "../src/lib/prisma.ts";
+
+const base = "http://localhost:3000";
+const fixtureOnly = process.argv.includes("--fixture");
+const localHosts = ["localhost", "127.0.0.1", "[::1]"];
+assert(
+  process.env.NODE_ENV !== "production" &&
+    localHosts.includes(new URL(process.env.DATABASE_URL).hostname),
+  "This test requires a local development database.",
+);
+
+const tag = randomUUID().slice(0, 8);
+const ids = {
+  owner: `m1-pic-${tag}`,
+  api: `m1-api-${tag}`,
+  browser: `m1-web-${tag}`,
+};
+const organizationId = `m1-org-${tag}`;
+const poIds = [];
+
+async function makePo(mode) {
+  const po = await prisma.preOrder.create({
+    data: {
+      title: "Merch Staff COMPFEST 18",
+      picId: ids.owner,
+      organizationId,
+      publicSlug: `buyer-m1-${mode}-${tag}`,
+      status:
+        mode === "closed" ? "CLOSED" : mode === "draft" ? "DRAFT" : "OPEN",
+      publishedAt: mode === "draft" ? null : new Date(),
+      closedAt: mode === "closed" ? new Date() : null,
+      orderDeadline: new Date(
+        Date.now() + (mode === "expired" ? -1 : 8) * 86_400_000,
+      ),
+      subsections:
+        mode === "no-bidang"
+          ? undefined
+          : {
+              create: {
+                name: "Kreatif",
+                hrName: "HR Fixture",
+                hrWhatsapp: "628000000000",
+              },
+            },
+      paymentMethods: {
+        create: {
+          providerCode: "BCA",
+          accountNumber: "0000000000",
+          accountName: "Fixture",
+        },
+      },
+    },
+    include: { subsections: true },
+  });
+  poIds.push(po.id);
+  return po;
+}
+
+async function seed() {
+  await prisma.user.createMany({
+    data: [
+      {
+        id: ids.owner,
+        name: "PIC Fixture",
+        email: `${ids.owner}@example.invalid`,
+        roles: ["PIC"],
+      },
+      ...(!fixtureOnly
+        ? [
+            {
+              id: ids.api,
+              name: "Pembeli API",
+              email: `${ids.api}@example.invalid`,
+            },
+            {
+              id: ids.browser,
+              name: "Raka Pratama",
+              email: `${ids.browser}@example.invalid`,
+            },
+          ]
+        : []),
+    ],
+  });
+  await prisma.organization.create({
+    data: { id: organizationId, ownerId: ids.owner, name: "COMPFEST 18" },
+  });
+  const open = await makePo("open");
+  const closed = await makePo("closed");
+
+  const shirt = await prisma.product.create({
+    data: {
+      poId: open.id,
+      name: "Kaos",
+      price: 85_000,
+      designFileUrl: "https://example.invalid/private-fixture",
+      variants: {
+        create: [
+          { typeName: "Ukuran", options: ["S", "M", "L", "XL", "XXL"] },
+          { typeName: "Lengan", options: ["Pendek", "Panjang"] },
+        ],
+      },
+    },
+  });
+  const lanyard = await prisma.product.create({
+    data: { poId: open.id, name: "Lanyard", price: 20_000 },
+  });
+  const sticker = await prisma.product.create({
+    data: { poId: open.id, name: "Sticker set", price: 15_000 },
+  });
+  const tumbler = await prisma.product.create({
+    data: {
+      poId: open.id,
+      name: "Tumbler",
+      price: 65_000,
+      variants: { create: { typeName: "Warna", options: ["Biru", "Putih"] } },
+    },
+  });
+  const pkg = await prisma.package.create({
+    data: {
+      poId: open.id,
+      name: "Paket Staff",
+      packagePrice: 110_000,
+      items: {
+        create: [shirt, lanyard, sticker].map(({ id }) => ({ productId: id })),
+      },
+    },
+    include: { items: true },
+  });
+  return { open, closed, shirt, tumbler, pkg };
+}
+
+function apiPath(po) {
+  return `/api/public/pos/${po.publicSlug}`;
+}
+
+async function api(path, session, body) {
+  const headers = new Headers(session?.headers);
+  if (body !== undefined) {
+    headers.set("Content-Type", "application/json");
+    headers.set("Origin", base);
+  }
+  const response = await fetch(base + path, {
+    redirect: "manual",
+    headers,
+    ...(body === undefined
+      ? {}
+      : { method: "POST", body: JSON.stringify(body) }),
+  });
+  return { status: response.status, json: await response.json() };
+}
+
+async function verifyBrowser(playwrightEntry, session, open, closed, noBidang) {
+  const { chromium } = await import(pathToFileURL(playwrightEntry).href);
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const directory = process.env.MERCHEE_SCREENSHOT_DIR;
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    if (directory) await mkdir(directory, { recursive: true });
+    await context.addCookies(
+      session.cookies.map(({ domain, path, ...cookie }) => ({
+        ...cookie,
+        domain: domain || "localhost",
+        path: path || "/",
+      })),
+    );
+    const page = await context.newPage();
+    const catalogPath = `/po/${open.publicSlug}`;
+    const path = (po) => `/po/${po.publicSlug}`;
+    const heading = (name) =>
+      page
+        .getByRole("heading", { name, exact: true })
+        .waitFor({ timeout: 25_000 });
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const choose = (name) =>
+      page
+        .locator("label")
+        .filter({
+          has: page.getByRole("radio", { name, exact: true }),
+        })
+        .click();
+    const shot = async (name) => {
+      if (directory)
+        await page.screenshot({
+          path: join(directory, `${name}.png`),
+          animations: "disabled",
+        });
+    };
+    const assertFits = async (expectedWidth) => {
+      const dimensions = await page.evaluate(() => ({
+        width: document.documentElement.clientWidth,
+        scroll: document.documentElement.scrollWidth,
+      }));
+      assert.equal(dimensions.width, expectedWidth);
+      assert.equal(dimensions.scroll, expectedWidth, "horizontal overflow");
+    };
+
+    await page.goto(
+      `${base}/login/lanjut?next=${encodeURIComponent(catalogPath)}`,
+    );
+    await page.waitForURL(base + catalogPath);
+    await heading("Pesan merch staff");
+    assert(
+      (
+        await prisma.user.findUniqueOrThrow({ where: { id: ids.browser } })
+      ).roles.includes("BUYER"),
+    );
+    await button("Pilih paket").click();
+    assert(await button("Lanjut").isDisabled());
+    await choose("L");
+    await choose("Pendek");
+    assert(await button("Lanjut").isEnabled());
+    assert.equal(
+      await page.getByRole("status").filter({ hasText: "Rp110.000" }).count(),
+      1,
+    );
+    await assertFits(390);
+    await shot("14-catalog-390");
+    await page.setViewportSize({ width: 360, height: 800 });
+    await assertFits(360);
+    await button("Tambah Tumbler").click();
+    assert(await button("Lanjut").isDisabled());
+    await choose("Biru");
+    assert.equal(
+      await page.getByRole("status").filter({ hasText: "Rp175.000" }).count(),
+      1,
+    );
+    await shot("14-catalog-360");
+    await button("Lanjut").click();
+    await heading("Data kamu");
+    await assertFits(360);
+    assert.equal(
+      await page.getByLabel("Nama lengkap").inputValue(),
+      "Raka Pratama",
+    );
+    await button("Lanjut ke pembayaran").click();
+    await page.getByText("Pilih bidang kamu.", { exact: true }).waitFor();
+    await page.getByLabel("Bidang").selectOption({ label: "Kreatif" });
+    assert.equal(
+      await page.getByText("Pilih bidang kamu.", { exact: true }).count(),
+      0,
+    );
+    await shot("16-data-360");
+    await button("Kembali").click();
+    await heading("Pesan merch staff");
+    await button("Lanjut").click();
+    await button("Lanjut ke pembayaran").click();
+    await page.waitForURL(`${base}${catalogPath}/pesanan`);
+    await heading("Belum bayar");
+    await page.reload();
+    await heading("Belum bayar");
+    await page.getByText("Rp175.000", { exact: true }).waitFor();
+    await page.getByText("Kaos · L · Pendek", { exact: true }).waitFor();
+    await assertFits(360);
+    await shot("19-order-360");
+    await page.goto(base + catalogPath);
+    await page.waitForURL(`${base}${catalogPath}/pesanan`);
+
+    await page.goto(base + path(closed));
+    await heading("PO sudah ditutup");
+    await assertFits(360);
+    await shot("15-closed-360");
+    await button("Lihat pesanan saya")
+      .or(page.getByRole("link", { name: "Lihat pesanan saya" }))
+      .click();
+    await heading("Belum ada pesanan");
+
+    await page.goto(base + path(noBidang));
+    await button("Tambah Sticker set").click();
+    await button("Lanjut").click();
+    await page
+      .getByText("Bidang belum disiapkan oleh panitia.", { exact: true })
+      .waitFor();
+    assert(await button("Lanjut ke pembayaran").isDisabled());
+    console.log(
+      "Browser passed: callback page and role, variants, totals, checkout at 360/390px, refresh, redirect, closed and missing bidang screens.",
+    );
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  const { open, closed, shirt, tumbler, pkg } = await seed();
+  if (fixtureOnly) {
+    console.log(`Open fixture: ${base}/po/${open.publicSlug}`);
+    console.log(`Closed fixture: ${base}/po/${closed.publicSlug}`);
+  } else {
+    const expired = await makePo("expired");
+    const draft = await makePo("draft");
+    const noBidang = await makePo("no-bidang");
+    const standalonePo = await makePo("standalone");
+    const standaloneProduct = await prisma.product.create({
+      data: { poId: standalonePo.id, name: "Lanyard", price: 20_000 },
+    });
+    await prisma.product.create({
+      data: { poId: noBidang.id, name: "Sticker set", price: 15_000 },
+    });
+    const testAuth = betterAuth({ ...auth.options, plugins: [testUtils()] });
+    const { test } = await testAuth.$context;
+    const first = await test.login({ userId: ids.api });
+    const second = await test.login({ userId: ids.browser });
+    const guest = await fetch(`${base}/po/${open.publicSlug}`, {
+      redirect: "manual",
+    });
+    assert.equal(guest.status, 307);
+    const login = new URL(guest.headers.get("Location"), base);
+    assert.equal(login.pathname, "/login");
+    assert.equal(
+      login.searchParams.get("callbackUrl"),
+      `/po/${open.publicSlug}`,
+    );
+    assert.equal((await api(apiPath(open))).status, 401);
+    assert.equal((await api(apiPath(open) + "/my-order")).status, 401);
+    assert.equal((await api(apiPath(open) + "/orders", null, {})).status, 401);
+
+    const catalog = await api(apiPath(open), first);
+    assert.equal(catalog.status, 200);
+    assert.equal(catalog.json.data.open, true);
+    const catalogPage = await fetch(
+      new URL(login.searchParams.get("callbackUrl"), base),
+      {
+        headers: first.headers,
+        redirect: "manual",
+      },
+    );
+    assert.equal(catalogPage.status, 200);
+    const catalogHtml = await catalogPage.text();
+    assert(
+      catalogHtml.includes("Memuat PO"),
+      "The catalog response should contain the loading shell.",
+    );
+    assert(
+      catalogHtml.includes("Pesan merch staff"),
+      "The catalog response should contain the published PO.",
+    );
+    assert.deepEqual(catalog.json.data.subsections, [
+      { id: open.subsections[0].id, name: "Kreatif" },
+    ]);
+    const catalogJson = JSON.stringify(catalog.json);
+    for (const field of [
+      "hrAccessToken",
+      "hrWhatsapp",
+      "designFileUrl",
+      "accountNumber",
+    ]) {
+      assert(!catalogJson.includes(field), `Buyer catalog exposed ${field}`);
+    }
+    assert.equal((await api(apiPath(draft), first)).status, 404);
+    for (const po of [closed, expired])
+      assert.equal((await api(apiPath(po), first)).json.data.open, false);
+
+    const order = {
+      fullName: "Pembeli Fixture",
+      subsectionId: open.subsections[0].id,
+      package: {
+        id: pkg.id,
+        options: Object.fromEntries(
+          pkg.items.map(({ id, productId }) => [
+            id,
+            productId === shirt.id ? { Ukuran: "L", Lengan: "Pendek" } : {},
+          ]),
+        ),
+      },
+      items: [
+        { productId: tumbler.id, quantity: 1, options: { Warna: "Biru" } },
+      ],
+      totalAmount: 1,
+      buyerId: ids.browser,
+      status: "PAID",
+    };
+    const post = (body, po = open) => api(apiPath(po) + "/orders", first, body);
+    assert.equal(
+      (await post({ ...order, fullName: " " })).json.error.code,
+      "INVALID_NAME",
+    );
+    assert.equal(
+      (await post({ ...order, subsectionId: "" })).json.error.code,
+      "INVALID_SUBSECTION",
+    );
+    assert.equal(
+      (await post({ ...order, subsectionId: closed.subsections[0].id })).json
+        .error.code,
+      "INVALID_SUBSECTION",
+    );
+    assert.equal(
+      (await post(order, noBidang)).json.error.code,
+      "INVALID_SUBSECTION",
+    );
+    assert.equal(
+      (
+        await post({
+          ...order,
+          package: { id: "missing-package", options: {} },
+        })
+      ).json.error.code,
+      "INVALID_ITEMS",
+    );
+    assert.equal(
+      (await post({ ...order, package: { ...order.package, quantity: 2 } }))
+        .json.error.code,
+      "INVALID_ITEMS",
+    );
+    assert.equal(
+      (
+        await post({
+          ...order,
+          items: [
+            { productId: standaloneProduct.id, quantity: 1, options: {} },
+          ],
+        })
+      ).json.error.code,
+      "INVALID_ITEMS",
+    );
+    assert.equal(
+      (
+        await post({
+          ...order,
+          items: [{ ...order.items[0], productId: "missing-product" }],
+        })
+      ).json.error.code,
+      "INVALID_ITEMS",
+    );
+    assert.equal(
+      (await post({ ...order, items: [{ ...order.items[0], options: {} }] }))
+        .json.error.code,
+      "INVALID_VARIANTS",
+    );
+    assert.equal(
+      (
+        await post({
+          ...order,
+          items: [{ ...order.items[0], options: { Warna: "Tidak tersedia" } }],
+        })
+      ).json.error.code,
+      "INVALID_VARIANTS",
+    );
+    const shirtLineId = pkg.items.find(
+      ({ productId }) => shirt.id === productId,
+    ).id;
+    assert.equal(
+      (
+        await post({
+          ...order,
+          package: {
+            ...order.package,
+            options: {
+              ...order.package.options,
+              [shirtLineId]: { Ukuran: "L" },
+            },
+          },
+        })
+      ).json.error.code,
+      "INVALID_VARIANTS",
+    );
+    for (const po of [closed, expired]) {
+      assert.equal((await post(order, po)).json.error.code, "PO_CLOSED");
+    }
+
+    const [a, b] = await Promise.all([post(order), post(order)]);
+    assert.deepEqual([a.status, b.status].sort(), [200, 201]);
+    assert.equal(a.json.data.id, b.json.data.id);
+    assert.equal(a.json.data.totalAmount, 175_000);
+    assert.equal(a.json.data.status, "UNPAID");
+    const saved = await prisma.order.findUniqueOrThrow({
+      where: { id: a.json.data.id },
+      include: { items: true, statusHistory: true },
+    });
+    assert.equal(saved.buyerId, ids.api);
+    assert.deepEqual(
+      saved.statusHistory.map(({ status }) => status),
+      ["UNPAID"],
+    );
+    assert.equal(saved.items.length, 4);
+    assert.equal(
+      saved.items.find(({ productId }) => productId === shirt.id).packageId,
+      pkg.id,
+    );
+    assert.deepEqual(
+      saved.items.find(({ productId }) => productId === shirt.id)
+        .selectedOptions,
+      { Ukuran: "L", Lengan: "Pendek" },
+    );
+    assert.equal(
+      (await api(apiPath(open) + "/my-order", first)).json.data.order.id,
+      saved.id,
+    );
+    assert.equal(
+      (await api(apiPath(open) + "/my-order", second)).json.data.order,
+      null,
+    );
+    assert.equal(
+      (await api(`/api/orders/${saved.id}/payment-proof`, second, {})).status,
+      404,
+    );
+    const onlyStandalone = await post(
+      {
+        fullName: "Pembeli Fixture",
+        subsectionId: standalonePo.subsections[0].id,
+        package: null,
+        items: [{ productId: standaloneProduct.id, quantity: 2, options: {} }],
+      },
+      standalonePo,
+    );
+    assert.equal(onlyStandalone.status, 201);
+    assert.equal(onlyStandalone.json.data.totalAmount, 40_000);
+    const expiredSession = await test.login({ userId: ids.api });
+    await prisma.session.update({
+      where: { id: expiredSession.session.id },
+      data: { expiresAt: new Date(0) },
+    });
+    assert.equal(
+      (
+        await fetch(login, {
+          headers: expiredSession.headers,
+          redirect: "manual",
+        })
+      ).status,
+      200,
+      "An expired buyer session must be able to load the Google sign-in page.",
+    );
+    console.log(
+      "API and PostgreSQL passed: access, validation, deadline, price, duplicate race, persisted items/history and ownership.",
+    );
+
+    if (process.env.MERCHEE_PLAYWRIGHT_ENTRY) {
+      await verifyBrowser(
+        process.env.MERCHEE_PLAYWRIGHT_ENTRY,
+        second,
+        open,
+        closed,
+        noBidang,
+      );
+    }
+  }
+} finally {
+  if (!fixtureOnly) {
+    await prisma.order.deleteMany({ where: { poId: { in: poIds } } });
+    await prisma.organization.deleteMany({ where: { id: organizationId } });
+    await prisma.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
+  }
+  await prisma.$disconnect();
+}
