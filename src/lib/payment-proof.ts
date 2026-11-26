@@ -5,6 +5,13 @@ export function canSubmitPaymentProof(status: string) {
   return status === "UNPAID" || status === "REJECTED";
 }
 
+export function hasPaymentDeadlinePassed(
+  deadline: Date | null,
+  now = Date.now(),
+) {
+  return deadline !== null && deadline.getTime() <= now;
+}
+
 export function paymentProofPath(orderId: string) {
   return `/api/orders/${encodeURIComponent(orderId)}/payment-proof`;
 }

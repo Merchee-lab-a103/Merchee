@@ -2,7 +2,10 @@ import { redirect } from "next/navigation";
 
 import { getServerSession } from "@/lib/auth-session";
 import { getBuyerOrder } from "@/lib/buyer-orders";
-import { canSubmitPaymentProof } from "@/lib/payment-proof";
+import {
+  canSubmitPaymentProof,
+  hasPaymentDeadlinePassed,
+} from "@/lib/payment-proof";
 import { prisma } from "@/lib/prisma";
 
 import { PaymentForm } from "./payment-form";
@@ -20,6 +23,7 @@ export default async function PaymentPage({
   if (!order) redirect(buyerPath);
   const orderPath = `${buyerPath}/pesanan`;
   if (!canSubmitPaymentProof(order.status)) redirect(orderPath);
+  const deadline = order.po.orderDeadline;
 
   const methods = await prisma.paymentMethod.findMany({
     where: { po: { publicSlug: slug } },
@@ -38,7 +42,8 @@ export default async function PaymentPage({
       orderId={order.id}
       orderPath={orderPath}
       total={order.totalAmount}
-      deadline={order.po.orderDeadline?.toISOString() ?? null}
+      deadline={deadline?.toISOString() ?? null}
+      deadlinePassed={hasPaymentDeadlinePassed(deadline)}
       status={order.status}
       revision={order.proofUploadedAt?.toISOString() ?? ""}
       rejectionReason={order.rejectionReason}

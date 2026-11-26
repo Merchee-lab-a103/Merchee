@@ -12,6 +12,7 @@ import {
   isRecord,
 } from "@/lib/buyer-variants";
 import { rupiah, shortDateTime, waLink } from "@/lib/format";
+import { hasPaymentDeadlinePassed } from "@/lib/payment-proof";
 import { checkWhatsapp } from "@/lib/po-rules";
 import { cn } from "@/lib/utils";
 
@@ -127,6 +128,8 @@ export default async function BuyerOrderPage({
   const whatsapp =
     hrWhatsapp && !checkWhatsapp(hrWhatsapp) ? waLink(hrWhatsapp) : null;
   const { claimedAt } = order;
+  const deadline = order.po.orderDeadline;
+  const deadlinePassed = hasPaymentDeadlinePassed(deadline);
   const sizeDeadline = order.po.sizeChangeDeadline;
   const editableItems = canChangeOrderOptions(order.status, order.po)
     ? order.items.flatMap((line) => {
@@ -188,8 +191,10 @@ export default async function BuyerOrderPage({
             <>
               <p className="bg-warning-tint text-warning text-body-sm rounded-lg p-4">
                 <strong className="block">Pesananmu sudah tersimpan</strong>
-                {order.po.orderDeadline &&
-                  `Bayar sebelum ${shortDateTime(order.po.orderDeadline.toISOString())}`}
+                {deadline &&
+                  (deadlinePassed
+                    ? `Batas bayar ${shortDateTime(deadline.toISOString())} sudah lewat. Kamu masih bisa bayar.`
+                    : `Bayar sebelum ${shortDateTime(deadline.toISOString())}`)}
               </p>
               <Button
                 size="lg"
@@ -217,10 +222,11 @@ export default async function BuyerOrderPage({
             <Card className="border-destructive gap-2 p-4">
               <p className="text-destructive font-bold">Alasan dari panitia</p>
               {order.rejectionReason && <p>{order.rejectionReason}</p>}
-              {order.po.orderDeadline && (
+              {deadline && (
                 <p className="text-muted-foreground">
-                  Batas bayar{" "}
-                  {shortDateTime(order.po.orderDeadline.toISOString())}
+                  Batas bayar {shortDateTime(deadline.toISOString())}
+                  {deadlinePassed &&
+                    " sudah lewat. Kamu masih bisa unggah ulang bukti."}
                 </p>
               )}
               <Button

@@ -45,6 +45,7 @@ export function PaymentForm({
   orderPath,
   total,
   deadline,
+  deadlinePassed,
   status,
   revision,
   rejectionReason,
@@ -55,6 +56,7 @@ export function PaymentForm({
   orderPath: string;
   total: number;
   deadline: string | null;
+  deadlinePassed: boolean;
   status: string;
   revision: string;
   rejectionReason: string | null;
@@ -260,7 +262,11 @@ export function PaymentForm({
             </div>
           )}
           {deadline && (
-            <p className="text-label">Batas bayar {shortDateTime(deadline)}</p>
+            <p className="text-label">
+              Batas bayar {shortDateTime(deadline)}
+              {deadlinePassed &&
+                " sudah lewat. Kamu masih bisa kirim bukti transfer."}
+            </p>
           )}
         </Card>
 
