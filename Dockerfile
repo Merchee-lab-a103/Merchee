@@ -35,7 +35,6 @@ COPY --from=builder --chown=bun:bun /app/public ./public
 RUN mkdir .next
 RUN chown bun:bun .next
 
-COPY --from=builder --chown=bun:bun /app/.next/standalone ./
 COPY --from=builder --chown=bun:bun /app/.next/static ./.next/static
 
 USER bun
