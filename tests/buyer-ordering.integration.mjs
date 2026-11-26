@@ -29,6 +29,7 @@ const ids = {
   browser: `m1-web-${tag}`,
 };
 const organizationId = `m1-org-${tag}`;
+const trackingVendorId = `m3-vendor-${tag}`;
 const poIds = [];
 const proofOrderIds = new Set();
 
@@ -575,6 +576,136 @@ async function verifyBrowser(
       console.log(
         "Payment browser passed: back, unsent proof confirmation, preview, proof dialog dismissal and replacement at 360/1280px.",
       );
+
+      // The PIC, production and distribution endpoints still return fixture
+      // responses. Persist their expected database writes for buyer tracking.
+      const activeStep = page.locator('[aria-current="step"]');
+      await activeStep.getByText(/Bukti sebelumnya ditolak/).waitFor();
+      const advance = async (status, label, fields = {}) => {
+        const createdAt = new Date();
+        await prisma.order.update({
+          where: { id: ownOrder.id },
+          data: {
+            ...fields,
+            status,
+            statusHistory: { create: { status, createdAt } },
+          },
+        });
+        await page.reload();
+        await heading(label);
+        await activeStep.getByText(label, { exact: true }).waitFor();
+        const date = fields.claimedAt ?? createdAt;
+        await activeStep
+          .locator(`time[datetime="${date.toISOString()}"]`)
+          .waitFor();
+      };
+
+      await advance("PAID", "Lunas");
+      await page.getByText("Paket Staff", { exact: true }).waitFor();
+      await page.getByText("Kaos · L · Pendek", { exact: true }).waitFor();
+      await page.getByText("Barang tambahan", { exact: true }).waitFor();
+      await page.getByText("Rp175.000", { exact: true }).waitFor();
+      assert.equal(await proofButton.count(), 0);
+      await shot("22-tracking-paid-360");
+      await advance("SENT_TO_VENDOR", "Dikirim ke vendor");
+
+      await prisma.vendor.create({
+        data: {
+          id: trackingVendorId,
+          name: "Vendor Fixture",
+          category: "Konveksi",
+        },
+      });
+      await prisma.product.updateMany({
+        where: { poId: open.id },
+        data: { vendorId: trackingVendorId },
+      });
+      const shipment = {
+        vendorId: trackingVendorId,
+        vendorName: "Vendor Fixture",
+        sendStatus: "SENT",
+        totalCost: 100_000,
+      };
+      await prisma.vendorOrder.create({
+        data: {
+          ...shipment,
+          poId: closed.id,
+          estimatedArrivalDate: new Date("2026-12-01T00:00:00+07:00"),
+        },
+      });
+      await advance("IN_PRODUCTION", "Diproduksi");
+      const noEstimate = page.getByText(
+        "Perkiraan sampai ke panitia belum tersedia.",
+        { exact: true },
+      );
+      await noEstimate.waitFor();
+      const estimate = new Date("2026-12-08T00:00:00+07:00");
+      await prisma.vendorOrder.create({
+        data: { ...shipment, poId: open.id, estimatedArrivalDate: estimate },
+      });
+      await page.reload();
+      await heading("Diproduksi");
+      await activeStep
+        .locator(`time[datetime="${estimate.toISOString()}"]`)
+        .waitFor();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await assertFits(390);
+      await shot("24-tracking-production-390");
+      await prisma.product.updateMany({
+        where: { poId: open.id, name: "Tumbler" },
+        data: { vendorId: null },
+      });
+      await page.reload();
+      await noEstimate.waitFor();
+
+      await advance("READY_FOR_PICKUP", "Siap diambil");
+      await page
+        .getByText("Jadwal dan lokasi pengambilan belum tersedia.")
+        .waitFor();
+      const distributionDate = new Date("2026-12-12T00:00:00+07:00");
+      await prisma.preOrder.update({
+        where: { id: open.id },
+        data: { distributionDate, distributionLocation: "Sekretariat Fixture" },
+      });
+      await page.reload();
+      await heading("Siap diambil");
+      const pickupCard = page.locator('[data-slot="card"]').filter({
+        has: page.getByRole("heading", { name: "Ambil dari HR Kreatif" }),
+      });
+      await pickupCard
+        .getByText("Sekretariat Fixture", { exact: false })
+        .waitFor();
+      await pickupCard
+        .locator(`time[datetime="${distributionDate.toISOString()}"]`)
+        .waitFor();
+      const hrLink = page.getByRole("link", {
+        name: "Chat HR Fixture di WhatsApp",
+      });
+      assert.equal(
+        await hrLink.getAttribute("href"),
+        "https://wa.me/628000000000",
+      );
+      await assertFits(390);
+      await shot("25-tracking-ready-390");
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await assertFits(1280);
+      await shot("25-tracking-ready-1280");
+
+      const claimedAt = new Date();
+      await advance("PICKED_UP", "Sudah diambil", { claimed: true, claimedAt });
+      const claimCard = page.locator('[data-slot="card"]').filter({
+        has: page.getByRole("heading", { name: "Pengambilan tercatat" }),
+      });
+      await claimCard
+        .locator(`time[datetime="${claimedAt.toISOString()}"]`)
+        .waitFor();
+      await hrLink.waitFor();
+      await page.setViewportSize({ width: 360, height: 800 });
+      await assertFits(360);
+      await shot("26-tracking-claimed-360");
+      console.log(
+        "Tracking browser passed: persisted status, history, estimate, pickup, HR and claim.",
+      );
     }
 
     await page.goto(base + path(closed));
@@ -599,6 +730,9 @@ async function verifyBrowser(
     });
     await picContext.addCookies(owner.cookies);
     const picPage = await picContext.newPage();
+    await picPage.goto(`${base}${catalogPath}/pesanan`);
+    await picPage.getByRole("heading", { name: "Belum ada pesanan" }).waitFor();
+    assert.equal(await picPage.getByText("Sekretariat Fixture").count(), 0);
     await picPage.goto(`${base}/dashboard/po/${noBidang.id}/dibuka`);
     await picPage.getByText("Atur bidang", { exact: true }).click();
     await picPage.getByRole("button", { name: /Tambah bidang/ }).click();
@@ -975,6 +1109,7 @@ try {
     }
     await prisma.order.deleteMany({ where: { poId: { in: poIds } } });
     await prisma.organization.deleteMany({ where: { id: organizationId } });
+    await prisma.vendor.deleteMany({ where: { id: trackingVendorId } });
     await prisma.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
   }
   await prisma.$disconnect();
