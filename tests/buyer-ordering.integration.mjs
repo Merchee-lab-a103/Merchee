@@ -179,6 +179,121 @@ function proofFixture(format) {
     .toBuffer();
 }
 
+async function verifySizeChanges(order, po, shirtId, first, second, owner) {
+  const shirt = order.items.find(({ productId }) => productId === shirtId);
+  const otherLine = order.items.find(({ productId }) => productId !== shirtId);
+  const path = `/api/orders/${order.id}/options`;
+  const change = {
+    orderItemId: shirt.id,
+    selectedOptions: { Ukuran: "XL", Lengan: "Panjang" },
+  };
+  const update = (items, revision = null, session = first) =>
+    api(path, session, { items, revision }, "PATCH");
+  const current = () =>
+    prisma.order.findUniqueOrThrow({
+      where: { id: order.id },
+      include: { items: true, statusHistory: true },
+    });
+
+  assert.equal((await update([change], null, null)).status, 401);
+  assert.equal((await update([change], null, second)).status, 404);
+  assert.equal((await update([change], null, owner)).status, 404);
+  assert.equal((await update([change])).json.error.code, "SIZE_CHANGE_CLOSED");
+  await prisma.order.update({
+    where: { id: order.id },
+    data: { status: "PAID", statusHistory: { create: { status: "PAID" } } },
+  });
+  const paid = await current();
+  for (const selection of [
+    { Ukuran: "Tidak tersedia", Lengan: "Panjang" },
+    { Ukuran: "XL" },
+    { Ukuran: "XL", Lengan: "Panjang", TidakAda: "A" },
+  ]) {
+    const invalid = await update([{ ...change, selectedOptions: selection }]);
+    assert.equal(invalid.json.error.code, "INVALID_VARIANTS");
+  }
+  for (const items of [
+    [change, change],
+    [change, { ...change, orderItemId: otherLine.id }],
+    [change, { ...change, orderItemId: "item-order-lain" }],
+  ]) {
+    assert.equal((await update(items)).json.error.code, "INVALID_ITEMS");
+  }
+  assert.equal((await current()).optionsUpdatedAt, null);
+  assert.deepEqual(
+    (await current()).items.find(({ id }) => id === shirt.id).selectedOptions,
+    shirt.selectedOptions,
+  );
+
+  const [firstSave, retry] = await Promise.all([
+    update([change]),
+    update([change]),
+  ]);
+  assert.equal(firstSave.status, 200);
+  assert.equal(retry.status, 200);
+  assert(firstSave.json.data.optionsUpdatedAt);
+  assert.equal(
+    retry.json.data.optionsUpdatedAt,
+    firstSave.json.data.optionsUpdatedAt,
+  );
+  const revision = firstSave.json.data.optionsUpdatedAt;
+  const edit = (Ukuran) => [
+    { ...change, selectedOptions: { Ukuran, Lengan: "Pendek" } },
+  ];
+  assert.equal((await update(edit("M"))).json.error.code, "OPTIONS_CHANGED");
+  const competing = await Promise.all([
+    update(edit("M"), revision),
+    update(edit("S"), revision),
+  ]);
+  assert.deepEqual(competing.map(({ status }) => status).sort(), [200, 409]);
+
+  const after = await current();
+  const winner = competing.find(({ status }) => status === 200).json.data;
+  const revised = after.items.find(({ id }) => id === shirt.id);
+  assert.equal(after.totalAmount, paid.totalAmount);
+  assert.equal(after.status, "PAID");
+  assert.deepEqual(after.statusHistory, paid.statusHistory);
+  assert.equal(revised.quantity, shirt.quantity);
+  assert.equal(revised.unitPriceSnapshot, shirt.unitPriceSnapshot);
+  assert.equal(revised.packageId, shirt.packageId);
+  assert.deepEqual(revised.selectedOptions, winner.items[0].selectedOptions);
+  assert.equal(after.optionsUpdatedAt.toISOString(), winner.optionsUpdatedAt);
+  assert.deepEqual(
+    (await api(apiPath(po) + "/my-order", first)).json.data.order.items.find(
+      ({ id }) => id === shirt.id,
+    ).selectedOptions,
+    revised.selectedOptions,
+  );
+
+  await prisma.preOrder.update({
+    where: { id: po.id },
+    data: { status: "CLOSED" },
+  });
+  assert.equal(
+    (await update([change], winner.optionsUpdatedAt)).json.error.code,
+    "SIZE_CHANGE_CLOSED",
+  );
+  await prisma.preOrder.update({
+    where: { id: po.id },
+    data: { status: "OPEN", sizeChangeDeadline: new Date() },
+  });
+  assert.equal(
+    (await update([change], winner.optionsUpdatedAt)).json.error.code,
+    "SIZE_CHANGE_CLOSED",
+  );
+  await prisma.preOrder.update({
+    where: { id: po.id },
+    data: { sizeChangeDeadline: po.sizeChangeDeadline },
+  });
+  assert.equal(
+    (await current()).optionsUpdatedAt.toISOString(),
+    winner.optionsUpdatedAt,
+  );
+  console.log(
+    "Size-change API passed: ownership, validation, atomicity, deadline, replay and stale tabs.",
+  );
+}
+
 async function verifyPayment(orderId, poId, otherPoId, buyer, other, pic) {
   assert(
     isAbsolute(proofDirectory),
@@ -607,6 +722,108 @@ async function verifyBrowser(
       await page.getByText("Rp175.000", { exact: true }).waitFor();
       assert.equal(await proofButton.count(), 0);
       await shot("22-tracking-paid-360");
+      const resize = button("Ganti ukuran");
+      const sizing = page.getByRole("dialog", { name: "Ganti ukuran Kaos" });
+      await resize.click();
+      await sizing.waitFor();
+      assert.equal(await sizing.getAttribute("data-slot"), "drawer-popup");
+      assert(await button("Simpan perubahan").isDisabled());
+      assert(await button("Lihat tabel ukuran").isDisabled());
+      await sizing.getByText(/Harga tidak berubah/).waitFor();
+      await choose("XL");
+      await button("Ganti jadi XL Pendek").waitFor();
+      await assertFits(360);
+      await shot("23-size-change-360");
+      await button("Batal").click();
+      await sizing.waitFor({ state: "hidden" });
+      await page.getByText("Kaos · L · Pendek", { exact: true }).waitFor();
+
+      await resize.click();
+      await choose("XL");
+      await choose("Panjang");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await assertFits(390);
+      await shot("23-size-change-390");
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await sizing
+        .locator("xpath=self::*[@data-slot='dialog-content']")
+        .waitFor();
+      await button("Ganti jadi XL Panjang").waitFor();
+      await assertFits(1280);
+      await shot("23-size-change-1280");
+
+      const paid = await prisma.order.findUniqueOrThrow({
+        where: { id: ownOrder.id },
+      });
+      await page.route(
+        `**/api/orders/${ownOrder.id}/options`,
+        async (route) => {
+          const saved = await route.fetch();
+          assert.equal(saved.status(), 200);
+          await route.abort("connectionreset");
+        },
+        { times: 1 },
+      );
+      await button("Ganti jadi XL Panjang").click();
+      await page.getByText("Ukuran belum bisa disimpan. Coba lagi.").waitFor();
+      const saved = await prisma.order.findUniqueOrThrow({
+        where: { id: ownOrder.id },
+      });
+      await button("Ganti jadi XL Panjang").click();
+      await page
+        .getByText("Ukuran pesanan berhasil diubah.", { exact: true })
+        .waitFor();
+      await page.getByText("Kaos · XL · Panjang", { exact: true }).waitFor();
+      await page.reload();
+      await page.getByText("Kaos · XL · Panjang", { exact: true }).waitFor();
+      await page.getByText("Rp175.000", { exact: true }).waitFor();
+      const retried = await prisma.order.findUniqueOrThrow({
+        where: { id: ownOrder.id },
+      });
+      assert.equal(retried.status, "PAID");
+      assert.equal(retried.paymentMethodId, paid.paymentMethodId);
+      assert.equal(retried.proofImageUrl, paid.proofImageUrl);
+      assert.deepEqual(retried.proofUploadedAt, paid.proofUploadedAt);
+      assert.deepEqual(retried.optionsUpdatedAt, saved.optionsUpdatedAt);
+
+      const expiring = await context.newPage();
+      try {
+        await expiring.clock.install({
+          time: new Date(open.sizeChangeDeadline.getTime() - 60_000),
+        });
+        await expiring.goto(orderUrl);
+        const edit = expiring.getByRole("button", {
+          name: "Ganti ukuran",
+          exact: true,
+        });
+        await edit.click();
+        const sheet = expiring.getByRole("dialog", {
+          name: "Ganti ukuran Kaos",
+        });
+        await sheet.waitFor();
+        await expiring.clock.fastForward(61_000);
+        await sheet.waitFor({ state: "hidden" });
+        await edit.waitFor({ state: "hidden" });
+      } finally {
+        await expiring.close();
+      }
+
+      await prisma.preOrder.update({
+        where: { id: open.id },
+        data: { sizeChangeDeadline: new Date(Date.now() - 1_000) },
+      });
+      await page.reload();
+      await heading("Lunas");
+      assert.equal(await resize.count(), 0);
+      await prisma.preOrder.update({
+        where: { id: open.id },
+        data: { sizeChangeDeadline: open.sizeChangeDeadline },
+      });
+      await page.setViewportSize({ width: 360, height: 800 });
+      console.log(
+        "Size-change browser passed: cancel, responsive sheet and dialog, retry, unchanged price, and expiry.",
+      );
+
       await advance("SENT_TO_VENDOR", "Dikirim ke vendor");
 
       await prisma.vendor.create({
@@ -1045,6 +1262,7 @@ try {
       (await api(`/api/orders/${saved.id}/payment-proof`, second, {})).status,
       404,
     );
+    await verifySizeChanges(saved, open, shirt.id, first, second, owner);
     const onlyStandalone = await post(
       {
         fullName: "Pembeli Fixture",
