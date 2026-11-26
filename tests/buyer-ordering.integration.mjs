@@ -336,6 +336,7 @@ async function verifyBrowser(
       })),
     );
     const page = await context.newPage();
+    page.setDefaultTimeout(25_000);
     const catalogPath = `/po/${open.publicSlug}`;
     const path = (po) => `/po/${po.publicSlug}`;
     const heading = (name) =>
@@ -517,17 +518,32 @@ async function verifyBrowser(
       );
       await page.reload();
       await heading("Menunggu verifikasi");
-      const proofLink = page.getByRole("link", {
-        name: "Lihat bukti yang dikirim",
+      const proofButton = button("Lihat bukti yang dikirim");
+      const proofDialog = page.getByRole("dialog", {
+        name: "Bukti pembayaran",
       });
-      assert.equal(
-        (
-          await page.request.get(
-            new URL(await proofLink.getAttribute("href"), base).href,
-          )
-        ).status(),
-        200,
+      const orderUrl = page.url();
+      await proofButton.click();
+      const proofImage = proofDialog.getByAltText(
+        "Bukti transfer yang dikirim",
       );
+      await proofImage.waitFor();
+      await page.waitForFunction(() => {
+        const image = document.querySelector(
+          '[alt="Bukti transfer yang dikirim"]',
+        );
+        return image instanceof HTMLImageElement && image.naturalWidth > 0;
+      });
+      assert.equal(context.pages().length, 1);
+      assert.equal(page.url(), orderUrl);
+      await proofImage.click();
+      assert(await proofDialog.isVisible());
+      await page.touchscreen.tap(4, 4);
+      await proofDialog.waitFor({ state: "hidden" });
+      await proofButton.click();
+      await proofDialog.waitFor();
+      await page.keyboard.press("Escape");
+      await proofDialog.waitFor({ state: "hidden" });
       await shot("20-payment-pending-360");
       await prisma.order.update({
         where: { id: ownOrder.id },
@@ -551,9 +567,13 @@ async function verifyBrowser(
       await shot("18-payment-1280");
       await button("Kirim bukti").click();
       await heading("Menunggu verifikasi");
+      await proofButton.click();
+      await proofDialog.waitFor();
+      await page.mouse.click(4, 4);
+      await proofDialog.waitFor({ state: "hidden" });
       await page.setViewportSize({ width: 360, height: 800 });
       console.log(
-        "Payment browser passed: back, unsent proof confirmation, preview, persisted proof and replacement at 360/1280px.",
+        "Payment browser passed: back, unsent proof confirmation, preview, proof dialog dismissal and replacement at 360/1280px.",
       );
     }
 

@@ -7,7 +7,6 @@ import { Card } from "@/components/ui/card";
 import { getServerSession } from "@/lib/auth-session";
 import { getBuyerOrder } from "@/lib/buyer-orders";
 import { rupiah, shortDateTime } from "@/lib/format";
-import { paymentProofPath } from "@/lib/payment-proof";
 import { cn } from "@/lib/utils";
 
 import {
@@ -17,6 +16,7 @@ import {
   summaryOptions,
   type SummaryItem,
 } from "../buyer-ui";
+import { PaymentProofDialog } from "./payment-proof-dialog";
 
 const timeline = [
   ["UNPAID", "Belum bayar"],
@@ -140,14 +140,7 @@ export default async function BuyerOrderPage({
                 Panitia sedang mengecek.
               </p>
               {order.proofUploadedAt && (
-                <a
-                  href={paymentProofPath(order.id)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-primary inline-flex min-h-11 items-center font-bold hover:underline"
-                >
-                  Lihat bukti yang dikirim
-                </a>
+                <PaymentProofDialog orderId={order.id} />
               )}
             </Card>
           )}
