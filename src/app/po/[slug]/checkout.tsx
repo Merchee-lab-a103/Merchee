@@ -13,7 +13,13 @@ import { ApiError, apiFetch } from "@/lib/api/client";
 import type { BuyerCatalog, BuyerProduct } from "@/lib/buyer-orders";
 import { rupiah, shortDateTime } from "@/lib/format";
 
-import { BuyerBrand, OrderSummary, summaryOptions, TotalBar } from "./buyer-ui";
+import {
+  BuyerBrand,
+  BuyerColumns,
+  OrderSummary,
+  summaryOptions,
+  TotalBar,
+} from "./buyer-ui";
 
 type Options = Record<string, string>;
 type StandaloneSelection = { quantity: number; options: Options };
@@ -199,9 +205,48 @@ export function Checkout({
     }
   }
 
+  const summary = (
+    <OrderSummary
+      title="Pesanan"
+      packages={
+        selectedPackage
+          ? [
+              {
+                id: selectedPackage.id,
+                name: selectedPackage.name,
+                amount: selectedPackage.packagePrice,
+                items: selectedPackage.items.map(
+                  ({ id, product, quantity }) => ({
+                    id,
+                    name: product.name,
+                    quantity,
+                    options: summaryOptions(
+                      packageOptions[id],
+                      product.variants,
+                    ),
+                  }),
+                ),
+              },
+            ]
+          : []
+      }
+      standalone={standalone.map(({ product, options, quantity }) => ({
+        id: product.id,
+        name: product.name,
+        quantity,
+        amount: product.price * quantity,
+        options: summaryOptions(options, product.variants),
+      }))}
+    />
+  );
+
   if (details) {
     return (
-      <form onSubmit={submit} noValidate className="space-y-4 pb-24">
+      <form
+        onSubmit={submit}
+        noValidate
+        className="space-y-4 pb-24 lg:space-y-6 lg:pb-0"
+      >
         <div>
           <Button
             variant="ghost"
@@ -216,129 +261,107 @@ export function Checkout({
           <div
             aria-label="Langkah 2 dari 3"
             role="img"
-            className="mb-3 flex gap-1.5"
+            className="mb-3 flex gap-1.5 lg:max-w-64"
           >
             <span className="bg-primary h-1 flex-1 rounded-full" />
             <span className="bg-primary h-1 flex-1 rounded-full" />
             <span className="bg-border h-1 flex-1 rounded-full" />
           </div>
-          <h1 className="text-h1-mobile">Data kamu</h1>
+          <h1 className="text-h1-mobile lg:text-h1">Data kamu</h1>
         </div>
-        <Card className="gap-3 p-4">
-          <Field>
-            <FieldLabel htmlFor="buyer-full-name">Nama lengkap</FieldLabel>
-            <Input
-              id="buyer-full-name"
-              value={fullName}
-              onChange={(event) => {
-                const name = event.target.value;
-                setFullName(name);
-                if (error?.code === "INVALID_NAME" && name.trim())
-                  setError(null);
-              }}
-              autoComplete="name"
-              required
-              aria-invalid={error?.code === "INVALID_NAME"}
-              aria-describedby={
-                error?.code === "INVALID_NAME" ? "buyer-name-error" : undefined
-              }
-            />
-            {error?.code === "INVALID_NAME" && (
-              <FieldError id="buyer-name-error">{error.message}</FieldError>
-            )}
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="buyer-subsection">Bidang</FieldLabel>
-            <select
-              id="buyer-subsection"
-              value={subsectionId}
-              onChange={(event) => {
-                setSubsectionId(event.target.value);
-                if (error?.code === "INVALID_SUBSECTION" && event.target.value)
-                  setError(null);
-              }}
-              required
-              disabled={!catalog.subsections.length}
-              aria-invalid={error?.code === "INVALID_SUBSECTION"}
-              aria-describedby={
-                error?.code === "INVALID_SUBSECTION"
-                  ? "buyer-subsection-error"
-                  : undefined
-              }
-              className="border-input bg-card text-body-lg focus-visible:border-primary focus-visible:ring-ring aria-invalid:border-destructive h-12 w-full min-w-0 rounded-md border px-3.5 font-semibold outline-none focus-visible:ring-4 disabled:opacity-60"
-            >
-              <option value="">Pilih bidang</option>
-              {catalog.subsections.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            {!catalog.subsections.length && (
-              <FieldError>Bidang belum disiapkan oleh panitia.</FieldError>
-            )}
-            {error?.code === "INVALID_SUBSECTION" && (
-              <FieldError id="buyer-subsection-error">
-                {error.message}
-              </FieldError>
-            )}
-          </Field>
-        </Card>
-        <OrderSummary
-          title="Pesanan"
-          packages={
-            selectedPackage
-              ? [
-                  {
-                    id: selectedPackage.id,
-                    name: selectedPackage.name,
-                    amount: selectedPackage.packagePrice,
-                    items: selectedPackage.items.map(
-                      ({ id, product, quantity }) => ({
-                        id,
-                        name: product.name,
-                        quantity,
-                        options: summaryOptions(
-                          packageOptions[id],
-                          product.variants,
-                        ),
-                      }),
-                    ),
-                  },
-                ]
-              : []
-          }
-          standalone={standalone.map(({ product, options, quantity }) => ({
-            id: product.id,
-            name: product.name,
-            quantity,
-            amount: product.price * quantity,
-            options: summaryOptions(options, product.variants),
-          }))}
-        />
-        {error &&
-          !["INVALID_NAME", "INVALID_SUBSECTION"].includes(error.code) && (
-            <FieldError>{error.message}</FieldError>
-          )}
-        <TotalBar total={total}>
-          <Button
-            type="submit"
-            size="lg"
-            disabled={saving || !catalog.subsections.length}
-            className="text-body-sm min-w-0 flex-1 px-3 whitespace-normal"
-          >
-            {saving ? "Menyimpan…" : "Lanjut ke pembayaran"}
-          </Button>
-        </TotalBar>
+        <BuyerColumns>
+          <Card className="gap-3 p-4 lg:gap-5 lg:p-6">
+            <Field>
+              <FieldLabel htmlFor="buyer-full-name">Nama lengkap</FieldLabel>
+              <Input
+                id="buyer-full-name"
+                value={fullName}
+                onChange={(event) => {
+                  const name = event.target.value;
+                  setFullName(name);
+                  if (error?.code === "INVALID_NAME" && name.trim())
+                    setError(null);
+                }}
+                autoComplete="name"
+                required
+                aria-invalid={error?.code === "INVALID_NAME"}
+                aria-describedby={
+                  error?.code === "INVALID_NAME"
+                    ? "buyer-name-error"
+                    : undefined
+                }
+              />
+              {error?.code === "INVALID_NAME" && (
+                <FieldError id="buyer-name-error">{error.message}</FieldError>
+              )}
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="buyer-subsection">Bidang</FieldLabel>
+              <select
+                id="buyer-subsection"
+                value={subsectionId}
+                onChange={(event) => {
+                  setSubsectionId(event.target.value);
+                  if (
+                    error?.code === "INVALID_SUBSECTION" &&
+                    event.target.value
+                  )
+                    setError(null);
+                }}
+                required
+                disabled={!catalog.subsections.length}
+                aria-invalid={error?.code === "INVALID_SUBSECTION"}
+                aria-describedby={
+                  error?.code === "INVALID_SUBSECTION"
+                    ? "buyer-subsection-error"
+                    : undefined
+                }
+                className="border-input bg-card text-body-lg focus-visible:border-primary focus-visible:ring-ring aria-invalid:border-destructive h-12 w-full min-w-0 rounded-md border px-3.5 font-semibold outline-none focus-visible:ring-4 disabled:opacity-60"
+              >
+                <option value="">Pilih bidang</option>
+                {catalog.subsections.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              {!catalog.subsections.length && (
+                <FieldError>Bidang belum disiapkan oleh panitia.</FieldError>
+              )}
+              {error?.code === "INVALID_SUBSECTION" && (
+                <FieldError id="buyer-subsection-error">
+                  {error.message}
+                </FieldError>
+              )}
+            </Field>
+          </Card>
+          <aside className="space-y-4 lg:sticky lg:top-8">
+            {summary}
+            {error &&
+              !["INVALID_NAME", "INVALID_SUBSECTION"].includes(error.code) && (
+                <FieldError>{error.message}</FieldError>
+              )}
+            <TotalBar total={total}>
+              <Button
+                type="submit"
+                size="lg"
+                disabled={saving || !catalog.subsections.length}
+                className="text-body-sm min-w-0 flex-1 px-3 whitespace-normal lg:h-12 lg:flex-none lg:py-0"
+              >
+                {saving ? "Menyimpan…" : "Lanjut ke pembayaran"}
+              </Button>
+            </TotalBar>
+          </aside>
+        </BuyerColumns>
       </form>
     );
   }
 
   return (
-    <div className="space-y-4 pb-24">
+    <div className="space-y-4 pb-24 lg:space-y-6 lg:pb-0">
       <header className="space-y-1.5">
         <BuyerBrand>{catalog.organization.name}</BuyerBrand>
-        <h1 className="text-h1-mobile">Pesan merch staff</h1>
+        <h1 className="text-h1-mobile lg:text-h1">Pesan merch staff</h1>
         <p className="text-body-sm text-foreground-secondary wrap-break-word">
           {catalog.title}
           <span className="block">
@@ -347,147 +370,158 @@ export function Checkout({
           </span>
         </p>
       </header>
-      {catalog.packages.map((pkg) => (
-        <Card key={pkg.id} className="gap-3 p-3">
-          <ProductThumb
-            src={pkg.imageUrl}
-            className="aspect-[2/1] h-auto w-full rounded-lg"
-          />
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-            <h2 className="text-h5 min-w-0 wrap-break-word">{pkg.name}</h2>
-            <p className="text-h5 text-accent-foreground">
-              {rupiah(pkg.packagePrice)}
-            </p>
-          </div>
-          <p className="text-body-sm text-muted-foreground -mt-2">
-            {pkg.items
-              .map(({ product, quantity }) =>
-                quantity > 1 ? `${product.name} × ${quantity}` : product.name,
-              )
-              .join(" + ")}
-          </p>
-          {pkg.id === packageId &&
-            pkg.items.map(({ id, product }) => (
-              <VariantPicker
-                key={id}
-                product={product}
-                group={id}
-                showProductName
-                selected={packageOptions[id] ?? {}}
-                onChange={(typeName, value) =>
-                  setPackageOptions((current) => ({
-                    ...current,
-                    [id]: { ...current[id], [typeName]: value },
-                  }))
-                }
+      <BuyerColumns>
+        <div className="min-w-0 space-y-4 lg:space-y-6">
+          {catalog.packages.map((pkg) => (
+            <Card key={pkg.id} className="gap-3 p-3 lg:p-5">
+              <ProductThumb
+                src={pkg.imageUrl}
+                className="aspect-[2/1] h-auto w-full rounded-lg lg:aspect-[3/1]"
               />
-            ))}
-          <Button
-            size="md"
-            variant="outline"
-            disabled={!pkg.selectable}
-            onClick={() => {
-              setPackageId(pkg.id === packageId ? null : pkg.id);
-              setPackageOptions({});
-            }}
-          >
-            {pkg.id === packageId ? "Hapus paket" : "Pilih paket"}
-          </Button>
-          {!pkg.selectable && (
-            <p className="text-body-sm text-muted-foreground">
-              Pilihan varian paket ini belum tersedia.
-            </p>
-          )}
-        </Card>
-      ))}
-      <section className="space-y-2">
-        <h2 className="text-title">Beli satuan</h2>
-        {!catalog.products.length && (
-          <p className="text-body-sm text-muted-foreground">
-            Belum ada merch untuk dipesan.
-          </p>
-        )}
-        {catalog.products.map((product) => {
-          const line = items[product.id];
-          return (
-            <Card key={product.id} className="gap-2 rounded-lg p-2.5">
-              <div className="flex items-center gap-2.5">
-                <ProductThumb src={product.imageUrl} />
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-body-sm font-extrabold wrap-break-word">
-                    {product.name}
-                  </h3>
-                  <p className="text-caption text-muted-foreground">
-                    {rupiah(product.price)}
-                  </p>
-                </div>
-                {line ? (
-                  <div className="flex items-center gap-1">
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      aria-label={`Kurangi ${product.name}`}
-                      onClick={() => changeQuantity(product.id, -1)}
-                    >
-                      −
-                    </Button>
-                    <span className="text-label font-bold">
-                      {line.quantity}
-                    </span>
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      aria-label={`Tambah ${product.name}`}
-                      onClick={() => changeQuantity(product.id, 1)}
-                    >
-                      +
-                    </Button>
-                  </div>
-                ) : (
-                  <Button
-                    size="md"
-                    variant="outline"
-                    className="text-accent-foreground border-primary px-3"
-                    aria-label={`Tambah ${product.name}`}
-                    onClick={() => changeQuantity(product.id, 1)}
-                  >
-                    + Tambah
-                  </Button>
-                )}
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <h2 className="text-h5 min-w-0 wrap-break-word">{pkg.name}</h2>
+                <p className="text-h5 text-accent-foreground">
+                  {rupiah(pkg.packagePrice)}
+                </p>
               </div>
-              {line && (
-                <VariantPicker
-                  product={product}
-                  group={product.id}
-                  selected={line.options}
-                  onChange={(typeName, value) =>
-                    setItems((current) => ({
-                      ...current,
-                      [product.id]: {
-                        ...current[product.id],
-                        options: {
-                          ...current[product.id].options,
-                          [typeName]: value,
-                        },
-                      },
-                    }))
-                  }
-                />
+              <p className="text-body-sm text-muted-foreground -mt-2">
+                {pkg.items
+                  .map(({ product, quantity }) =>
+                    quantity > 1
+                      ? `${product.name} × ${quantity}`
+                      : product.name,
+                  )
+                  .join(" + ")}
+              </p>
+              {pkg.id === packageId &&
+                pkg.items.map(({ id, product }) => (
+                  <VariantPicker
+                    key={id}
+                    product={product}
+                    group={id}
+                    showProductName
+                    selected={packageOptions[id] ?? {}}
+                    onChange={(typeName, value) =>
+                      setPackageOptions((current) => ({
+                        ...current,
+                        [id]: { ...current[id], [typeName]: value },
+                      }))
+                    }
+                  />
+                ))}
+              <Button
+                size="md"
+                variant="outline"
+                disabled={!pkg.selectable}
+                onClick={() => {
+                  setPackageId(pkg.id === packageId ? null : pkg.id);
+                  setPackageOptions({});
+                }}
+              >
+                {pkg.id === packageId ? "Hapus paket" : "Pilih paket"}
+              </Button>
+              {!pkg.selectable && (
+                <p className="text-body-sm text-muted-foreground">
+                  Pilihan varian paket ini belum tersedia.
+                </p>
               )}
             </Card>
-          );
-        })}
-      </section>
-      <TotalBar total={total}>
-        <Button
-          size="lg"
-          className="min-w-0 flex-1"
-          disabled={!canContinue}
-          onClick={() => goToDetails(true)}
-        >
-          Lanjut
-        </Button>
-      </TotalBar>
+          ))}
+          <section className="space-y-2 xl:grid xl:grid-cols-2 xl:gap-3 xl:space-y-0">
+            <h2 className="text-title xl:col-span-2">Beli satuan</h2>
+            {!catalog.products.length && (
+              <p className="text-body-sm text-muted-foreground">
+                Belum ada merch untuk dipesan.
+              </p>
+            )}
+            {catalog.products.map((product) => {
+              const line = items[product.id];
+              return (
+                <Card key={product.id} className="gap-2 rounded-lg p-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <ProductThumb src={product.imageUrl} />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-body-sm font-extrabold wrap-break-word">
+                        {product.name}
+                      </h3>
+                      <p className="text-caption text-muted-foreground">
+                        {rupiah(product.price)}
+                      </p>
+                    </div>
+                    {line ? (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          aria-label={`Kurangi ${product.name}`}
+                          onClick={() => changeQuantity(product.id, -1)}
+                        >
+                          −
+                        </Button>
+                        <span className="text-label font-bold">
+                          {line.quantity}
+                        </span>
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          aria-label={`Tambah ${product.name}`}
+                          onClick={() => changeQuantity(product.id, 1)}
+                        >
+                          +
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        size="md"
+                        variant="outline"
+                        className="text-accent-foreground border-primary px-3"
+                        aria-label={`Tambah ${product.name}`}
+                        onClick={() => changeQuantity(product.id, 1)}
+                      >
+                        + Tambah
+                      </Button>
+                    )}
+                  </div>
+                  {line && (
+                    <VariantPicker
+                      product={product}
+                      group={product.id}
+                      selected={line.options}
+                      onChange={(typeName, value) =>
+                        setItems((current) => ({
+                          ...current,
+                          [product.id]: {
+                            ...current[product.id],
+                            options: {
+                              ...current[product.id].options,
+                              [typeName]: value,
+                            },
+                          },
+                        }))
+                      }
+                    />
+                  )}
+                </Card>
+              );
+            })}
+          </section>
+        </div>
+        <aside className="lg:sticky lg:top-8 lg:space-y-4">
+          {(selectedPackage || standalone.length > 0) && (
+            <div className="hidden lg:block">{summary}</div>
+          )}
+          <TotalBar total={total}>
+            <Button
+              size="lg"
+              className="min-w-0 flex-1 lg:h-12 lg:flex-none lg:py-0"
+              disabled={!canContinue}
+              onClick={() => goToDetails(true)}
+            >
+              Lanjut
+            </Button>
+          </TotalBar>
+        </aside>
+      </BuyerColumns>
     </div>
   );
 }

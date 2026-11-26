@@ -9,12 +9,14 @@ import { testUtils } from "better-auth/plugins";
 import { auth } from "../src/lib/auth.ts";
 import { prisma } from "../src/lib/prisma.ts";
 
-const base = "http://localhost:3000";
+const base = new URL(process.env.MERCHEE_TEST_URL ?? "http://localhost:3000")
+  .origin;
 const fixtureOnly = process.argv.includes("--fixture");
 const localHosts = ["localhost", "127.0.0.1", "[::1]"];
 assert(
   process.env.NODE_ENV !== "production" &&
-    localHosts.includes(new URL(process.env.DATABASE_URL).hostname),
+    localHosts.includes(new URL(process.env.DATABASE_URL).hostname) &&
+    localHosts.includes(new URL(base).hostname),
   "This test requires a local development database.",
 );
 
@@ -41,8 +43,9 @@ async function makePo(mode) {
       orderDeadline: new Date(
         Date.now() + (mode === "expired" ? -1 : 8) * 86_400_000,
       ),
+      sizeChangeDeadline: new Date(Date.now() + 86_400_000),
       subsections:
-        mode === "no-bidang"
+        mode === "no-bidang" || mode === "draft"
           ? undefined
           : {
               create: {
@@ -142,7 +145,7 @@ function apiPath(po) {
   return `/api/public/pos/${po.publicSlug}`;
 }
 
-async function api(path, session, body) {
+async function api(path, session, body, method = "POST") {
   const headers = new Headers(session?.headers);
   if (body !== undefined) {
     headers.set("Content-Type", "application/json");
@@ -151,14 +154,19 @@ async function api(path, session, body) {
   const response = await fetch(base + path, {
     redirect: "manual",
     headers,
-    ...(body === undefined
-      ? {}
-      : { method: "POST", body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { method, body: JSON.stringify(body) }),
   });
   return { status: response.status, json: await response.json() };
 }
 
-async function verifyBrowser(playwrightEntry, session, open, closed, noBidang) {
+async function verifyBrowser(
+  playwrightEntry,
+  session,
+  owner,
+  open,
+  closed,
+  noBidang,
+) {
   const { chromium } = await import(pathToFileURL(playwrightEntry).href);
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   const directory = process.env.MERCHEE_SCREENSHOT_DIR;
@@ -238,6 +246,11 @@ async function verifyBrowser(playwrightEntry, session, open, closed, noBidang) {
       1,
     );
     await shot("14-catalog-360");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await assertFits(1280);
+    await shot("package-catalog-1280");
+    await page.setViewportSize({ width: 360, height: 800 });
     await button("Lanjut").click();
     await heading("Data kamu");
     await assertFits(360);
@@ -284,8 +297,61 @@ async function verifyBrowser(playwrightEntry, session, open, closed, noBidang) {
       .getByText("Bidang belum disiapkan oleh panitia.", { exact: true })
       .waitFor();
     assert(await button("Lanjut ke pembayaran").isDisabled());
+
+    const picContext = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+    });
+    await picContext.addCookies(owner.cookies);
+    const picPage = await picContext.newPage();
+    await picPage.goto(`${base}/dashboard/po/${noBidang.id}/dibuka`);
+    await picPage.getByText("Atur bidang", { exact: true }).click();
+    await picPage.getByRole("button", { name: /Tambah bidang/ }).click();
+    await picPage
+      .getByRole("textbox", { name: "Bidang", exact: true })
+      .fill("Publikasi");
+    await picPage
+      .getByRole("textbox", { name: "HR pengambil", exact: true })
+      .fill("HR Fixture");
+    await picPage
+      .getByRole("textbox", { name: "WhatsApp HR", exact: true })
+      .fill("081234567890");
+    await picPage.getByRole("button", { name: "Simpan bidang" }).click();
+    const savedLabel = picPage
+      .getByText("Publikasi", { exact: true })
+      .filter({ visible: true });
+    await savedLabel.waitFor();
+    await picPage.reload();
+    await savedLabel.waitFor();
+    await picContext.close();
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(base + path(noBidang));
+    await assertFits(1280);
+    await button("Tambah Sticker set").click();
+    await page
+      .getByRole("complementary")
+      .getByText("Sticker set", { exact: true })
+      .waitFor();
+    await shot("catalog-1280");
+    await button("Lanjut").click();
+    await heading("Data kamu");
+    const formField = await page.getByLabel("Bidang").boundingBox();
+    const summary = await page.getByRole("complementary").boundingBox();
+    assert(
+      summary.x > formField.x + formField.width,
+      "desktop summary should sit beside checkout",
+    );
+    await page.getByLabel("Bidang").selectOption({ label: "Publikasi" });
+    await shot("checkout-1280");
+    await button("Lanjut ke pembayaran").click();
+    await heading("Belum bayar");
+    await assertFits(1280);
+    await shot("order-1280");
+    const repairedOrder = await api(apiPath(noBidang) + "/my-order", session);
+    assert.equal(repairedOrder.json.data.order.subsection.name, "Publikasi");
+
     console.log(
-      "Browser passed: callback page and role, variants, totals, checkout at 360/390px, refresh, redirect, closed and missing bidang screens.",
+      "Browser passed: mobile checkout, desktop layout and order, and published-PO bidang repair through the PIC wizard.",
     );
   } finally {
     await browser.close();
@@ -312,6 +378,7 @@ try {
     const { test } = await testAuth.$context;
     const first = await test.login({ userId: ids.api });
     const second = await test.login({ userId: ids.browser });
+    const owner = await test.login({ userId: ids.owner });
     const guest = await fetch(`${base}/po/${open.publicSlug}`, {
       redirect: "manual",
     });
@@ -359,6 +426,49 @@ try {
       assert(!catalogJson.includes(field), `Buyer catalog exposed ${field}`);
     }
     assert.equal((await api(apiPath(draft), first)).status, 404);
+    await prisma.product.create({
+      data: { poId: draft.id, name: "Sticker set", price: 15_000 },
+    });
+    const draftPath = `/api/pos/${draft.id}`;
+    const blockedPublish = await api(draftPath + "/publish", owner, {});
+    assert.equal(blockedPublish.status, 409);
+    assert.deepEqual(blockedPublish.json.error.missingItems, ["subsections"]);
+    const fields = {
+      name: "Kreatif",
+      hrName: "HR Fixture",
+      hrWhatsapp: "081234567890",
+    };
+    assert.equal(
+      (await api(draftPath + "/subsections", first, fields)).status,
+      403,
+    );
+    assert.equal(
+      (
+        await api(draftPath + "/subsections", owner, {
+          ...fields,
+          hrWhatsapp: "123",
+        })
+      ).status,
+      400,
+    );
+    const savedBidang = await api(draftPath + "/subsections", owner, fields);
+    assert.equal(savedBidang.status, 201);
+    const savedBidangPath = `${draftPath}/subsections/${savedBidang.json.data.id}`;
+    const editedBidang = await api(
+      savedBidangPath,
+      owner,
+      { name: "Desain" },
+      "PATCH",
+    );
+    assert.equal(editedBidang.status, 200);
+    assert.equal(
+      (await api(draftPath + "/subsections", owner)).json.data[0].name,
+      "Desain",
+    );
+    assert.equal((await api(draftPath + "/publish", owner, {})).status, 200);
+    assert.deepEqual((await api(apiPath(draft), first)).json.data.subsections, [
+      { id: savedBidang.json.data.id, name: "Desain" },
+    ]);
     for (const po of [closed, expired])
       assert.equal((await api(apiPath(po), first)).json.data.open, false);
 
@@ -539,6 +649,7 @@ try {
       await verifyBrowser(
         process.env.MERCHEE_PLAYWRIGHT_ENTRY,
         second,
+        owner,
         open,
         closed,
         noBidang,

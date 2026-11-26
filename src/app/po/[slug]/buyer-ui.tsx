@@ -5,6 +5,14 @@ import { BottomBar } from "@/components/bottom-bar";
 import { Card } from "@/components/ui/card";
 import { rupiah } from "@/lib/format";
 
+export function BuyerColumns({ children }: { children: ReactNode }) {
+  return (
+    <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(19rem,34%)] lg:items-start lg:gap-6 lg:space-y-0">
+      {children}
+    </div>
+  );
+}
+
 export function BuyerBrand({ children = "Merchee" }: { children?: ReactNode }) {
   return (
     <div className="text-label text-accent-foreground flex items-center gap-1.5 font-extrabold">
@@ -28,7 +36,7 @@ export function TotalBar({
   children: ReactNode;
 }) {
   return (
-    <BottomBar className="mx-auto flex max-w-107.5 items-center gap-3 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] md:flex">
+    <BottomBar className="mx-auto flex max-w-107.5 items-center gap-3 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] md:flex lg:static lg:z-auto lg:max-w-none lg:flex-col lg:items-stretch lg:rounded-xl lg:border lg:px-4 lg:py-4">
       <div className="min-w-0 shrink-0">
         <p className="text-caption text-muted-foreground">Total</p>
         <p className="text-h6 tabular-nums" role="status">
@@ -97,7 +105,7 @@ export function OrderSummary({
   total?: number;
 }) {
   return (
-    <Card className="gap-2.5 p-4">
+    <Card className="gap-2.5 p-4 lg:gap-3 lg:p-5">
       <h2 className="text-title">{title}</h2>
       {packages.map((pkg) => (
         <div key={pkg.id} className="space-y-1.5">

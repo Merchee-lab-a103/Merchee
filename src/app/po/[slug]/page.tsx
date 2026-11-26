@@ -29,12 +29,12 @@ export default async function BuyerPage({ params }: PageProps<"/po/[slug]">) {
     return (
       <>
         <BuyerBrand>{catalog.organization.name}</BuyerBrand>
-        <section className="flex flex-1 flex-col justify-center gap-4 pb-12 text-center">
+        <section className="mx-auto flex w-full max-w-115 flex-1 flex-col justify-center gap-4 pb-12 text-center">
           <div className="bg-card text-primary shadow-card mx-auto grid size-17 place-items-center rounded-2xl">
             <Clock3Icon aria-hidden="true" className="size-7" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-h1-mobile">
+            <h1 className="text-h1-mobile lg:text-h1">
               {catalog.open ? "Pemesanan belum tersedia" : "PO sudah ditutup"}
             </h1>
             <p className="text-body-sm text-muted-foreground">
