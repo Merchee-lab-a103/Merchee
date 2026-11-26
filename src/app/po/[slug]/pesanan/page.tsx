@@ -95,10 +95,16 @@ export default async function BuyerOrderPage({
   );
   if (!statusHistory.has("UNPAID"))
     statusHistory.set("UNPAID", order.createdAt);
+  if (!statusHistory.has("PENDING_VERIFICATION") && order.proofUploadedAt)
+    statusHistory.set("PENDING_VERIFICATION", order.proofUploadedAt);
+
+  const currentStatus =
+    order.status === "REJECTED" ? "PENDING_VERIFICATION" : order.status;
+  const currentStep = timeline.findIndex(
+    ([status]) => status === currentStatus,
+  );
   const heading =
-    order.status === "REJECTED"
-      ? "Bukti ditolak"
-      : timeline.find(([status]) => status === order.status)?.[1];
+    order.status === "REJECTED" ? "Bukti ditolak" : timeline[currentStep][1];
 
   return (
     <div className="space-y-4 lg:space-y-6">
@@ -167,12 +173,18 @@ export default async function BuyerOrderPage({
             <h2 className="text-title">Status</h2>
             <ol className="space-y-0">
               {timeline.map(([status, label], index) => {
-                const rejected =
-                  status === "PENDING_VERIFICATION" &&
-                  order.status === "REJECTED";
+                const active = index === currentStep;
+                const rejected = active && order.status === "REJECTED";
                 const stepStatus = rejected ? "REJECTED" : status;
-                const date = statusHistory.get(stepStatus);
-                const active = stepStatus === order.status;
+                const date =
+                  index <= currentStep ? statusHistory.get(stepStatus) : null;
+                const completed = Boolean(date) && index < currentStep;
+                const previousRejection =
+                  status === "PENDING_VERIFICATION" &&
+                  !rejected &&
+                  index <= currentStep
+                    ? statusHistory.get("REJECTED")
+                    : null;
                 return (
                   <li
                     key={status}
@@ -181,30 +193,38 @@ export default async function BuyerOrderPage({
                   >
                     <div className="flex w-5 shrink-0 flex-col items-center">
                       <span
+                        aria-hidden="true"
                         className={cn(
                           "border-input bg-card grid size-5 shrink-0 place-items-center rounded-full border-2",
                           active &&
                             (rejected
-                              ? "border-destructive bg-destructive"
+                              ? "border-destructive bg-destructive text-card"
                               : "border-primary bg-primary"),
-                          !active &&
-                            date &&
+                          completed &&
                             "bg-foreground text-card border-foreground",
                         )}
                       >
-                        {!active && date && (
-                          <CheckIcon aria-hidden="true" className="size-3" />
+                        {completed && <CheckIcon className="size-3" />}
+                        {rejected && (
+                          <span className="text-xs font-bold">!</span>
                         )}
                       </span>
                       {index < timeline.length - 1 && (
-                        <span className="bg-border w-px flex-1" />
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "w-px flex-1",
+                            completed ? "bg-foreground" : "bg-border",
+                          )}
+                        />
                       )}
                     </div>
                     <div className="pb-2">
                       <p
                         className={cn(
                           "text-body-sm text-foreground-secondary",
-                          active && "text-foreground font-extrabold",
+                          (active || completed) &&
+                            "text-foreground font-extrabold",
                           rejected && "text-destructive",
                         )}
                       >
@@ -213,7 +233,17 @@ export default async function BuyerOrderPage({
                       {date && (
                         <p className="text-caption text-muted-foreground">
                           {status === "UNPAID" && "Dipesan "}
-                          {shortDateTime(date.toISOString())}
+                          <time dateTime={date.toISOString()}>
+                            {shortDateTime(date.toISOString())}
+                          </time>
+                        </p>
+                      )}
+                      {previousRejection && (
+                        <p className="text-caption text-muted-foreground">
+                          Bukti sebelumnya ditolak{" "}
+                          <time dateTime={previousRejection.toISOString()}>
+                            {shortDateTime(previousRejection.toISOString())}
+                          </time>
                         </p>
                       )}
                     </div>
