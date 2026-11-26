@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
+import { isRecord, validateVariantOptions } from "@/lib/buyer-variants";
 import { prisma } from "@/lib/prisma";
 
 const buyerProduct = {
@@ -197,31 +198,6 @@ export async function getBuyerOrderDetails(slug: string, buyerId: string) {
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function selectedOptions(product: BuyerProduct, options: unknown) {
-  if (
-    !isRecord(options) ||
-    Object.keys(options).length !== product.variants.length
-  )
-    return null;
-
-  const entries: [string, string][] = [];
-  for (const { typeName, options: allowed } of product.variants) {
-    const value = options[typeName];
-    if (
-      !Object.hasOwn(options, typeName) ||
-      typeof value !== "string" ||
-      !allowed.includes(value)
-    )
-      return null;
-    entries.push([typeName, value]);
-  }
-  return Object.fromEntries(entries);
-}
-
 export function validateBuyerOrder(catalog: BuyerCatalog, body: unknown) {
   if (
     !isRecord(body) ||
@@ -264,7 +240,10 @@ export function validateBuyerOrder(catalog: BuyerCatalog, body: unknown) {
       return invalidItems;
 
     for (const { id, quantity, product } of pkg.items) {
-      const options = selectedOptions(product, selection.options[id]);
+      const options = validateVariantOptions(
+        product.variants,
+        selection.options[id],
+      );
       if (!options) return invalidVariants;
       items.push({
         productId: product.id,
@@ -295,7 +274,7 @@ export function validateBuyerOrder(catalog: BuyerCatalog, body: unknown) {
     const product = catalog.products.find(({ id }) => id === productId);
     if (!product) return invalidItems;
 
-    const variants = selectedOptions(product, options);
+    const variants = validateVariantOptions(product.variants, options);
     if (!variants) return invalidVariants;
     standaloneIds.add(productId);
     totalAmount += product.price * quantity;
