@@ -21,7 +21,12 @@ export async function POST(
     where: { id: poId },
     include: {
       _count: {
-        select: { products: true, packages: true, paymentMethods: true },
+        select: {
+          products: true,
+          packages: true,
+          paymentMethods: true,
+          subsections: true,
+        },
       },
     },
   });

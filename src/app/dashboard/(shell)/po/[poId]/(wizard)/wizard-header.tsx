@@ -55,6 +55,7 @@ const missingLabel: Record<PublishMissingItem, string> = {
   orderDeadline: "Batas pesan & bayar",
   sizeChangeDeadline: "Batas ganti ukuran",
   paymentMethods: "Metode pembayaran",
+  subsections: "Bidang",
 };
 
 /** Daftar yang belum beres di satu langkah, dicek dari data terbaru di server. */
@@ -70,6 +71,8 @@ async function stepProblems(
       : ["Tambah minimal satu barang."];
 
   const problems: string[] = [];
+  if (po.publishReadiness.missingItems.includes("subsections"))
+    problems.push("Simpan minimal satu bidang.");
   const { orderDeadline, sizeChangeDeadline, distributionDate } = po.schedule;
   if (!orderDeadline || !sizeChangeDeadline)
     problems.push("Isi batas pesan & bayar dan batas ganti ukuran.");
@@ -133,11 +136,27 @@ export function WizardHeader() {
   const step = steps[index];
   const prev = steps[index - 1];
   const next = steps[index + 1];
+  const managingOpenSubsections =
+    po.status === "OPEN" && pathname.endsWith("/bidang");
 
-  // PO yang sudah dibuka tidak bisa diedit lagi, jadi arahkan ke layar "PO sudah dibuka".
   useEffect(() => {
-    if (po.status !== "DRAFT") router.replace(`${base}/dibuka`);
-  }, [po.status, base, router]);
+    if (po.status !== "DRAFT" && !managingOpenSubsections)
+      router.replace(`${base}/dibuka`);
+  }, [po.status, managingOpenSubsections, base, router]);
+
+  if (po.status !== "DRAFT") {
+    return managingOpenSubsections ? (
+      <header className="space-y-2">
+        <Link
+          href={`${base}/dibuka`}
+          className="text-body-sm text-primary font-bold hover:underline"
+        >
+          Kembali ke PO
+        </Link>
+        <h1 className="text-h1-mobile">{po.title}</h1>
+      </header>
+    ) : null;
+  }
 
   // Boleh maju kalau langkah sebelumnya sudah beres. Mundur selalu boleh.
   async function go(target: number) {

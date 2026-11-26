@@ -1,0 +1,558 @@
+"use client";
+
+import { ArrowLeftIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { type FormEvent, useRef, useState } from "react";
+
+import { ProductThumb } from "@/components/product-thumb";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { ApiError, apiFetch } from "@/lib/api/client";
+import type { BuyerCatalog, BuyerProduct } from "@/lib/buyer-orders";
+import { variantSelectionKey } from "@/lib/buyer-variants";
+import { rupiah, shortDateTime } from "@/lib/format";
+
+import {
+  BuyerBrand,
+  BuyerColumns,
+  OrderSummary,
+  summaryOptions,
+  TotalBar,
+} from "./buyer-ui";
+import { VariantPicker } from "./variant-picker";
+
+type Options = Record<string, string>;
+type StandaloneSelection = { id: number; quantity: number; options: Options };
+
+function QuantityControl({
+  label,
+  quantity,
+  onChange,
+}: {
+  label: string;
+  quantity: number;
+  onChange: (delta: number) => void;
+}) {
+  return (
+    <div className="flex items-center gap-1">
+      <Button
+        size="icon"
+        variant="outline"
+        aria-label={`Kurangi ${label}`}
+        onClick={() => onChange(-1)}
+      >
+        −
+      </Button>
+      <span className="text-label font-bold">{quantity}</span>
+      <Button
+        size="icon"
+        variant="outline"
+        aria-label={`Tambah ${label}`}
+        onClick={() => onChange(1)}
+      >
+        +
+      </Button>
+    </div>
+  );
+}
+
+export function Checkout({
+  catalog,
+  initialName,
+  daysLeft,
+}: {
+  catalog: BuyerCatalog;
+  initialName: string;
+  daysLeft: number;
+}) {
+  const router = useRouter();
+  const buyerPath = `/po/${encodeURIComponent(catalog.publicSlug)}`;
+  const [packageId, setPackageId] = useState<string | null>(null);
+  const [packageOptions, setPackageOptions] = useState<Record<string, Options>>(
+    {},
+  );
+  const [items, setItems] = useState<Record<string, StandaloneSelection[]>>({});
+  const nextSelectionId = useRef(0);
+  const [details, setDetails] = useState(false);
+  const [fullName, setFullName] = useState(initialName);
+  const [subsectionId, setSubsectionId] = useState("");
+  const [error, setError] = useState<{ code: string; message: string } | null>(
+    null,
+  );
+  const [saving, setSaving] = useState(false);
+
+  const selectedPackage = catalog.packages.find((pkg) => pkg.id === packageId);
+  const standaloneGroups = new Map<
+    string,
+    { product: BuyerProduct; quantity: number; options: Options }
+  >();
+  for (const product of catalog.products) {
+    for (const { quantity, options } of items[product.id] ?? []) {
+      const key = variantSelectionKey(product.id, options);
+      standaloneGroups.set(key, {
+        product,
+        options,
+        quantity: (standaloneGroups.get(key)?.quantity ?? 0) + quantity,
+      });
+    }
+  }
+  const standalone = Array.from(standaloneGroups, ([id, line]) => ({
+    id,
+    ...line,
+  }));
+  const total =
+    (selectedPackage?.packagePrice ?? 0) +
+    standalone.reduce(
+      (sum, { product, quantity }) => sum + product.price * quantity,
+      0,
+    );
+  const complete = (product: BuyerProduct, options: Options = {}) =>
+    product.variants.every(
+      ({ typeName, options: allowed }) =>
+        Object.hasOwn(options, typeName) && allowed.includes(options[typeName]),
+    );
+  const canContinue =
+    total > 0 &&
+    (selectedPackage?.items.every(({ id, product }) =>
+      complete(product, packageOptions[id]),
+    ) ??
+      true) &&
+    standalone.every(({ product, options }) => complete(product, options));
+
+  function goToDetails(next: boolean) {
+    setError(null);
+    setDetails(next);
+    window.scrollTo({ top: 0 });
+  }
+
+  function addSelection(product: BuyerProduct) {
+    const line = { id: nextSelectionId.current++, quantity: 1, options: {} };
+    setItems((current) => {
+      const selections = current[product.id] ?? [];
+      if (!product.variants.length && selections.length) return current;
+      return { ...current, [product.id]: [...selections, line] };
+    });
+  }
+
+  function updateSelection(
+    productId: string,
+    selectionId: number,
+    update: (line: StandaloneSelection) => StandaloneSelection,
+  ) {
+    setItems((current) => ({
+      ...current,
+      [productId]: (current[productId] ?? [])
+        .map((line) => (line.id === selectionId ? update(line) : line))
+        .filter(({ quantity }) => quantity > 0),
+    }));
+  }
+
+  function changeQuantity(
+    productId: string,
+    selectionId: number,
+    delta: number,
+  ) {
+    updateSelection(productId, selectionId, (line) => ({
+      ...line,
+      quantity: line.quantity + delta,
+    }));
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving || !canContinue) return;
+    setError(null);
+    if (!fullName.trim()) {
+      setError({ code: "INVALID_NAME", message: "Isi nama lengkap kamu." });
+      return;
+    }
+    if (!subsectionId) {
+      setError({ code: "INVALID_SUBSECTION", message: "Pilih bidang kamu." });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await apiFetch(
+        `/api/public/pos/${encodeURIComponent(catalog.publicSlug)}/orders`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            fullName,
+            subsectionId,
+            package: selectedPackage
+              ? {
+                  id: selectedPackage.id,
+                  options: Object.fromEntries(
+                    selectedPackage.items.map(({ id }) => [
+                      id,
+                      packageOptions[id] ?? {},
+                    ]),
+                  ),
+                }
+              : null,
+            items: standalone.map(({ product, quantity, options }) => ({
+              productId: product.id,
+              quantity,
+              options,
+            })),
+          }),
+        },
+      );
+      router.replace(`${buyerPath}/pesanan`);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === "PO_CLOSED") {
+        router.refresh();
+        return;
+      }
+      setError(
+        cause instanceof ApiError && cause.status < 500
+          ? { code: cause.code, message: cause.message }
+          : {
+              code: "SAVE_FAILED",
+              message: "Pesanan gagal disimpan. Coba lagi.",
+            },
+      );
+      setSaving(false);
+    }
+  }
+
+  const summary = (
+    <OrderSummary
+      title="Pesanan"
+      packages={
+        selectedPackage
+          ? [
+              {
+                id: selectedPackage.id,
+                name: selectedPackage.name,
+                amount: selectedPackage.packagePrice,
+                items: selectedPackage.items.map(
+                  ({ id, product, quantity }) => ({
+                    id,
+                    name: product.name,
+                    quantity,
+                    options: summaryOptions(
+                      packageOptions[id],
+                      product.variants,
+                    ),
+                  }),
+                ),
+              },
+            ]
+          : []
+      }
+      standalone={standalone.map(({ id, product, options, quantity }) => ({
+        id,
+        name: product.name,
+        quantity,
+        amount: product.price * quantity,
+        options: summaryOptions(options, product.variants),
+      }))}
+    />
+  );
+
+  if (details) {
+    return (
+      <form
+        onSubmit={submit}
+        noValidate
+        className="space-y-4 pb-24 lg:space-y-6 lg:pb-0"
+      >
+        <div>
+          <Button
+            variant="ghost"
+            size="md"
+            type="button"
+            className="-ml-2 px-2"
+            disabled={saving}
+            onClick={() => goToDetails(false)}
+          >
+            <ArrowLeftIcon aria-hidden="true" /> Kembali
+          </Button>
+          <div
+            aria-label="Langkah 2 dari 3"
+            role="img"
+            className="mb-3 flex gap-1.5 lg:max-w-64"
+          >
+            <span className="bg-primary h-1 flex-1 rounded-full" />
+            <span className="bg-primary h-1 flex-1 rounded-full" />
+            <span className="bg-border h-1 flex-1 rounded-full" />
+          </div>
+          <h1 className="text-h1-mobile lg:text-h1">Data kamu</h1>
+        </div>
+        <BuyerColumns>
+          <Card className="gap-3 p-4 lg:gap-5 lg:p-6">
+            <Field>
+              <FieldLabel htmlFor="buyer-full-name">Nama lengkap</FieldLabel>
+              <Input
+                id="buyer-full-name"
+                value={fullName}
+                onChange={(event) => {
+                  const name = event.target.value;
+                  setFullName(name);
+                  if (error?.code === "INVALID_NAME" && name.trim())
+                    setError(null);
+                }}
+                autoComplete="name"
+                required
+                aria-invalid={error?.code === "INVALID_NAME"}
+                aria-describedby={
+                  error?.code === "INVALID_NAME"
+                    ? "buyer-name-error"
+                    : undefined
+                }
+              />
+              {error?.code === "INVALID_NAME" && (
+                <FieldError id="buyer-name-error">{error.message}</FieldError>
+              )}
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="buyer-subsection">Bidang</FieldLabel>
+              <select
+                id="buyer-subsection"
+                value={subsectionId}
+                onChange={(event) => {
+                  setSubsectionId(event.target.value);
+                  if (
+                    error?.code === "INVALID_SUBSECTION" &&
+                    event.target.value
+                  )
+                    setError(null);
+                }}
+                required
+                disabled={!catalog.subsections.length}
+                aria-invalid={error?.code === "INVALID_SUBSECTION"}
+                aria-describedby={
+                  error?.code === "INVALID_SUBSECTION"
+                    ? "buyer-subsection-error"
+                    : undefined
+                }
+                className="border-input bg-card text-body-lg focus-visible:border-primary focus-visible:ring-ring aria-invalid:border-destructive h-12 w-full min-w-0 rounded-md border px-3.5 font-semibold outline-none focus-visible:ring-4 disabled:opacity-60"
+              >
+                <option value="">Pilih bidang</option>
+                {catalog.subsections.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              {!catalog.subsections.length && (
+                <FieldError>Bidang belum disiapkan oleh panitia.</FieldError>
+              )}
+              {error?.code === "INVALID_SUBSECTION" && (
+                <FieldError id="buyer-subsection-error">
+                  {error.message}
+                </FieldError>
+              )}
+            </Field>
+          </Card>
+          <aside className="space-y-4 lg:sticky lg:top-8">
+            {summary}
+            {error &&
+              !["INVALID_NAME", "INVALID_SUBSECTION"].includes(error.code) && (
+                <FieldError>{error.message}</FieldError>
+              )}
+            <TotalBar total={total}>
+              <Button
+                type="submit"
+                size="lg"
+                disabled={saving || !catalog.subsections.length}
+                className="text-body-sm min-w-0 flex-1 px-3 whitespace-normal lg:h-12 lg:flex-none lg:py-0"
+              >
+                {saving ? "Menyimpan…" : "Lanjut ke pembayaran"}
+              </Button>
+            </TotalBar>
+          </aside>
+        </BuyerColumns>
+      </form>
+    );
+  }
+
+  return (
+    <div className="space-y-4 pb-24 lg:space-y-6 lg:pb-0">
+      <header className="space-y-1.5">
+        <BuyerBrand>{catalog.organization.name}</BuyerBrand>
+        <h1 className="text-h1-mobile lg:text-h1">Pesan merch staff</h1>
+        <p className="text-body-sm text-foreground-secondary wrap-break-word">
+          {catalog.title}
+          <span className="block">
+            Tutup <strong>{shortDateTime(catalog.orderDeadline!)}</strong> ·{" "}
+            {daysLeft} hari lagi
+          </span>
+        </p>
+      </header>
+      <BuyerColumns>
+        <div className="min-w-0 space-y-4 lg:space-y-6">
+          {catalog.packages.map((pkg) => (
+            <Card key={pkg.id} className="gap-3 p-3 lg:p-5">
+              <ProductThumb
+                src={pkg.imageUrl}
+                className="aspect-[2/1] h-auto max-h-62.5 w-full rounded-lg"
+              />
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <h2 className="text-h5 min-w-0 wrap-break-word">{pkg.name}</h2>
+                <p className="text-h5 text-accent-foreground">
+                  {rupiah(pkg.packagePrice)}
+                </p>
+              </div>
+              <p className="text-body-sm text-muted-foreground -mt-2">
+                {pkg.items
+                  .map(({ product, quantity }) =>
+                    quantity > 1
+                      ? `${product.name} × ${quantity}`
+                      : product.name,
+                  )
+                  .join(" + ")}
+              </p>
+              {pkg.id === packageId &&
+                pkg.items.map(({ id, product }) => (
+                  <VariantPicker
+                    key={id}
+                    product={product}
+                    group={id}
+                    showProductName
+                    selected={packageOptions[id] ?? {}}
+                    onChange={(typeName, value) =>
+                      setPackageOptions((current) => ({
+                        ...current,
+                        [id]: { ...current[id], [typeName]: value },
+                      }))
+                    }
+                  />
+                ))}
+              <Button
+                size="md"
+                variant="outline"
+                disabled={!pkg.selectable}
+                onClick={() => {
+                  setPackageId(pkg.id === packageId ? null : pkg.id);
+                  setPackageOptions({});
+                }}
+              >
+                {pkg.id === packageId ? "Hapus paket" : "Pilih paket"}
+              </Button>
+              {!pkg.selectable && (
+                <p className="text-body-sm text-muted-foreground">
+                  Pilihan varian paket ini belum tersedia.
+                </p>
+              )}
+            </Card>
+          ))}
+          <section className="space-y-2 xl:grid xl:grid-cols-2 xl:gap-3 xl:space-y-0">
+            <h2 className="text-title xl:col-span-2">Beli satuan</h2>
+            {!catalog.products.length && (
+              <p className="text-body-sm text-muted-foreground">
+                Belum ada merch untuk dipesan.
+              </p>
+            )}
+            {catalog.products.map((product) => {
+              const lines = items[product.id] ?? [];
+              const hasVariants = product.variants.length > 0;
+              return (
+                <Card key={product.id} className="gap-2 rounded-lg p-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <ProductThumb src={product.imageUrl} />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-body-sm font-extrabold wrap-break-word">
+                        {product.name}
+                      </h3>
+                      <p className="text-caption text-muted-foreground">
+                        {rupiah(product.price)}
+                      </p>
+                    </div>
+                    {!lines.length ? (
+                      <Button
+                        size="md"
+                        variant="outline"
+                        className="text-accent-foreground border-primary px-3"
+                        aria-label={`Tambah ${product.name}`}
+                        onClick={() => addSelection(product)}
+                      >
+                        + Tambah
+                      </Button>
+                    ) : (
+                      !hasVariants && (
+                        <QuantityControl
+                          label={product.name}
+                          quantity={lines[0].quantity}
+                          onChange={(delta) =>
+                            changeQuantity(product.id, lines[0].id, delta)
+                          }
+                        />
+                      )
+                    )}
+                  </div>
+                  {hasVariants &&
+                    lines.map((line, index) => (
+                      <fieldset
+                        key={line.id}
+                        className="min-w-0 space-y-2 rounded-md border px-2.5 pb-2.5"
+                      >
+                        <legend className="text-label px-1 font-extrabold">
+                          Pilihan {index + 1}
+                        </legend>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-body-sm text-foreground-secondary">
+                            Jumlah varian ini
+                          </span>
+                          <QuantityControl
+                            label={`${product.name} pilihan ${index + 1}`}
+                            quantity={line.quantity}
+                            onChange={(delta) =>
+                              changeQuantity(product.id, line.id, delta)
+                            }
+                          />
+                        </div>
+                        <VariantPicker
+                          product={product}
+                          group={`standalone-${line.id}`}
+                          selected={line.options}
+                          onChange={(typeName, value) =>
+                            updateSelection(product.id, line.id, (current) => ({
+                              ...current,
+                              options: {
+                                ...current.options,
+                                [typeName]: value,
+                              },
+                            }))
+                          }
+                        />
+                      </fieldset>
+                    ))}
+                  {hasVariants && lines.length > 0 && (
+                    <Button
+                      size="md"
+                      variant="outline"
+                      aria-label={`Tambah varian lain untuk ${product.name}`}
+                      onClick={() => addSelection(product)}
+                    >
+                      + Tambah varian lain
+                    </Button>
+                  )}
+                </Card>
+              );
+            })}
+          </section>
+        </div>
+        <aside className="lg:sticky lg:top-8 lg:space-y-4">
+          {(selectedPackage || standalone.length > 0) && (
+            <div className="hidden lg:block">{summary}</div>
+          )}
+          <TotalBar total={total}>
+            <Button
+              size="lg"
+              className="min-w-0 flex-1 lg:h-12 lg:flex-none lg:py-0"
+              disabled={!canContinue}
+              onClick={() => goToDetails(true)}
+            >
+              Lanjut
+            </Button>
+          </TotalBar>
+        </aside>
+      </BuyerColumns>
+    </div>
+  );
+}

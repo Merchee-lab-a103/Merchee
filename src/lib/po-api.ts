@@ -78,6 +78,8 @@ export function publishReadiness(po: any) {
   if (!po.sizeChangeDeadline) missingItems.push("sizeChangeDeadline");
   if ((po._count?.paymentMethods ?? 0) === 0)
     missingItems.push("paymentMethods");
+  if (po.targetType === "STAFF" && (po._count?.subsections ?? 0) === 0)
+    missingItems.push("subsections");
   return {
     hasProductsOrPackages: !missingItems.includes("productsOrPackages"),
     hasSchedule:

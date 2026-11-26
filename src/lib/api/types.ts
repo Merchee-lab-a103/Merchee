@@ -76,6 +76,7 @@ export type PublishMissingItem =
   | "productsOrPackages"
   | "orderDeadline"
   | "sizeChangeDeadline"
+  | "subsections"
   | "paymentMethods";
 
 /** GET /api/pos/[poId] */
@@ -175,7 +176,7 @@ export type PaymentProvider = {
   logoUrl: string;
 };
 
-/** GET/POST/PATCH /api/pos/[poId]/subsections (stub, tidak tersimpan) */
+/** GET/POST/PATCH /api/pos/[poId]/subsections */
 export type Subsection = {
   id: string;
   poId: string;
