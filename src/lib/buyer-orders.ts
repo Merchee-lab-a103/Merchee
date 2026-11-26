@@ -87,50 +87,114 @@ export type BuyerCatalog = NonNullable<
   Awaited<ReturnType<typeof getBuyerCatalog>>
 >;
 
+const buyerOrder = {
+  id: true,
+  fullName: true,
+  totalAmount: true,
+  status: true,
+  paymentMethodId: true,
+  proofUploadedAt: true,
+  rejectionReason: true,
+  createdAt: true,
+  po: {
+    select: {
+      title: true,
+      orderDeadline: true,
+    },
+  },
+  subsection: { select: { name: true } },
+  items: {
+    select: {
+      id: true,
+      quantity: true,
+      unitPriceSnapshot: true,
+      selectedOptions: true,
+      product: {
+        select: {
+          name: true,
+          variants: {
+            select: { typeName: true },
+            orderBy: { id: "asc" },
+          },
+        },
+      },
+      package: { select: { id: true, name: true, packagePrice: true } },
+    },
+    orderBy: { id: "asc" },
+  },
+  statusHistory: {
+    select: { status: true, createdAt: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  },
+} satisfies Prisma.OrderSelect;
+
 export function getBuyerOrder(slug: string, buyerId: string) {
   return prisma.order.findFirst({
     where: { buyerId, po: { publicSlug: slug } },
+    select: buyerOrder,
+  });
+}
+
+export async function getBuyerOrderDetails(slug: string, buyerId: string) {
+  const order = await prisma.order.findFirst({
+    where: { buyerId, po: { publicSlug: slug } },
     select: {
-      id: true,
-      fullName: true,
-      totalAmount: true,
-      status: true,
-      paymentMethodId: true,
-      proofUploadedAt: true,
-      rejectionReason: true,
-      createdAt: true,
+      ...buyerOrder,
+      claimedAt: true,
       po: {
         select: {
-          title: true,
-          orderDeadline: true,
+          ...buyerOrder.po.select,
+          id: true,
+          distributionDate: true,
+          distributionLocation: true,
         },
       },
-      subsection: { select: { name: true } },
-      items: {
+      subsection: {
         select: {
-          id: true,
-          quantity: true,
-          unitPriceSnapshot: true,
-          selectedOptions: true,
+          ...buyerOrder.subsection.select,
+          poId: true,
+          hrName: true,
+          hrWhatsapp: true,
+        },
+      },
+      items: {
+        ...buyerOrder.items,
+        select: {
+          ...buyerOrder.items.select,
           product: {
             select: {
-              name: true,
-              variants: {
-                select: { typeName: true },
-                orderBy: { id: "asc" },
-              },
+              ...buyerOrder.items.select.product.select,
+              vendorId: true,
             },
           },
-          package: { select: { id: true, name: true, packagePrice: true } },
         },
-        orderBy: { id: "asc" },
-      },
-      statusHistory: {
-        select: { status: true, createdAt: true },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       },
     },
   });
+  if (!order) return null;
+
+  const vendorId = order.items[0]?.product.vendorId;
+  let estimatedArrivalDate: Date | null = null;
+  if (
+    order.status === "IN_PRODUCTION" &&
+    vendorId &&
+    order.items.every(({ product }) => product.vendorId === vendorId)
+  ) {
+    const vendorOrders = await prisma.vendorOrder.findMany({
+      where: { poId: order.po.id, vendorId, sendStatus: "SENT" },
+      select: { estimatedArrivalDate: true },
+      take: 2,
+    });
+    if (vendorOrders.length === 1)
+      estimatedArrivalDate = vendorOrders[0].estimatedArrivalDate;
+  }
+
+  return {
+    ...order,
+    subsection:
+      order.subsection?.poId === order.po.id ? order.subsection : null,
+    estimatedArrivalDate,
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

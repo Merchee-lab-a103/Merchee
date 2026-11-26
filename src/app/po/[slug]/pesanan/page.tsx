@@ -2,11 +2,12 @@ import { ArrowLeftIcon, CheckIcon } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getServerSession } from "@/lib/auth-session";
-import { getBuyerOrder } from "@/lib/buyer-orders";
-import { rupiah, shortDateTime } from "@/lib/format";
+import { getBuyerOrderDetails } from "@/lib/buyer-orders";
+import { rupiah, shortDateTime, waLink } from "@/lib/format";
+import { checkWhatsapp } from "@/lib/po-rules";
 import { cn } from "@/lib/utils";
 
 import {
@@ -28,6 +29,12 @@ const timeline = [
   ["PICKED_UP", "Sudah diambil"],
 ] as const;
 
+const scheduleDate = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  timeZone: "Asia/Jakarta",
+});
+
 export default async function BuyerOrderPage({
   params,
 }: PageProps<"/po/[slug]/pesanan">) {
@@ -39,7 +46,7 @@ export default async function BuyerOrderPage({
       `/login?callbackUrl=${encodeURIComponent(`${buyerPath}/pesanan`)}`,
     );
 
-  const order = await getBuyerOrder(slug, session.user.id);
+  const order = await getBuyerOrderDetails(slug, session.user.id);
   if (!order) {
     return (
       <section className="mx-auto flex w-full max-w-115 flex-1 flex-col justify-center gap-4 text-center">
@@ -97,6 +104,8 @@ export default async function BuyerOrderPage({
     statusHistory.set("UNPAID", order.createdAt);
   if (!statusHistory.has("PENDING_VERIFICATION") && order.proofUploadedAt)
     statusHistory.set("PENDING_VERIFICATION", order.proofUploadedAt);
+  if (order.status === "PICKED_UP" && order.claimedAt)
+    statusHistory.set("PICKED_UP", order.claimedAt);
 
   const currentStatus =
     order.status === "REJECTED" ? "PENDING_VERIFICATION" : order.status;
@@ -105,6 +114,13 @@ export default async function BuyerOrderPage({
   );
   const heading =
     order.status === "REJECTED" ? "Bukti ditolak" : timeline[currentStep][1];
+  const { distributionDate, distributionLocation } = order.po;
+  const pickupLocation = distributionLocation?.trim();
+  const hrName = order.subsection?.hrName.trim();
+  const hrWhatsapp = order.subsection?.hrWhatsapp.trim();
+  const whatsapp =
+    hrWhatsapp && !checkWhatsapp(hrWhatsapp) ? waLink(hrWhatsapp) : null;
+  const { claimedAt } = order;
 
   return (
     <div className="space-y-4 lg:space-y-6">
@@ -167,6 +183,64 @@ export default async function BuyerOrderPage({
               >
                 Unggah ulang bukti
               </Button>
+            </Card>
+          )}
+          {(order.status === "READY_FOR_PICKUP" ||
+            order.status === "PICKED_UP") && (
+            <Card className="bg-foreground text-card gap-3 border-transparent p-5 wrap-break-word">
+              {order.status === "READY_FOR_PICKUP" ? (
+                <>
+                  <h2 className="font-extrabold">
+                    {order.subsection
+                      ? `Ambil dari HR ${order.subsection.name}`
+                      : "Informasi pengambilan"}
+                  </h2>
+                  {hrName && <p>{hrName}</p>}
+                  {distributionDate || pickupLocation ? (
+                    <p>
+                      {distributionDate && (
+                        <time dateTime={distributionDate.toISOString()}>
+                          {scheduleDate.format(distributionDate)}
+                        </time>
+                      )}
+                      {distributionDate && pickupLocation && " · "}
+                      {pickupLocation}
+                    </p>
+                  ) : (
+                    <p>Jadwal dan lokasi pengambilan belum tersedia.</p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <h2 className="font-extrabold">Pengambilan tercatat</h2>
+                  {claimedAt && (
+                    <p>
+                      Diambil{" "}
+                      <time dateTime={claimedAt.toISOString()}>
+                        {shortDateTime(claimedAt.toISOString())}
+                      </time>
+                    </p>
+                  )}
+                  {order.subsection && hrName && (
+                    <p>
+                      HR {order.subsection.name} · {hrName}
+                    </p>
+                  )}
+                </>
+              )}
+              {whatsapp && (
+                <a
+                  href={whatsapp}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={cn(
+                    buttonVariants({ variant: "secondary", size: "md" }),
+                    "h-auto min-h-11 self-start py-2 whitespace-normal",
+                  )}
+                >
+                  Chat {hrName || "HR"} di WhatsApp
+                </a>
+              )}
             </Card>
           )}
           <Card className="gap-3 p-4">
@@ -236,6 +310,24 @@ export default async function BuyerOrderPage({
                           <time dateTime={date.toISOString()}>
                             {shortDateTime(date.toISOString())}
                           </time>
+                        </p>
+                      )}
+                      {active && status === "IN_PRODUCTION" && (
+                        <p className="text-caption text-muted-foreground">
+                          {order.estimatedArrivalDate ? (
+                            <>
+                              Perkiraan sampai ke panitia{" "}
+                              <time
+                                dateTime={order.estimatedArrivalDate.toISOString()}
+                              >
+                                {scheduleDate.format(
+                                  order.estimatedArrivalDate,
+                                )}
+                              </time>
+                            </>
+                          ) : (
+                            "Perkiraan sampai ke panitia belum tersedia."
+                          )}
                         </p>
                       )}
                       {previousRejection && (
