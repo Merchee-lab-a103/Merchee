@@ -18,11 +18,6 @@ function isPublicPath(pathname: string): boolean {
   ) {
     return true;
   }
-  // Halaman katalog publik PO (/po/[slug]) & API detail PO publik (/api/public/pos/[slug])
-  // Bisa dilihat pengunjung sebelum login; login diminta saat checkout / lihat "Pesanan saya"
-  if (pathname.startsWith("/po/") || pathname.startsWith("/api/public/pos/")) {
-    return true;
-  }
   // Portal khusus HR Bidang berbasis token unik dari PIC
   if (pathname.startsWith("/hr/") || pathname.startsWith("/api/hr/")) {
     return true;
@@ -33,10 +28,16 @@ function isPublicPath(pathname: string): boolean {
 export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const sessionCookie = getSessionCookie(req);
+  const rawCallback = req.nextUrl.searchParams.get("callbackUrl");
+  // A cookie alone cannot prove that a buyer session still exists.
+  const isBuyerLogin = pathname === "/login" && rawCallback?.startsWith("/po/");
 
   // 1. Jika sudah login dan membuka / atau /login -> arahkan ke callbackUrl atau /pilih-peran
-  if ((pathname === "/" || pathname === "/login") && sessionCookie) {
-    const rawCallback = req.nextUrl.searchParams.get("callbackUrl");
+  if (
+    (pathname === "/" || pathname === "/login") &&
+    sessionCookie &&
+    !isBuyerLogin
+  ) {
     const safeCallback =
       rawCallback &&
       rawCallback.startsWith("/") &&

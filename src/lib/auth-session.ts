@@ -75,34 +75,23 @@ export async function requirePoOwner(poId: string) {
   return { session, po, errorResponse: null };
 }
 
-/**
- * Stub Guard Pembeli: memastikan user sudah login, tanpa query database
- */
+/** Memastikan pesanan dimiliki oleh pengguna dengan sesi aktif. */
 export async function requireOrderOwner(orderId: string) {
   const { session, errorResponse } = await requireAuth();
   if (errorResponse || !session) {
     return { session: null, order: null, errorResponse };
   }
 
-  if (orderId === "forbidden") {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId, buyerId: session.user.id },
+  });
+  if (!order) {
     return {
       session,
       order: null,
-      errorResponse: fail(
-        "Kamu tidak punya akses ke pesanan ini.",
-        403,
-        "FORBIDDEN",
-      ),
+      errorResponse: fail("Pesanan tidak ditemukan.", 404, "NOT_FOUND"),
     };
   }
 
-  return {
-    session,
-    order: {
-      id: orderId,
-      buyerId: session.user.id,
-      status: "UNPAID",
-    },
-    errorResponse: null,
-  };
+  return { session, order, errorResponse: null };
 }
