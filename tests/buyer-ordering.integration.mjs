@@ -7,8 +7,24 @@ import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
 import sharp from "sharp";
 
-import { auth } from "../src/lib/auth.ts";
-import { prisma } from "../src/lib/prisma.ts";
+if (!process.versions.bun) {
+  const { registerHooks } = await import("node:module");
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier.startsWith("@/")) {
+        const source = new URL(
+          `../src/${specifier.slice(2)}.ts`,
+          import.meta.url,
+        );
+        return nextResolve(source.href, context);
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+}
+
+const { auth } = await import("../src/lib/auth.ts");
+const { prisma } = await import("../src/lib/prisma.ts");
 
 const base = new URL(process.env.MERCHEE_TEST_URL ?? "http://localhost:3000")
   .origin;
@@ -483,6 +499,49 @@ async function verifyBrowser(
       assert.equal(dimensions.scroll, expectedWidth, "horizontal overflow");
     };
 
+    const oauth = await browser.newPage();
+    oauth.setDefaultTimeout(25_000);
+    let oauthState;
+    try {
+      await oauth.route("https://accounts.google.com/**", (route) => {
+        oauthState = new URL(route.request().url()).searchParams.get("state");
+        return route.fulfill({
+          status: 200,
+          body: "Google OAuth navigation intercepted.",
+        });
+      });
+      await oauth.goto(base + catalogPath);
+      const [response] = await Promise.all([
+        oauth.waitForResponse(
+          (result) =>
+            new URL(result.url()).pathname === "/api/auth/sign-in/social",
+        ),
+        oauth
+          .getByRole("button", { name: "Masuk dengan Google", exact: true })
+          .click(),
+      ]);
+      assert.equal(response.status(), 200);
+      const { provider, callbackURL } = response.request().postDataJSON();
+      assert.equal(provider, "google");
+      const continuation = new URL(callbackURL, base);
+      assert.equal(continuation.pathname, "/login/lanjut");
+      assert.equal(continuation.searchParams.get("next"), catalogPath);
+      await oauth.waitForURL("https://accounts.google.com/**");
+      assert.equal(
+        new URL(oauth.url()).searchParams.get("redirect_uri"),
+        `${base}/api/auth/callback/google`,
+      );
+    } finally {
+      await oauth.close();
+      if (oauthState) {
+        await prisma.verification.deleteMany({
+          where: {
+            value: { contains: `"oauthState":${JSON.stringify(oauthState)}` },
+          },
+        });
+      }
+    }
+
     await page.goto(
       `${base}/login/lanjut?next=${encodeURIComponent(catalogPath)}`,
     );
@@ -527,6 +586,25 @@ async function verifyBrowser(
     await button("Kurangi Tumbler pilihan 3").click();
     assert(await button("Lanjut").isEnabled());
     await page.getByRole("status").filter({ hasText: "Rp435.000" }).waitFor();
+    const shirtCard = page.locator('[data-slot="card"]').filter({
+      has: page.getByRole("heading", { name: "Kaos", exact: true }),
+    });
+    await button("Tambah Kaos").click();
+    const firstShirt = shirtCard.getByRole("group", {
+      name: "Pilihan 1",
+      exact: true,
+    });
+    await choose("M", firstShirt);
+    await choose("Pendek", firstShirt);
+    await button("Tambah varian lain untuk Kaos").click();
+    const secondShirt = shirtCard.getByRole("group", {
+      name: "Pilihan 2",
+      exact: true,
+    });
+    await choose("L", secondShirt);
+    await choose("Panjang", secondShirt);
+    const total = "Rp605.000";
+    await page.getByRole("status").filter({ hasText: total }).waitFor();
     await assertFits(360);
     await shot("14-catalog-360");
     for (const width of [480, 640, 768, 900, 1023, 1024, 1280]) {
@@ -552,7 +630,7 @@ async function verifyBrowser(
     }
     await page.evaluate(() => window.scrollTo(0, 0));
     assert.equal(
-      await page.getByRole("status").filter({ hasText: "Rp435.000" }).count(),
+      await page.getByRole("status").filter({ hasText: total }).count(),
       1,
     );
     await shot("package-catalog-1280");
@@ -582,7 +660,7 @@ async function verifyBrowser(
     await heading("Belum bayar");
     await page.reload();
     await heading("Belum bayar");
-    await page.getByText("Rp435.000", { exact: true }).waitFor();
+    await page.getByText(total, { exact: true }).waitFor();
     await page.getByText("Kaos · L · Pendek", { exact: true }).waitFor();
     await page.getByText("Tumbler · Biru", { exact: true }).waitFor();
     await page.getByText("Tumbler × 4 · Putih", { exact: true }).waitFor();
@@ -596,14 +674,28 @@ async function verifyBrowser(
         where: { buyerId: ids.browser, poId: open.id },
       });
       proofOrderIds.add(ownOrder.id);
+      await prisma.preOrder.update({
+        where: { id: open.id },
+        data: {
+          status: "CLOSED",
+          closedAt: new Date(),
+          orderDeadline: new Date(Date.now() - 1_000),
+        },
+      });
+      await page.goto(base + catalogPath);
+      await page.waitForURL(`${base}${catalogPath}/pesanan`);
+      await page.getByText(/sudah lewat\. Kamu masih bisa bayar\./).waitFor();
       await page
         .getByRole("link", { name: "Ke halaman pilih peran" })
         .waitFor();
-      await page.getByText("Bayar Rp435.000", { exact: true }).click();
+      await page.getByText(`Bayar ${total}`, { exact: true }).click();
       await heading("Bayar");
+      await page
+        .getByText(/sudah lewat\. Kamu masih bisa kirim bukti transfer\./)
+        .waitFor();
       await button("Kembali ke pesanan").click();
       await heading("Belum bayar");
-      await page.getByText("Bayar Rp435.000", { exact: true }).click();
+      await page.getByText(`Bayar ${total}`, { exact: true }).click();
       await heading("Bayar");
       await assertFits(360);
       await page.getByText("GoPay", { exact: true }).click();
@@ -693,6 +785,9 @@ async function verifyBrowser(
       await page.reload();
       await heading("Bukti ditolak");
       await page.getByText("Nominal salah.", { exact: true }).waitFor();
+      await page
+        .getByText(/sudah lewat\. Kamu masih bisa unggah ulang bukti\./)
+        .waitFor();
       await shot("21-payment-rejected-360");
       await page.getByText("Unggah ulang bukti", { exact: true }).click();
       await heading("Bayar");
@@ -734,11 +829,20 @@ async function verifyBrowser(
           .waitFor();
       };
 
+      // Restore the fixture schedule for the separate pre-close edit case.
+      await prisma.preOrder.update({
+        where: { id: open.id },
+        data: {
+          status: "OPEN",
+          closedAt: null,
+          orderDeadline: open.orderDeadline,
+        },
+      });
       await advance("PAID", "Lunas");
       await page.getByText("Paket Staff", { exact: true }).waitFor();
       await page.getByText("Kaos · L · Pendek", { exact: true }).waitFor();
       await page.getByText("Barang tambahan", { exact: true }).waitFor();
-      await page.getByText("Rp435.000", { exact: true }).waitFor();
+      await page.getByText(total, { exact: true }).waitFor();
       assert.equal(await proofButton.count(), 0);
       await shot("22-tracking-paid-360");
       const resize = button("Ganti ukuran");
@@ -746,6 +850,13 @@ async function verifyBrowser(
       await resize.click();
       await sizing.waitFor();
       assert.equal(await sizing.getAttribute("data-slot"), "drawer-popup");
+      const selectShirt = () =>
+        sizing
+          .getByRole("combobox", { name: "Barang", exact: true })
+          .selectOption({
+            label: "Kaos · Beli satuan · M · Pendek",
+          });
+      await selectShirt();
       assert(await button("Simpan perubahan").isDisabled());
       assert(await button("Lihat tabel ukuran").isDisabled());
       await sizing.getByText(/Harga tidak berubah/).waitFor();
@@ -758,6 +869,7 @@ async function verifyBrowser(
       await page.getByText("Kaos · L · Pendek", { exact: true }).waitFor();
 
       await resize.click();
+      await selectShirt();
       await choose("XL");
       await choose("Panjang");
       await page.setViewportSize({ width: 390, height: 844 });
@@ -795,7 +907,13 @@ async function verifyBrowser(
       await page.getByText("Kaos · XL · Panjang", { exact: true }).waitFor();
       await page.reload();
       await page.getByText("Kaos · XL · Panjang", { exact: true }).waitFor();
-      await page.getByText("Rp435.000", { exact: true }).waitFor();
+      await page.getByText(total, { exact: true }).waitFor();
+      await page.getByText("Kaos · L · Pendek", { exact: true }).waitFor();
+      await page.getByText("Kaos · L · Panjang", { exact: true }).waitFor();
+      assert.equal(
+        await page.getByText("Kaos · M · Pendek", { exact: true }).count(),
+        0,
+      );
       const retried = await prisma.order.findUniqueOrThrow({
         where: { id: ownOrder.id },
       });
