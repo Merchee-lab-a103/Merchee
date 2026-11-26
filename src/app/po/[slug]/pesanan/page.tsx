@@ -6,6 +6,11 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getServerSession } from "@/lib/auth-session";
 import { getBuyerOrderDetails } from "@/lib/buyer-orders";
+import {
+  canChangeOrderOptions,
+  hasEditableSize,
+  isRecord,
+} from "@/lib/buyer-variants";
 import { rupiah, shortDateTime, waLink } from "@/lib/format";
 import { checkWhatsapp } from "@/lib/po-rules";
 import { cn } from "@/lib/utils";
@@ -18,6 +23,7 @@ import {
   type SummaryItem,
 } from "../buyer-ui";
 import { PaymentProofDialog } from "./payment-proof-dialog";
+import { SizeChange } from "./size-change";
 
 const timeline = [
   ["UNPAID", "Belum bayar"],
@@ -121,6 +127,38 @@ export default async function BuyerOrderPage({
   const whatsapp =
     hrWhatsapp && !checkWhatsapp(hrWhatsapp) ? waLink(hrWhatsapp) : null;
   const { claimedAt } = order;
+  const sizeDeadline = order.po.sizeChangeDeadline;
+  const editableItems = canChangeOrderOptions(order.status, order.po)
+    ? order.items.flatMap((line) => {
+        const { name, variants } = line.product;
+        if (!hasEditableSize(variants)) return [];
+        const saved = isRecord(line.selectedOptions)
+          ? line.selectedOptions
+          : {};
+        const current = Object.fromEntries(
+          variants.flatMap(({ typeName }) => {
+            const option = saved[typeName];
+            return typeof option === "string" ? [[typeName, option]] : [];
+          }),
+        );
+        if (
+          !variants.some(({ typeName, options }) =>
+            options.some((option) => option !== current[typeName]),
+          )
+        )
+          return [];
+        return [
+          {
+            id: line.id,
+            name,
+            packageName: line.package?.name ?? null,
+            quantity: line.quantity,
+            variants,
+            current,
+          },
+        ];
+      })
+    : [];
 
   return (
     <div className="space-y-4 lg:space-y-6">
@@ -137,6 +175,15 @@ export default async function BuyerOrderPage({
       </header>
       <BuyerColumns>
         <div className="min-w-0 space-y-4">
+          {sizeDeadline && editableItems.length > 0 && (
+            <SizeChange
+              key={sizeDeadline.toISOString()}
+              orderId={order.id}
+              deadline={sizeDeadline.toISOString()}
+              revision={order.optionsUpdatedAt?.toISOString() ?? null}
+              items={editableItems}
+            />
+          )}
           {order.status === "UNPAID" && (
             <>
               <p className="bg-warning-tint text-warning text-body-sm rounded-lg p-4">

@@ -142,10 +142,13 @@ export async function getBuyerOrderDetails(slug: string, buyerId: string) {
     select: {
       ...buyerOrder,
       claimedAt: true,
+      optionsUpdatedAt: true,
       po: {
         select: {
           ...buyerOrder.po.select,
           id: true,
+          status: true,
+          sizeChangeDeadline: true,
           distributionDate: true,
           distributionLocation: true,
         },
@@ -166,6 +169,10 @@ export async function getBuyerOrderDetails(slug: string, buyerId: string) {
             select: {
               ...buyerOrder.items.select.product.select,
               vendorId: true,
+              variants: {
+                ...buyerOrder.items.select.product.select.variants,
+                select: { id: true, typeName: true, options: true },
+              },
             },
           },
         },

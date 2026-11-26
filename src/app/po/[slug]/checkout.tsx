@@ -20,65 +20,10 @@ import {
   summaryOptions,
   TotalBar,
 } from "./buyer-ui";
+import { VariantPicker } from "./variant-picker";
 
 type Options = Record<string, string>;
 type StandaloneSelection = { quantity: number; options: Options };
-
-function VariantPicker({
-  product,
-  group,
-  selected,
-  onChange,
-  showProductName,
-}: {
-  product: BuyerProduct;
-  group: string;
-  selected: Options;
-  onChange: (typeName: string, value: string) => void;
-  showProductName?: boolean;
-}) {
-  return product.variants.map(({ id, typeName, options }) => (
-    <fieldset key={id} className="min-w-0 space-y-1.5">
-      <legend className="text-body-sm font-extrabold">
-        {typeName}{" "}
-        <span className={showProductName ? undefined : "sr-only"}>
-          {product.name}
-        </span>
-      </legend>
-      <div className="flex flex-wrap gap-2">
-        {options.map((option) => (
-          <label key={option} className="min-w-11 flex-1">
-            <input
-              type="radio"
-              name={`${group}-${id}`}
-              value={option}
-              checked={
-                Object.hasOwn(selected, typeName) &&
-                selected[typeName] === option
-              }
-              onChange={() => onChange(typeName, option)}
-              className="peer sr-only"
-            />
-            <span className="border-input bg-card text-body-sm peer-checked:bg-primary peer-checked:border-primary peer-checked:text-primary-foreground peer-checked:shadow-button peer-focus-visible:ring-ring flex min-h-11 cursor-pointer items-center justify-center rounded-md border px-1.5 py-1.5 text-center font-extrabold wrap-anywhere peer-focus-visible:ring-4">
-              {option}
-            </span>
-          </label>
-        ))}
-      </div>
-      {typeName.trim().toLowerCase() === "ukuran" && (
-        <Button
-          size="md"
-          variant="ghost"
-          disabled
-          className="text-primary min-h-11 justify-start px-0"
-          title="Tabel ukuran belum tersedia"
-        >
-          Lihat tabel ukuran
-        </Button>
-      )}
-    </fieldset>
-  ));
-}
 
 export function Checkout({
   catalog,
