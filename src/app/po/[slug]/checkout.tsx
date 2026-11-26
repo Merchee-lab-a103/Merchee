@@ -2,7 +2,7 @@
 
 import { ArrowLeftIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 
 import { ProductThumb } from "@/components/product-thumb";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import type { BuyerCatalog, BuyerProduct } from "@/lib/buyer-orders";
+import { variantSelectionKey } from "@/lib/buyer-variants";
 import { rupiah, shortDateTime } from "@/lib/format";
 
 import {
@@ -23,7 +24,39 @@ import {
 import { VariantPicker } from "./variant-picker";
 
 type Options = Record<string, string>;
-type StandaloneSelection = { quantity: number; options: Options };
+type StandaloneSelection = { id: number; quantity: number; options: Options };
+
+function QuantityControl({
+  label,
+  quantity,
+  onChange,
+}: {
+  label: string;
+  quantity: number;
+  onChange: (delta: number) => void;
+}) {
+  return (
+    <div className="flex items-center gap-1">
+      <Button
+        size="icon"
+        variant="outline"
+        aria-label={`Kurangi ${label}`}
+        onClick={() => onChange(-1)}
+      >
+        −
+      </Button>
+      <span className="text-label font-bold">{quantity}</span>
+      <Button
+        size="icon"
+        variant="outline"
+        aria-label={`Tambah ${label}`}
+        onClick={() => onChange(1)}
+      >
+        +
+      </Button>
+    </div>
+  );
+}
 
 export function Checkout({
   catalog,
@@ -40,7 +73,8 @@ export function Checkout({
   const [packageOptions, setPackageOptions] = useState<Record<string, Options>>(
     {},
   );
-  const [items, setItems] = useState<Record<string, StandaloneSelection>>({});
+  const [items, setItems] = useState<Record<string, StandaloneSelection[]>>({});
+  const nextSelectionId = useRef(0);
   const [details, setDetails] = useState(false);
   const [fullName, setFullName] = useState(initialName);
   const [subsectionId, setSubsectionId] = useState("");
@@ -50,10 +84,24 @@ export function Checkout({
   const [saving, setSaving] = useState(false);
 
   const selectedPackage = catalog.packages.find((pkg) => pkg.id === packageId);
-  const standalone = catalog.products.flatMap((product) => {
-    const selected = items[product.id];
-    return selected ? [{ product, ...selected }] : [];
-  });
+  const standaloneGroups = new Map<
+    string,
+    { product: BuyerProduct; quantity: number; options: Options }
+  >();
+  for (const product of catalog.products) {
+    for (const { quantity, options } of items[product.id] ?? []) {
+      const key = variantSelectionKey(product.id, options);
+      standaloneGroups.set(key, {
+        product,
+        options,
+        quantity: (standaloneGroups.get(key)?.quantity ?? 0) + quantity,
+      });
+    }
+  }
+  const standalone = Array.from(standaloneGroups, ([id, line]) => ({
+    id,
+    ...line,
+  }));
   const total =
     (selectedPackage?.packagePrice ?? 0) +
     standalone.reduce(
@@ -79,16 +127,37 @@ export function Checkout({
     window.scrollTo({ top: 0 });
   }
 
-  function changeQuantity(productId: string, delta: number) {
+  function addSelection(product: BuyerProduct) {
+    const line = { id: nextSelectionId.current++, quantity: 1, options: {} };
     setItems((current) => {
-      const line = current[productId];
-      const quantity = (line?.quantity ?? 0) + delta;
-      const next = { ...current };
-      if (quantity > 0)
-        next[productId] = { quantity, options: line?.options ?? {} };
-      else delete next[productId];
-      return next;
+      const selections = current[product.id] ?? [];
+      if (!product.variants.length && selections.length) return current;
+      return { ...current, [product.id]: [...selections, line] };
     });
+  }
+
+  function updateSelection(
+    productId: string,
+    selectionId: number,
+    update: (line: StandaloneSelection) => StandaloneSelection,
+  ) {
+    setItems((current) => ({
+      ...current,
+      [productId]: (current[productId] ?? [])
+        .map((line) => (line.id === selectionId ? update(line) : line))
+        .filter(({ quantity }) => quantity > 0),
+    }));
+  }
+
+  function changeQuantity(
+    productId: string,
+    selectionId: number,
+    delta: number,
+  ) {
+    updateSelection(productId, selectionId, (line) => ({
+      ...line,
+      quantity: line.quantity + delta,
+    }));
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -175,8 +244,8 @@ export function Checkout({
             ]
           : []
       }
-      standalone={standalone.map(({ product, options, quantity }) => ({
-        id: product.id,
+      standalone={standalone.map(({ id, product, options, quantity }) => ({
+        id,
         name: product.name,
         quantity,
         amount: product.price * quantity,
@@ -380,7 +449,8 @@ export function Checkout({
               </p>
             )}
             {catalog.products.map((product) => {
-              const line = items[product.id];
+              const lines = items[product.id] ?? [];
+              const hasVariants = product.variants.length > 0;
               return (
                 <Card key={product.id} className="gap-2 rounded-lg p-2.5">
                   <div className="flex items-center gap-2.5">
@@ -393,58 +463,74 @@ export function Checkout({
                         {rupiah(product.price)}
                       </p>
                     </div>
-                    {line ? (
-                      <div className="flex items-center gap-1">
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          aria-label={`Kurangi ${product.name}`}
-                          onClick={() => changeQuantity(product.id, -1)}
-                        >
-                          −
-                        </Button>
-                        <span className="text-label font-bold">
-                          {line.quantity}
-                        </span>
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          aria-label={`Tambah ${product.name}`}
-                          onClick={() => changeQuantity(product.id, 1)}
-                        >
-                          +
-                        </Button>
-                      </div>
-                    ) : (
+                    {!lines.length ? (
                       <Button
                         size="md"
                         variant="outline"
                         className="text-accent-foreground border-primary px-3"
                         aria-label={`Tambah ${product.name}`}
-                        onClick={() => changeQuantity(product.id, 1)}
+                        onClick={() => addSelection(product)}
                       >
                         + Tambah
                       </Button>
+                    ) : (
+                      !hasVariants && (
+                        <QuantityControl
+                          label={product.name}
+                          quantity={lines[0].quantity}
+                          onChange={(delta) =>
+                            changeQuantity(product.id, lines[0].id, delta)
+                          }
+                        />
+                      )
                     )}
                   </div>
-                  {line && (
-                    <VariantPicker
-                      product={product}
-                      group={product.id}
-                      selected={line.options}
-                      onChange={(typeName, value) =>
-                        setItems((current) => ({
-                          ...current,
-                          [product.id]: {
-                            ...current[product.id],
-                            options: {
-                              ...current[product.id].options,
-                              [typeName]: value,
-                            },
-                          },
-                        }))
-                      }
-                    />
+                  {hasVariants &&
+                    lines.map((line, index) => (
+                      <fieldset
+                        key={line.id}
+                        className="min-w-0 space-y-2 rounded-md border px-2.5 pb-2.5"
+                      >
+                        <legend className="text-label px-1 font-extrabold">
+                          Pilihan {index + 1}
+                        </legend>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-body-sm text-foreground-secondary">
+                            Jumlah varian ini
+                          </span>
+                          <QuantityControl
+                            label={`${product.name} pilihan ${index + 1}`}
+                            quantity={line.quantity}
+                            onChange={(delta) =>
+                              changeQuantity(product.id, line.id, delta)
+                            }
+                          />
+                        </div>
+                        <VariantPicker
+                          product={product}
+                          group={`standalone-${line.id}`}
+                          selected={line.options}
+                          onChange={(typeName, value) =>
+                            updateSelection(product.id, line.id, (current) => ({
+                              ...current,
+                              options: {
+                                ...current.options,
+                                [typeName]: value,
+                              },
+                            }))
+                          }
+                        />
+                      </fieldset>
+                    ))}
+                  {hasVariants && lines.length > 0 && (
+                    <Button
+                      size="md"
+                      variant="outline"
+                      aria-label={`Tambah varian lain untuk ${product.name}`}
+                      onClick={() => addSelection(product)}
+                    >
+                      + Tambah varian lain
+                    </Button>
                   )}
                 </Card>
               );

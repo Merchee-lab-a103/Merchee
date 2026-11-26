@@ -2,6 +2,18 @@ import type { OrderStatus, PoStatus } from "@prisma/client";
 
 export type VariantGroup = { typeName: string; options: string[] };
 
+export function variantSelectionKey(
+  productId: string,
+  options: Record<string, string>,
+) {
+  return JSON.stringify([
+    productId,
+    Object.keys(options)
+      .sort()
+      .map((name) => [name, options[name]]),
+  ]);
+}
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

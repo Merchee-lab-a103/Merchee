@@ -460,8 +460,8 @@ async function verifyBrowser(
         .getByRole("heading", { name, exact: true })
         .waitFor({ timeout: 25_000 });
     const button = (name) => page.getByRole("button", { name, exact: true });
-    const choose = (name) =>
-      page
+    const choose = (name, scope = page) =>
+      scope
         .locator("label")
         .filter({
           has: page.getByRole("radio", { name, exact: true }),
@@ -513,6 +513,21 @@ async function verifyBrowser(
       await page.getByRole("status").filter({ hasText: "Rp175.000" }).count(),
       1,
     );
+    const addVariant = button("Tambah varian lain untuk Tumbler");
+    await addVariant.click();
+    assert(await button("Lanjut").isDisabled());
+    await choose(
+      "Putih",
+      page.getByRole("group", { name: "Pilihan 2", exact: true }),
+    );
+    for (let i = 0; i < 3; i++)
+      await button("Tambah Tumbler pilihan 2").click();
+    await addVariant.click();
+    assert(await button("Lanjut").isDisabled());
+    await button("Kurangi Tumbler pilihan 3").click();
+    assert(await button("Lanjut").isEnabled());
+    await page.getByRole("status").filter({ hasText: "Rp435.000" }).waitFor();
+    await assertFits(360);
     await shot("14-catalog-360");
     for (const width of [480, 640, 768, 900, 1023, 1024, 1280]) {
       await page.setViewportSize({ width, height: 900 });
@@ -537,7 +552,7 @@ async function verifyBrowser(
     }
     await page.evaluate(() => window.scrollTo(0, 0));
     assert.equal(
-      await page.getByRole("status").filter({ hasText: "Rp175.000" }).count(),
+      await page.getByRole("status").filter({ hasText: "Rp435.000" }).count(),
       1,
     );
     await shot("package-catalog-1280");
@@ -545,6 +560,8 @@ async function verifyBrowser(
     await button("Lanjut").click();
     await heading("Data kamu");
     await assertFits(360);
+    await page.getByText("Tumbler · Biru", { exact: true }).waitFor();
+    await page.getByText("Tumbler × 4 · Putih", { exact: true }).waitFor();
     assert.equal(
       await page.getByLabel("Nama lengkap").inputValue(),
       "Raka Pratama",
@@ -565,8 +582,10 @@ async function verifyBrowser(
     await heading("Belum bayar");
     await page.reload();
     await heading("Belum bayar");
-    await page.getByText("Rp175.000", { exact: true }).waitFor();
+    await page.getByText("Rp435.000", { exact: true }).waitFor();
     await page.getByText("Kaos · L · Pendek", { exact: true }).waitFor();
+    await page.getByText("Tumbler · Biru", { exact: true }).waitFor();
+    await page.getByText("Tumbler × 4 · Putih", { exact: true }).waitFor();
     await assertFits(360);
     await shot("19-order-360");
     await page.goto(base + catalogPath);
@@ -580,11 +599,11 @@ async function verifyBrowser(
       await page
         .getByRole("link", { name: "Ke halaman pilih peran" })
         .waitFor();
-      await page.getByText("Bayar Rp175.000", { exact: true }).click();
+      await page.getByText("Bayar Rp435.000", { exact: true }).click();
       await heading("Bayar");
       await button("Kembali ke pesanan").click();
       await heading("Belum bayar");
-      await page.getByText("Bayar Rp175.000", { exact: true }).click();
+      await page.getByText("Bayar Rp435.000", { exact: true }).click();
       await heading("Bayar");
       await assertFits(360);
       await page.getByText("GoPay", { exact: true }).click();
@@ -719,7 +738,7 @@ async function verifyBrowser(
       await page.getByText("Paket Staff", { exact: true }).waitFor();
       await page.getByText("Kaos · L · Pendek", { exact: true }).waitFor();
       await page.getByText("Barang tambahan", { exact: true }).waitFor();
-      await page.getByText("Rp175.000", { exact: true }).waitFor();
+      await page.getByText("Rp435.000", { exact: true }).waitFor();
       assert.equal(await proofButton.count(), 0);
       await shot("22-tracking-paid-360");
       const resize = button("Ganti ukuran");
@@ -776,7 +795,7 @@ async function verifyBrowser(
       await page.getByText("Kaos · XL · Panjang", { exact: true }).waitFor();
       await page.reload();
       await page.getByText("Kaos · XL · Panjang", { exact: true }).waitFor();
-      await page.getByText("Rp175.000", { exact: true }).waitFor();
+      await page.getByText("Rp435.000", { exact: true }).waitFor();
       const retried = await prisma.order.findUniqueOrThrow({
         where: { id: ownOrder.id },
       });
@@ -1017,6 +1036,14 @@ try {
     const standalonePo = await makePo("standalone");
     const standaloneProduct = await prisma.product.create({
       data: { poId: standalonePo.id, name: "Lanyard", price: 20_000 },
+    });
+    const standaloneShirt = await prisma.product.create({
+      data: {
+        poId: standalonePo.id,
+        name: "Kaos satuan",
+        price: 85_000,
+        variants: { create: { typeName: "Ukuran", options: ["M", "L"] } },
+      },
     });
     await prisma.product.create({
       data: { poId: noBidang.id, name: "Sticker set", price: 15_000 },
@@ -1268,12 +1295,37 @@ try {
         fullName: "Pembeli Fixture",
         subsectionId: standalonePo.subsections[0].id,
         package: null,
-        items: [{ productId: standaloneProduct.id, quantity: 2, options: {} }],
+        items: [
+          { productId: standaloneProduct.id, quantity: 2, options: {} },
+          ...["M", "L", "L"].map((Ukuran) => ({
+            productId: standaloneShirt.id,
+            quantity: 1,
+            options: { Ukuran },
+          })),
+        ],
       },
       standalonePo,
     );
     assert.equal(onlyStandalone.status, 201);
-    assert.equal(onlyStandalone.json.data.totalAmount, 40_000);
+    assert.equal(onlyStandalone.json.data.totalAmount, 295_000);
+    const shirtLines = await prisma.orderItem.findMany({
+      where: {
+        orderId: onlyStandalone.json.data.id,
+        productId: standaloneShirt.id,
+      },
+    });
+    assert.deepEqual(
+      shirtLines
+        .map(({ selectedOptions, quantity }) => [
+          selectedOptions.Ukuran,
+          quantity,
+        ])
+        .sort(),
+      [
+        ["L", 2],
+        ["M", 1],
+      ],
+    );
     if (proofDirectory)
       await verifyPayment(
         onlyStandalone.json.data.id,

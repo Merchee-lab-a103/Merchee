@@ -1,6 +1,10 @@
 import type { Prisma } from "@prisma/client";
 
-import { isRecord, validateVariantOptions } from "@/lib/buyer-variants";
+import {
+  isRecord,
+  validateVariantOptions,
+  variantSelectionKey,
+} from "@/lib/buyer-variants";
 import { prisma } from "@/lib/prisma";
 
 const buyerProduct = {
@@ -265,7 +269,10 @@ export function validateBuyerOrder(catalog: BuyerCatalog, body: unknown) {
     totalAmount = pkg.packagePrice;
   }
 
-  const standaloneIds = new Set<string>();
+  const standalone = new Map<
+    string,
+    Prisma.OrderItemUncheckedCreateWithoutOrderInput & { quantity: number }
+  >();
   for (const line of body.items) {
     if (!isRecord(line)) return invalidItems;
     const { productId, quantity, options } = line;
@@ -274,8 +281,7 @@ export function validateBuyerOrder(catalog: BuyerCatalog, body: unknown) {
       typeof quantity !== "number" ||
       !Number.isInteger(quantity) ||
       quantity < 1 ||
-      quantity > 2_147_483_647 ||
-      standaloneIds.has(productId)
+      quantity > 2_147_483_647
     )
       return invalidItems;
     const product = catalog.products.find(({ id }) => id === productId);
@@ -283,18 +289,19 @@ export function validateBuyerOrder(catalog: BuyerCatalog, body: unknown) {
 
     const variants = validateVariantOptions(product.variants, options);
     if (!variants) return invalidVariants;
-    standaloneIds.add(productId);
+    const key = variantSelectionKey(productId, variants);
+    const combinedQuantity = (standalone.get(key)?.quantity ?? 0) + quantity;
+    if (combinedQuantity > 2_147_483_647) return invalidItems;
     totalAmount += product.price * quantity;
-    items.push({
+    standalone.set(key, {
       productId,
-      quantity,
+      quantity: combinedQuantity,
       unitPriceSnapshot: product.price,
       selectedOptions: variants,
     });
   }
-
   if (
-    !items.length ||
+    (!items.length && !standalone.size) ||
     !Number.isSafeInteger(totalAmount) ||
     totalAmount < 1 ||
     totalAmount > 2_147_483_647
@@ -305,7 +312,7 @@ export function validateBuyerOrder(catalog: BuyerCatalog, body: unknown) {
   return {
     fullName: body.fullName.trim(),
     subsectionId: subsection.id,
-    items,
+    items: [...items, ...standalone.values()],
     totalAmount,
   };
 }
