@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readdir, rmdir, unlink, writeFile } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
+import sharp from "sharp";
 
 import { auth } from "../src/lib/auth.ts";
 import { prisma } from "../src/lib/prisma.ts";
@@ -12,6 +13,7 @@ import { prisma } from "../src/lib/prisma.ts";
 const base = new URL(process.env.MERCHEE_TEST_URL ?? "http://localhost:3000")
   .origin;
 const fixtureOnly = process.argv.includes("--fixture");
+const proofDirectory = process.env.MERCHEE_PAYMENT_PROOF_DIR;
 const localHosts = ["localhost", "127.0.0.1", "[::1]"];
 assert(
   process.env.NODE_ENV !== "production" &&
@@ -28,6 +30,7 @@ const ids = {
 };
 const organizationId = `m1-org-${tag}`;
 const poIds = [];
+const proofOrderIds = new Set();
 
 async function makePo(mode) {
   const po = await prisma.preOrder.create({
@@ -98,6 +101,14 @@ async function seed() {
   });
   const open = await makePo("open");
   const closed = await makePo("closed");
+  await prisma.paymentMethod.create({
+    data: {
+      poId: open.id,
+      providerCode: "GOPAY",
+      accountNumber: "081234567890",
+      accountName: "Fixture GoPay",
+    },
+  });
 
   const shirt = await prisma.product.create({
     data: {
@@ -157,6 +168,146 @@ async function api(path, session, body, method = "POST") {
     ...(body === undefined ? {} : { method, body: JSON.stringify(body) }),
   });
   return { status: response.status, json: await response.json() };
+}
+
+function proofFixture(format) {
+  return sharp({
+    create: { width: 18, height: 12, channels: 3, background: "#2f5ce8" },
+  })
+    .toFormat(format)
+    .toBuffer();
+}
+
+async function verifyPayment(orderId, poId, otherPoId, buyer, other, pic) {
+  assert(
+    isAbsolute(proofDirectory),
+    "Use an absolute folder shared with the local test server.",
+  );
+  proofOrderIds.add(orderId);
+  const path = `/api/orders/${orderId}/payment-proof`;
+  const [method, foreign] = await Promise.all(
+    [poId, otherPoId].map((id) =>
+      prisma.paymentMethod.findFirstOrThrow({ where: { poId: id } }),
+    ),
+  );
+  const png = await proofFixture("png");
+  const jpg = await proofFixture("jpeg");
+  const get = (session) => fetch(base + path, { headers: session?.headers });
+  const submit = ({
+    bytes = png,
+    paymentMethodId = method.id,
+    status = "UNPAID",
+    revision = "",
+    session = buyer,
+  } = {}) => {
+    const body = new FormData();
+    body.set("status", status);
+    body.set("revision", revision);
+    body.set("paymentMethodId", paymentMethodId);
+    body.set("proof", new File([bytes], "receipt.png", { type: "image/png" }));
+    const headers = new Headers(session.headers);
+    headers.set("Origin", base);
+    return fetch(base + path, { method: "POST", headers, body });
+  };
+  const readOrder = () =>
+    prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+      include: { statusHistory: true },
+    });
+  const pendingCount = ({ statusHistory }) =>
+    statusHistory.filter(({ status }) => status === "PENDING_VERIFICATION")
+      .length;
+  const folder = join(proofDirectory, orderId);
+
+  assert.equal((await get()).status, 401);
+  assert.equal((await get(pic)).status, 404);
+  assert.equal((await submit({ session: other })).status, 404);
+  assert.equal((await submit({ session: pic })).status, 404);
+  assert.equal((await submit({ paymentMethodId: foreign.id })).status, 400);
+  assert.equal(
+    (await submit({ bytes: new Uint8Array([1, 2, 3]) })).status,
+    400,
+  );
+  assert.equal((await submit({ bytes: png.subarray(0, 30) })).status, 400);
+  assert.equal(
+    (await submit({ bytes: new Uint8Array(5 * 1024 * 1024 + 1) })).status,
+    413,
+  );
+
+  await mkdir(proofDirectory, { recursive: true });
+  await writeFile(folder, "fixture that prevents mkdir", { flag: "wx" });
+  try {
+    assert.equal((await submit()).status, 503);
+    const unchanged = await readOrder();
+    assert.equal(unchanged.status, "UNPAID");
+    assert.equal(unchanged.proofImageUrl, null);
+    assert.equal(pendingCount(unchanged), 0);
+  } finally {
+    await unlink(folder);
+  }
+
+  await prisma.preOrder.update({
+    where: { id: poId },
+    data: { status: "CLOSED", orderDeadline: new Date(Date.now() - 60_000) },
+  });
+  const responses = await Promise.all([submit(), submit()]);
+  assert.deepEqual(
+    responses.map(({ status }) => status),
+    [200, 200],
+  );
+  const accepted = await responses[0].json();
+  assert.deepEqual(await responses[1].json(), accepted);
+  assert.deepEqual(await (await submit()).json(), accepted);
+  const firstUpload = await readOrder();
+  assert.equal(firstUpload.status, "PENDING_VERIFICATION");
+  assert.equal(firstUpload.paymentMethodId, method.id);
+  assert.equal(pendingCount(firstUpload), 1);
+  assert.deepEqual(await readdir(folder), [firstUpload.proofImageUrl]);
+  assert.equal((await get(other)).status, 404);
+  for (const session of [buyer, pic]) {
+    const response = await get(session);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Content-Type"), "image/png");
+    assert.match(response.headers.get("Cache-Control"), /no-store/);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
+  }
+
+  // The PIC verification route is still a stub, so use a persisted fixture.
+  await prisma.order.update({
+    where: { id: orderId },
+    data: {
+      status: "REJECTED",
+      rejectionReason: "Nominal salah.",
+      statusHistory: { create: { status: "REJECTED", note: "Nominal salah." } },
+    },
+  });
+  assert.equal((await submit()).status, 409);
+  assert.equal(
+    (
+      await submit({
+        status: "REJECTED",
+        revision: firstUpload.proofUploadedAt.toISOString(),
+        bytes: jpg,
+      })
+    ).status,
+    200,
+  );
+  const replacement = await readOrder();
+  assert.equal(replacement.rejectionReason, null);
+  assert.equal(pendingCount(replacement), 2);
+  assert(
+    replacement.statusHistory.some(({ note }) =>
+      note?.includes("Nominal salah."),
+    ),
+  );
+  assert((await readdir(folder)).includes(firstUpload.proofImageUrl));
+  assert.notEqual(replacement.proofImageUrl, firstUpload.proofImageUrl);
+  const response = await get(pic);
+  assert.equal(response.headers.get("Content-Type"), "image/jpeg");
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), jpg);
+  console.log(
+    "Payment API passed: duplicate submit, retry, validation, private access, storage failure, late payment and replacement.",
+  );
 }
 
 async function verifyBrowser(
@@ -303,6 +454,108 @@ async function verifyBrowser(
     await shot("19-order-360");
     await page.goto(base + catalogPath);
     await page.waitForURL(`${base}${catalogPath}/pesanan`);
+
+    if (proofDirectory) {
+      const ownOrder = await prisma.order.findFirstOrThrow({
+        where: { buyerId: ids.browser, poId: open.id },
+      });
+      proofOrderIds.add(ownOrder.id);
+      await page
+        .getByRole("link", { name: "Ke halaman pilih peran" })
+        .waitFor();
+      await page.getByText("Bayar Rp175.000", { exact: true }).click();
+      await heading("Bayar");
+      await button("Kembali ke pesanan").click();
+      await heading("Belum bayar");
+      await page.getByText("Bayar Rp175.000", { exact: true }).click();
+      await heading("Bayar");
+      await assertFits(360);
+      await page.getByText("GoPay", { exact: true }).click();
+      await page.getByText("081234567890", { exact: true }).waitFor();
+      await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+        origin: base,
+      });
+      await button("Salin").click();
+      await page
+        .getByText("Nomor berhasil disalin.", { exact: true })
+        .waitFor();
+      assert(await button("Kirim bukti").isDisabled());
+      await shot("17-payment-360");
+      const fileInput = page.getByLabel("Bukti transfer", { exact: true });
+      const fixtureUpload = {
+        name: "bukti-fixture.png",
+        mimeType: "image/png",
+        buffer: await proofFixture("png"),
+      };
+      await fileInput.setInputFiles(fixtureUpload);
+      await page.getByAltText("Pratinjau bukti transfer").waitFor();
+      await shot("18-payment-360");
+      page.once("dialog", (dialog) => dialog.dismiss());
+      await button("Kembali ke pesanan").click();
+      await heading("Bayar");
+      await page.route(
+        `**/api/orders/${ownOrder.id}/payment-proof`,
+        async (route) => {
+          const committed = await route.fetch();
+          assert.equal(committed.status(), 200);
+          await route.abort("connectionreset");
+        },
+        { times: 1 },
+      );
+      await button("Kirim bukti").click();
+      await page
+        .getByText("Bukti belum bisa dikirim. Coba lagi.", { exact: true })
+        .waitFor();
+      await page.getByAltText("Pratinjau bukti transfer").waitFor();
+      await button("Kirim bukti").click();
+      await heading("Menunggu verifikasi");
+      assert.equal(
+        await prisma.orderStatusHistory.count({
+          where: { orderId: ownOrder.id, status: "PENDING_VERIFICATION" },
+        }),
+        1,
+      );
+      await page.reload();
+      await heading("Menunggu verifikasi");
+      const proofLink = page.getByRole("link", {
+        name: "Lihat bukti yang dikirim",
+      });
+      assert.equal(
+        (
+          await page.request.get(
+            new URL(await proofLink.getAttribute("href"), base).href,
+          )
+        ).status(),
+        200,
+      );
+      await shot("20-payment-pending-360");
+      await prisma.order.update({
+        where: { id: ownOrder.id },
+        data: {
+          status: "REJECTED",
+          rejectionReason: "Nominal salah.",
+          statusHistory: {
+            create: { status: "REJECTED", note: "Nominal salah." },
+          },
+        },
+      });
+      await page.reload();
+      await heading("Bukti ditolak");
+      await page.getByText("Nominal salah.", { exact: true }).waitFor();
+      await shot("21-payment-rejected-360");
+      await page.getByText("Unggah ulang bukti", { exact: true }).click();
+      await heading("Bayar");
+      await fileInput.setInputFiles(fixtureUpload);
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await assertFits(1280);
+      await shot("18-payment-1280");
+      await button("Kirim bukti").click();
+      await heading("Menunggu verifikasi");
+      await page.setViewportSize({ width: 360, height: 800 });
+      console.log(
+        "Payment browser passed: back, unsent proof confirmation, preview, persisted proof and replacement at 360/1280px.",
+      );
+    }
 
     await page.goto(base + path(closed));
     await heading("PO sudah ditutup");
@@ -649,6 +902,15 @@ try {
     );
     assert.equal(onlyStandalone.status, 201);
     assert.equal(onlyStandalone.json.data.totalAmount, 40_000);
+    if (proofDirectory)
+      await verifyPayment(
+        onlyStandalone.json.data.id,
+        standalonePo.id,
+        open.id,
+        first,
+        second,
+        owner,
+      );
     const expiredSession = await test.login({ userId: ids.api });
     await prisma.session.update({
       where: { id: expiredSession.session.id },
@@ -681,6 +943,16 @@ try {
   }
 } finally {
   if (!fixtureOnly) {
+    for (const orderId of proofOrderIds) {
+      const folder = join(proofDirectory, orderId);
+      const files = await readdir(folder).catch((error) => {
+        if (error.code === "ENOENT") return null;
+        throw error;
+      });
+      if (!files) continue;
+      for (const name of files) await unlink(join(folder, name));
+      await rmdir(folder);
+    }
     await prisma.order.deleteMany({ where: { poId: { in: poIds } } });
     await prisma.organization.deleteMany({ where: { id: organizationId } });
     await prisma.user.deleteMany({ where: { id: { in: Object.values(ids) } } });

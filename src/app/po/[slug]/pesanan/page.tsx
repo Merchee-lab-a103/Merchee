@@ -1,4 +1,4 @@
-import { CheckIcon } from "lucide-react";
+import { ArrowLeftIcon, CheckIcon } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { getServerSession } from "@/lib/auth-session";
 import { getBuyerOrder } from "@/lib/buyer-orders";
 import { rupiah, shortDateTime } from "@/lib/format";
+import { paymentProofPath } from "@/lib/payment-proof";
 import { cn } from "@/lib/utils";
 
 import {
@@ -102,6 +103,13 @@ export default async function BuyerOrderPage({
   return (
     <div className="space-y-4 lg:space-y-6">
       <header className="space-y-1.5">
+        <Link
+          href="/pilih-peran"
+          className="text-body-sm text-primary inline-flex min-h-11 items-center gap-2 font-bold hover:underline"
+        >
+          <ArrowLeftIcon aria-hidden="true" className="size-4" />
+          Ke halaman pilih peran
+        </Link>
         <BuyerBrand>{order.po.title}</BuyerBrand>
         <h1 className="text-h1-mobile lg:text-h1">{heading}</h1>
       </header>
@@ -117,19 +125,61 @@ export default async function BuyerOrderPage({
               <Button
                 size="lg"
                 className="w-full"
-                disabled
-                title="Pembayaran belum tersedia"
+                nativeButton={false}
+                render={<Link href={`${buyerPath}/bayar`} />}
               >
                 Bayar {rupiah(order.totalAmount)}
               </Button>
             </>
           )}
+          {order.status === "PENDING_VERIFICATION" && (
+            <Card className="gap-2 p-4">
+              <p className="text-foreground-secondary">
+                {order.proofUploadedAt &&
+                  `Bukti dikirim ${shortDateTime(order.proofUploadedAt.toISOString())}. `}
+                Panitia sedang mengecek.
+              </p>
+              {order.proofUploadedAt && (
+                <a
+                  href={paymentProofPath(order.id)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary inline-flex min-h-11 items-center font-bold hover:underline"
+                >
+                  Lihat bukti yang dikirim
+                </a>
+              )}
+            </Card>
+          )}
+          {order.status === "REJECTED" && (
+            <Card className="border-destructive gap-2 p-4">
+              <p className="text-destructive font-bold">Alasan dari panitia</p>
+              {order.rejectionReason && <p>{order.rejectionReason}</p>}
+              {order.po.orderDeadline && (
+                <p className="text-muted-foreground">
+                  Batas bayar{" "}
+                  {shortDateTime(order.po.orderDeadline.toISOString())}
+                </p>
+              )}
+              <Button
+                size="lg"
+                nativeButton={false}
+                render={<Link href={`${buyerPath}/bayar`} />}
+              >
+                Unggah ulang bukti
+              </Button>
+            </Card>
+          )}
           <Card className="gap-3 p-4">
             <h2 className="text-title">Status</h2>
             <ol className="space-y-0">
               {timeline.map(([status, label], index) => {
-                const date = statusHistory.get(status);
-                const active = status === order.status;
+                const rejected =
+                  status === "PENDING_VERIFICATION" &&
+                  order.status === "REJECTED";
+                const stepStatus = rejected ? "REJECTED" : status;
+                const date = statusHistory.get(stepStatus);
+                const active = stepStatus === order.status;
                 return (
                   <li
                     key={status}
@@ -140,7 +190,10 @@ export default async function BuyerOrderPage({
                       <span
                         className={cn(
                           "border-input bg-card grid size-5 shrink-0 place-items-center rounded-full border-2",
-                          active && "border-primary bg-primary",
+                          active &&
+                            (rejected
+                              ? "border-destructive bg-destructive"
+                              : "border-primary bg-primary"),
                           !active &&
                             date &&
                             "bg-foreground text-card border-foreground",
@@ -159,9 +212,10 @@ export default async function BuyerOrderPage({
                         className={cn(
                           "text-body-sm text-foreground-secondary",
                           active && "text-foreground font-extrabold",
+                          rejected && "text-destructive",
                         )}
                       >
-                        {label}
+                        {rejected ? "Bukti ditolak" : label}
                       </p>
                       {date && (
                         <p className="text-caption text-muted-foreground">

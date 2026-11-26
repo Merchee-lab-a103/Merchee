@@ -95,6 +95,9 @@ export function getBuyerOrder(slug: string, buyerId: string) {
       fullName: true,
       totalAmount: true,
       status: true,
+      paymentMethodId: true,
+      proofUploadedAt: true,
+      rejectionReason: true,
       createdAt: true,
       po: {
         select: {
