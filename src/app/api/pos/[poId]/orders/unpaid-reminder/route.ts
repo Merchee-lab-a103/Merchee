@@ -34,7 +34,8 @@ export async function GET(
     ? toLocalInput(po.orderDeadline.toISOString()).replace("T", " pukul ")
     : "batas waktu";
 
-  const baseTemplate = `Halo! Jangan lupa selesaikan pembayaran PO ${po.title} sebelum ${deadlineStr} di https://merchee.id/po/${po.publicSlug}`;
+  const baseUrl = (process.env.BETTER_AUTH_URL ?? new URL(_req.url).origin).replace(/\/$/, "");
+  const baseTemplate = `Halo! Jangan lupa selesaikan pembayaran PO ${po.title} sebelum ${deadlineStr} di ${baseUrl}/po/${po.publicSlug}`;
 
   const unpaidBuyers = unpaidOrders.map((order) => ({
     id: order.id,
