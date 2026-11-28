@@ -72,13 +72,22 @@ export function ProductionPlaceholder() {
           kamu bisa memantau produksi tiap vendor, membayar pelunasan, dan
           mencatat barang yang sudah datang.
         </p>
-        <Button
-          variant="outline"
-          nativeButton={false}
-          render={<Link href={`${base}/rekap`} />}
-        >
-          Kembali ke rekap &amp; kirim
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2.5">
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<Link href={`${base}/rekap`} />}
+          >
+            Kembali ke rekap &amp; kirim
+          </Button>
+          {/* Sprint 1: produksi belum dipantau di sini, jadi pembagian langsung bisa dibuka. */}
+          <Button
+            nativeButton={false}
+            render={<Link href={`${base}/pembagian`} />}
+          >
+            Lanjut ke pembagian →
+          </Button>
+        </div>
       </section>
     </div>
   );

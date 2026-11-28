@@ -4,9 +4,15 @@
 // bisa dihapus dan endpoints.ts langsung memakai response-nya.
 
 import type {
+  Distribution,
+  DistributionDetail,
+  DistributionMember,
+  DistributionSubsection,
+  HrSubsection,
   RecapBuyer,
   RecapProduct,
   RecapVariant,
+  Shortage,
   VendorBankAccount,
   VendorOrder,
 } from "./types";
@@ -99,4 +105,57 @@ export function toVendorOrders(raw: unknown): VendorOrder[] {
       proofUrl: ((vo.proofUrl ?? vo.dpProofUrl) as string) ?? null,
     };
   });
+}
+
+/** Stub lama: item kartu bidang tanpa `hrAccessToken` dan `shortages`. */
+export function toDistribution(raw: Loose): Distribution {
+  return {
+    ...(raw as Distribution),
+    subsections: ((raw.subsections ?? []) as Loose[]).map((s) => ({
+      ...(s as DistributionSubsection),
+      hrAccessToken: (s.hrAccessToken as string) ?? null,
+      shortages: (s.shortages as Shortage[]) ?? [],
+    })),
+  };
+}
+
+/** Stub lama: anggota memakai `items` (teks), bukan `packageSummary`. */
+function toMember(raw: Loose): DistributionMember {
+  return {
+    orderId: String(raw.orderId),
+    buyerName: String(raw.buyerName),
+    packageSummary: String(raw.packageSummary ?? raw.items ?? ""),
+    claimed: Boolean(raw.claimed),
+  };
+}
+
+export function toDistributionDetail(raw: Loose): DistributionDetail {
+  return {
+    ...(raw as DistributionDetail),
+    shortages: (raw.shortages as Shortage[]) ?? [],
+    members: ((raw.members ?? []) as Loose[]).map(toMember),
+  };
+}
+
+/**
+ * Stub lama: `packageSummary: [{ name: "Paket Staff", qty: 12 }]` (per paket),
+ * tanpa nama organisasi dan jumlah per barang.
+ */
+export function toHrSubsection(raw: Loose): HrSubsection {
+  const legacy = (raw.packageSummary ?? []) as { name: string; qty: number }[];
+  return {
+    organizationName: (raw.organizationName as string) ?? null,
+    poTitle: String(raw.poTitle),
+    subsectionName: String(raw.subsectionName),
+    picName: String(raw.picName),
+    picWhatsapp: String(raw.picWhatsapp),
+    distributionDate: (raw.distributionDate as string) ?? null,
+    distributionLocation: (raw.distributionLocation as string) ?? null,
+    receivedConfirmed: Boolean(raw.receivedConfirmed),
+    shortages: (raw.shortages as Shortage[]) ?? [],
+    packageCount:
+      (raw.packageCount as number) ?? legacy.reduce((n, p) => n + p.qty, 0),
+    products: (raw.products as HrSubsection["products"]) ?? legacy,
+    members: ((raw.members ?? []) as Loose[]).map(toMember),
+  };
 }

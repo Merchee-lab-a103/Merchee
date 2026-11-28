@@ -28,6 +28,15 @@ export function shortDateTime(iso: string) {
   return `${date}, ${time.replace(".", ":")}`;
 }
 
+/** ISO → "12 Des" (WIB) */
+export function shortDate(iso: string) {
+  return new Date(iso).toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    timeZone: TZ,
+  });
+}
+
 /** ISO → "YYYY-MM-DDTHH:mm" (WIB). */
 export function toLocalInput(iso: string | null, withTime = true) {
   if (!iso) return "";

@@ -1,5 +1,12 @@
 import { apiFetch } from "./client";
-import { toRecapBuyer, toRecapProduct, toVendorOrders } from "./stub-adapters";
+import {
+  toDistribution,
+  toDistributionDetail,
+  toHrSubsection,
+  toRecapBuyer,
+  toRecapProduct,
+  toVendorOrders,
+} from "./stub-adapters";
 import type {
   CreatePoBody,
   Me,
@@ -28,6 +35,7 @@ import type {
   Subsection,
   SubsectionBody,
   SendVendorOrderBody,
+  Shortage,
   UnpaidReminder,
   UploadResult,
   VerifyOrderBody,
@@ -217,3 +225,52 @@ export const sendVendorOrder = (
 /** Rincian ukuran untuk satu vendor (Sprint 1: diunduh lalu dikirim PIC sendiri). */
 export const vendorSpecUrl = (poId: string, vendorOrderId: string) =>
   `${po(poId)}/vendor-orders/${encodeURIComponent(vendorOrderId)}/export-spec`;
+
+// Pembagian (tahap 5). Lihat docs/pembagian-api-notes.md.
+const distribution = (poId: string) => `${po(poId)}/distribution`;
+
+export const getDistribution = (poId: string) =>
+  apiFetch<Loose>(distribution(poId)).then(toDistribution);
+export const getDistributionDetail = (poId: string, subsectionId: string) =>
+  apiFetch<Loose>(
+    `${distribution(poId)}/subsections/${encodeURIComponent(subsectionId)}`,
+  ).then(toDistributionDetail);
+/** Centang klaim anggota (bisa dibatalkan). */
+export const setOrderClaim = (
+  poId: string,
+  orderId: string,
+  claimed: boolean,
+) =>
+  apiFetch<{ claimed: boolean }>(
+    `${orders(poId)}/${encodeURIComponent(orderId)}/claim`,
+    send("PATCH", { claimed }),
+  );
+/** "Tandai sudah diambil": bidang jadi Selesai. */
+export const completeSubsection = (poId: string, subsectionId: string) =>
+  apiFetch<{ status: string }>(
+    `${distribution(poId)}/subsections/${encodeURIComponent(subsectionId)}/complete`,
+    send("PATCH"),
+  );
+
+// Halaman HR bidang: akses lewat token unik per bidang, tanpa login.
+const hr = (token: string) =>
+  `/api/hr/subsections/${encodeURIComponent(token)}`;
+
+export const getHrSubsection = (token: string) =>
+  apiFetch<Loose>(hr(token)).then(toHrSubsection);
+export const confirmHrReceipt = (token: string, shortages: Shortage[] = []) =>
+  apiFetch<{ receiptStatus: string }>(
+    `${hr(token)}/confirm-receipt`,
+    send("POST", {
+      status: shortages.length ? "SHORTAGE" : "RECEIVED",
+      shortages,
+    }),
+  );
+export const hrClaimAll = (token: string) =>
+  apiFetch<{ updatedCount: number }>(`${hr(token)}/claim-all`, send("POST"));
+/** Belum ada di BE (lihat catatan API); selama itu request ini 404. */
+export const hrSetClaim = (token: string, orderId: string, claimed: boolean) =>
+  apiFetch<{ claimed: boolean }>(
+    `${hr(token)}/members/${encodeURIComponent(orderId)}/claim`,
+    send("PATCH", { claimed }),
+  );

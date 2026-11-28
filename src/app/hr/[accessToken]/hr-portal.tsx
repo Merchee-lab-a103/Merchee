@@ -1,0 +1,508 @@
+"use client";
+
+import { useState } from "react";
+import Image from "next/image";
+import { useParams } from "next/navigation";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  MinusIcon,
+  PlusIcon,
+  SearchIcon,
+} from "lucide-react";
+
+import { BottomBar } from "@/components/bottom-bar";
+import {
+  MemberList,
+  ProgressBar,
+  useClaimToggle,
+} from "@/components/claim-list";
+import { LoadError } from "@/components/load-failed";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+} from "@/components/ui/drawer";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toast";
+import { ApiError } from "@/lib/api/client";
+import {
+  confirmHrReceipt,
+  getHrSubsection,
+  hrClaimAll,
+  hrSetClaim,
+} from "@/lib/api/endpoints";
+import type { HrSubsection, Shortage } from "@/lib/api/types";
+import { useApi } from "@/lib/api/use-api";
+import { shortDate, waLink } from "@/lib/format";
+import { toastSaveFailed } from "@/lib/toast-save-failed";
+import { cn } from "@/lib/utils";
+
+/** "Joachim Susatiyo" → "Joachim" */
+const firstName = (name: string) => name.trim().split(/\s+/)[0];
+
+type View = "receive" | "members" | "share";
+
+/**
+ * Halaman HR bidang (hanya HP, hi-fi 35c–35d). Dibuka lewat link khusus dari PIC
+ * (`/hr/{token}`), tanpa login.
+ */
+export function HrPortal() {
+  const { accessToken } = useParams<{ accessToken: string }>();
+  const { data, error, reload } = useApi(`hr:${accessToken}`, () =>
+    getHrSubsection(accessToken),
+  );
+  const [view, setView] = useState<View | null>(null);
+  // Hasil konfirmasi dari layar ini (dipakai sampai data server ikut berubah).
+  const [received, setReceived] = useState<Shortage[] | null>(null);
+
+  if (error)
+    return (
+      <LoadError
+        error={error}
+        title="Link tidak bisa dibuka"
+        onRetry={reload}
+      />
+    );
+  if (!data)
+    return (
+      <div className="flex flex-col gap-4">
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-40 rounded-2xl" />
+        <Skeleton className="h-64 rounded-2xl" />
+      </div>
+    );
+
+  const isReceived = data.receivedConfirmed || received !== null;
+  const shortages = received ?? data.shortages;
+  const current = view ?? (isReceived ? "share" : "receive");
+
+  if (current === "members")
+    return (
+      <div className="flex flex-col gap-4">
+        <Button
+          variant="link"
+          onClick={() => setView(null)}
+          className="text-body-sm self-start"
+        >
+          <ArrowLeftIcon />
+          Kembali
+        </Button>
+        <Brand data={data} />
+        <h1 className="text-h2">Isi paket per anggota</h1>
+        <div className="bg-card shadow-card rounded-2xl border px-4">
+          <MemberList members={data.members} />
+        </div>
+      </div>
+    );
+
+  if (current === "share")
+    return (
+      <ShareView
+        data={data}
+        token={accessToken}
+        shortages={shortages}
+        onReload={reload}
+      />
+    );
+
+  return (
+    <ReceiveView
+      data={data}
+      token={accessToken}
+      onMembers={() => setView("members")}
+      onReceived={(list) => {
+        setReceived(list);
+        setView("share");
+      }}
+    />
+  );
+}
+
+function Brand({ data }: { data: HrSubsection }) {
+  return (
+    <div className="text-label text-accent-foreground flex items-center gap-1.5 font-extrabold">
+      <Image
+        src="/logo-temp.png"
+        alt=""
+        width={24}
+        height={24}
+        className="shrink-0 rounded-sm"
+      />
+      <span className="min-w-0">
+        {[data.organizationName, data.poTitle].filter(Boolean).join(" · ")}
+      </span>
+    </div>
+  );
+}
+
+/** 35c: "Merch {bidang} siap diambil". */
+function ReceiveView({
+  data,
+  token,
+  onMembers,
+  onReceived,
+}: {
+  data: HrSubsection;
+  token: string;
+  onMembers: () => void;
+  onReceived: (shortages: Shortage[]) => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const when = [
+    data.distributionDate && shortDate(data.distributionDate),
+    data.distributionLocation,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  async function confirm(shortages: Shortage[] = []) {
+    setSaving(true);
+    try {
+      await confirmHrReceipt(token, shortages);
+      if (shortages.length)
+        toast.add({
+          title: "Laporan kekurangan terkirim ke PIC",
+          type: "success",
+        });
+      setReporting(false);
+      onReceived(shortages);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401))
+        toastSaveFailed(() => confirm(shortages));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4 pb-36">
+      <Brand data={data} />
+      <h1 className="text-h2">Merch {data.subsectionName} siap diambil</h1>
+
+      <section className="bg-foreground text-primary-foreground shadow-card-raised flex flex-col gap-1 rounded-2xl p-5">
+        <p className="text-label opacity-80">Ambil dari PIC</p>
+        <p className="text-h2">{data.picName}</p>
+        {when && <p className="text-body-sm opacity-80">{when}</p>}
+        <Button
+          variant="outline"
+          size="lg"
+          nativeButton={false}
+          render={
+            <a
+              href={waLink(
+                data.picWhatsapp,
+                `Halo ${data.picName}, saya HR ${data.subsectionName} untuk ${data.poTitle}.`,
+              )}
+              target="_blank"
+              rel="noreferrer"
+            />
+          }
+          className="text-foreground mt-3 rounded-full border-transparent"
+        >
+          Chat {firstName(data.picName)} di WhatsApp
+        </Button>
+      </section>
+
+      <section className="bg-card shadow-card flex flex-col rounded-2xl border px-4">
+        <div className="flex items-center justify-between border-b py-3.5">
+          <h2 className="text-body font-extrabold">Yang kamu terima</h2>
+          <span className="text-body-sm text-foreground-secondary font-bold">
+            {data.packageCount} paket
+          </span>
+        </div>
+        <ul className="divide-y">
+          {data.products.map((p) => (
+            <li key={p.name} className="flex justify-between py-3">
+              <span className="text-body">{p.name}</span>
+              <span className="text-h6">{p.qty}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <Button
+        variant="link"
+        onClick={onMembers}
+        className="text-body-sm self-start"
+      >
+        Lihat isi paket per anggota →
+      </Button>
+
+      <BottomBar className="flex-col md:flex">
+        <Button size="lg" disabled={saving} onClick={() => confirm()}>
+          Konfirmasi sudah diterima
+        </Button>
+        <Button
+          variant="outline"
+          size="lg"
+          disabled={saving}
+          onClick={() => setReporting(true)}
+        >
+          Ada yang kurang
+        </Button>
+      </BottomBar>
+
+      <ShortageSheet
+        open={reporting}
+        onOpenChange={setReporting}
+        products={data.products}
+        saving={saving}
+        onSubmit={confirm}
+      />
+    </div>
+  );
+}
+
+/**
+ * "Ada yang kurang" (belum ada di hi-fi): jumlah kurang per barang + catatan.
+ * Setelah dikirim, barang tetap dianggap diterima dan kekurangannya tampil di kartu bidang PIC.
+ */
+function ShortageSheet({
+  open,
+  onOpenChange,
+  products,
+  saving,
+  onSubmit,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  products: HrSubsection["products"];
+  saving: boolean;
+  onSubmit: (shortages: Shortage[]) => void;
+}) {
+  const [missing, setMissing] = useState<Record<string, number>>({});
+  const [note, setNote] = useState("");
+  const total = Object.values(missing).reduce((a, b) => a + b, 0);
+  const change = (name: string, qty: number, max: number) =>
+    setMissing((all) => ({ ...all, [name]: Math.max(0, Math.min(max, qty)) }));
+
+  function submit() {
+    const shortages = products
+      .filter((p) => missing[p.name])
+      .map((p, i) => ({
+        productName: p.name,
+        missingQty: missing[p.name],
+        // Catatan disimpan sekali, di barang pertama yang kurang.
+        ...(i === 0 && note.trim() ? { note: note.trim() } : {}),
+      }));
+    onSubmit(shortages);
+  }
+
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange} showSwipeHandle>
+      <DrawerContent>
+        <div className="flex max-h-[85dvh] flex-col gap-4 overflow-y-auto px-4.5 pt-2 pb-6">
+          <div className="flex flex-col gap-1">
+            <DrawerTitle className="text-h5">Ada yang kurang?</DrawerTitle>
+            <DrawerDescription>
+              Isi jumlah barang yang kurang. PIC akan melihatnya di kartu
+              bidangmu.
+            </DrawerDescription>
+          </div>
+          <ul className="divide-y rounded-xl border px-3.5">
+            {products.map((p) => {
+              const qty = missing[p.name] ?? 0;
+              return (
+                <li key={p.name} className="flex items-center gap-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-body font-bold">{p.name}</p>
+                    <p className="text-label text-foreground-secondary">
+                      Harusnya {p.qty}
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label={`Kurangi ${p.name}`}
+                    disabled={!qty}
+                    onClick={() => change(p.name, qty - 1, p.qty)}
+                  >
+                    <MinusIcon />
+                  </Button>
+                  <span
+                    className={cn(
+                      "text-h6 w-7 text-center tabular-nums",
+                      qty && "text-destructive",
+                    )}
+                    aria-label={`${p.name} kurang ${qty}`}
+                  >
+                    {qty}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label={`Tambah kekurangan ${p.name}`}
+                    disabled={qty >= p.qty}
+                    onClick={() => change(p.name, qty + 1, p.qty)}
+                  >
+                    <PlusIcon />
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="shortage-note">Catatan (opsional)</Label>
+            <Input
+              id="shortage-note"
+              value={note}
+              placeholder="Contoh: kaos L panjang kurang 1"
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </div>
+          <Button size="lg" disabled={!total || saving} onClick={submit}>
+            Kirim laporan{total ? ` (${total} kurang)` : ""}
+          </Button>
+        </div>
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+type Filter = "all" | "unclaimed" | "claimed";
+
+/** 35d: "Bagikan ke {bidang}". Centang di sini memakai data yang sama dengan halaman PIC. */
+function ShareView({
+  data,
+  token,
+  shortages,
+  onReload,
+}: {
+  data: HrSubsection;
+  token: string;
+  shortages: Shortage[];
+  onReload: () => void;
+}) {
+  const claims = useClaimToggle(
+    (orderId, claimed) => hrSetClaim(token, orderId, claimed),
+    onReload,
+  );
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [claimingAll, setClaimingAll] = useState(false);
+
+  const claimed = data.members.filter(claims.claimedOf);
+  const unclaimed = data.members.length - claimed.length;
+  const q = search.trim().toLowerCase();
+  const members = data.members.filter(
+    (m) =>
+      (!q || m.buyerName.toLowerCase().includes(q)) &&
+      (filter === "all" || claims.claimedOf(m) === (filter === "claimed")),
+  );
+  const missing = shortages.reduce((n, s) => n + s.missingQty, 0);
+
+  async function claimAll() {
+    setClaimingAll(true);
+    try {
+      await hrClaimAll(token);
+      claims.markClaimed(data.members.map((m) => m.orderId));
+      onReload();
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401))
+        toastSaveFailed(claimAll);
+    } finally {
+      setClaimingAll(false);
+    }
+  }
+
+  const filters: { key: Filter; label: string; count: number }[] = [
+    { key: "all", label: "Semua", count: data.members.length },
+    { key: "unclaimed", label: "Belum", count: unclaimed },
+    { key: "claimed", label: "Sudah", count: claimed.length },
+  ];
+
+  return (
+    <div className="flex flex-col gap-4 pb-24">
+      <Brand data={data} />
+      <div className="flex flex-col gap-2">
+        <h1 className="text-h2">Bagikan ke {data.subsectionName}</h1>
+        {missing ? (
+          <Badge variant="destructive" className="self-start">
+            Diterima · kurang {missing}
+          </Badge>
+        ) : (
+          <Badge variant="info" className="self-start">
+            <CheckIcon strokeWidth={3} />
+            Diterima
+          </Badge>
+        )}
+      </div>
+
+      <section className="bg-card shadow-card flex flex-col gap-3 rounded-2xl border p-4.5">
+        <div className="flex items-end justify-between">
+          <span className="text-body-sm font-semibold">Sudah klaim</span>
+          <span>
+            <span className="text-h2">{claimed.length}</span>{" "}
+            <span className="text-body-sm text-foreground-secondary font-bold">
+              / {data.members.length}
+            </span>
+          </span>
+        </div>
+        <ProgressBar value={claimed.length} max={data.members.length} />
+      </section>
+
+      <div className="relative">
+        <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2" />
+        <Input
+          type="search"
+          value={search}
+          placeholder="Cari nama"
+          aria-label="Cari nama"
+          onChange={(e) => setSearch(e.target.value)}
+          className="rounded-full pl-10.5"
+        />
+      </div>
+
+      <div className="flex gap-2">
+        {filters.map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            aria-pressed={filter === f.key}
+            onClick={() => setFilter(f.key)}
+            className={cn(
+              "text-body-sm focus-visible:ring-ring h-10 rounded-full border px-4 font-bold outline-none focus-visible:ring-4",
+              filter === f.key
+                ? "bg-foreground text-primary-foreground border-foreground"
+                : "bg-card",
+            )}
+          >
+            {f.label} {f.count}
+          </button>
+        ))}
+      </div>
+
+      <section className="bg-card shadow-card rounded-2xl border px-4">
+        {members.length ? (
+          <MemberList
+            key={`${filter}-${q}`}
+            members={members}
+            claims={claims}
+          />
+        ) : (
+          <p className="text-body-sm text-foreground-secondary py-8 text-center">
+            Tidak ada nama yang cocok.
+          </p>
+        )}
+      </section>
+
+      <BottomBar className="md:flex">
+        <Button
+          size="lg"
+          disabled={!unclaimed || claimingAll}
+          onClick={claimAll}
+          className="w-full"
+        >
+          {unclaimed ? "Tandai semua sudah klaim" : "Semua sudah klaim"}
+        </Button>
+      </BottomBar>
+    </div>
+  );
+}

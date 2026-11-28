@@ -367,3 +367,69 @@ export type SendVendorOrderBody = {
   bankAccount?: VendorBankAccount;
   proofUrl: string;
 };
+
+// Pembagian (tahap 5) dan halaman HR bidang. Lihat docs/pembagian-api-notes.md.
+
+export type Shortage = {
+  productName: string;
+  missingQty: number;
+  note?: string;
+};
+export type DistributionStatus = "READY" | "SHORTAGE" | "COMPLETED";
+
+/** GET /api/pos/[poId]/distribution */
+export type Distribution = {
+  completedSubsections: number;
+  totalSubsections: number;
+  claimedMembers: number;
+  totalMembers: number;
+  subsections: {
+    id: string;
+    name: string;
+    hrName: string;
+    hrWhatsapp: string;
+    /** Untuk link halaman HR (`/hr/{token}`); bisa kosong selama stub. */
+    hrAccessToken: string | null;
+    status: DistributionStatus;
+    shortageCount: number;
+    shortages: Shortage[];
+    claimedCount: number;
+    totalCount: number;
+  }[];
+};
+export type DistributionSubsection = Distribution["subsections"][number];
+
+export type DistributionMember = {
+  orderId: string;
+  buyerName: string;
+  /** Mis. "Kaos L · lengan pendek + tumbler" */
+  packageSummary: string;
+  claimed: boolean;
+};
+
+/** GET /api/pos/[poId]/distribution/subsections/[subsectionId] */
+export type DistributionDetail = {
+  subsectionId: string;
+  name: string;
+  hrName: string;
+  hrWhatsapp: string;
+  shortages: Shortage[];
+  members: DistributionMember[];
+};
+
+/** GET /api/hr/subsections/[accessToken] */
+export type HrSubsection = {
+  organizationName: string | null;
+  poTitle: string;
+  subsectionName: string;
+  picName: string;
+  picWhatsapp: string;
+  distributionDate: string | null;
+  distributionLocation: string | null;
+  receivedConfirmed: boolean;
+  shortages: Shortage[];
+  packageCount: number;
+  /** Jumlah per barang yang harus diterima HR. */
+  products: { name: string; qty: number }[];
+  members: DistributionMember[];
+};
