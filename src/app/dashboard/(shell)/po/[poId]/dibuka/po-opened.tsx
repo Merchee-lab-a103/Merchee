@@ -22,11 +22,12 @@ export function PoOpened() {
   const buyerHref = `/po/${po.publicSlug}`;
   // Template pesan belum ada, sementara nama PO + link.
   const waHref = `https://wa.me/?text=${encodeURIComponent(`${po.title}\n${publicUrl}`)}`;
+  // Halaman Pesanan & bayar belum ada; tombol tampil tapi nonaktif supaya tidak ke 404.
   const monitor = (
     <Button
       size="lg"
-      nativeButton={false}
-      render={<Link href={`/dashboard/po/${po.id}/pesanan`} />}
+      disabled
+      title="Segera hadir"
       className="w-full md:h-12.5 md:w-auto md:flex-1"
     >
       Pantau pesanan →

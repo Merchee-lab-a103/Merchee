@@ -14,6 +14,7 @@ import {
   XIcon,
 } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { useMe } from "@/lib/api/use-me";
@@ -21,11 +22,14 @@ import { signOut } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
 // Vendor dan Pengaturan belum ada halamannya, jadi tampil tapi belum bisa diklik.
+// Vendor ditandai "Segera hadir".
 const menu = [
   { label: "PO saya", href: "/dashboard", icon: PackageIcon },
-  { label: "Vendor", icon: StoreIcon },
+  { label: "Vendor", icon: StoreIcon, soon: true },
   { label: "Pengaturan", icon: SettingsIcon },
 ] as const;
+
+const SOON = "Segera hadir";
 
 // Status sidebar kecil (ikon saja) disimpan di localStorage.
 const COLLAPSED_KEY = "merchee:sidebar-collapsed";
@@ -182,13 +186,26 @@ function Nav({
           mobile && "rounded-[14px] px-3.5 py-3 text-body-lg text-foreground",
           iconOnly && "size-11 justify-center p-0",
         );
+        const soon = "soon" in item && item.soon;
         const content = (
           <>
             {!mobile && <item.icon className="size-4.5" />}
             <span className={cn(iconOnly && "sr-only")}>{item.label}</span>
+            {soon &&
+              (iconOnly ? (
+                <span className="sr-only">({SOON})</span>
+              ) : (
+                <Badge variant="outline" className="ml-auto">
+                  {SOON}
+                </Badge>
+              ))}
           </>
         );
-        const title = iconOnly ? item.label : undefined;
+        const title = iconOnly
+          ? soon
+            ? `${item.label} (${SOON})`
+            : item.label
+          : undefined;
         if (!("href" in item))
           return (
             <span
