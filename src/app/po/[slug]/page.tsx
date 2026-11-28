@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
-import { getServerSession } from "@/lib/auth-session";
+import { getServerSession, requirePoOwner } from "@/lib/auth-session";
 import { getBuyerCatalog, getBuyerOrder } from "@/lib/buyer-orders";
 import { shortDateTime } from "@/lib/format";
 
@@ -66,6 +66,9 @@ export default async function BuyerPage({ params }: PageProps<"/po/[slug]">) {
     );
   }
 
+  // PIC tidak boleh memesan dari PO-nya sendiri; `po` hanya terisi untuk PIC pemilik PO ini.
+  const { po: ownPo } = await requirePoOwner(catalog.id);
+
   const daysLeft = Math.max(
     1,
     Math.ceil((Date.parse(catalog.orderDeadline!) - Date.now()) / 86_400_000),
@@ -75,6 +78,7 @@ export default async function BuyerPage({ params }: PageProps<"/po/[slug]">) {
       catalog={catalog}
       initialName={session.user.name}
       daysLeft={daysLeft}
+      isOwner={!!ownPo}
     />
   );
 }

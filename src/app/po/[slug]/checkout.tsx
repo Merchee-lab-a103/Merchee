@@ -62,10 +62,13 @@ export function Checkout({
   catalog,
   initialName,
   daysLeft,
+  isOwner = false,
 }: {
   catalog: BuyerCatalog;
   initialName: string;
   daysLeft: number;
+  /** Yang membuka adalah PIC pemilik PO ini: tidak bisa memesan. */
+  isOwner?: boolean;
 }) {
   const router = useRouter();
   const buyerPath = `/po/${encodeURIComponent(catalog.publicSlug)}`;
@@ -545,7 +548,10 @@ export function Checkout({
             <Button
               size="lg"
               className="min-w-0 flex-1 lg:h-12 lg:flex-none lg:py-0"
-              disabled={!canContinue}
+              disabled={!canContinue || isOwner}
+              title={
+                isOwner ? "PIC tidak bisa memesan dari PO sendiri" : undefined
+              }
               onClick={() => goToDetails(true)}
             >
               Lanjut
