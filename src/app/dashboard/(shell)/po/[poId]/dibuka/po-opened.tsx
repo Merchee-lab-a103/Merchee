@@ -17,17 +17,16 @@ export function PoOpened() {
   const router = useRouter();
   // Disusun sama seperti di API publish: NEXT_PUBLIC_APP_URL + /po/{slug}.
   const base = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
-  const publicUrl = `${base}/po/${po.publicSlug}`;
+  const publicUrl = `${location.origin}/po/${po.publicSlug}`;
   const shownUrl = publicUrl.replace(/^https?:\/\//, "");
   const buyerHref = `/po/${po.publicSlug}`;
   // Template pesan belum ada, sementara nama PO + link.
   const waHref = `https://wa.me/?text=${encodeURIComponent(`${po.title}\n${publicUrl}`)}`;
-  // Halaman Pesanan & bayar belum ada; tombol tampil tapi nonaktif supaya tidak ke 404.
   const monitor = (
     <Button
       size="lg"
-      disabled
-      title="Segera hadir"
+      nativeButton={false}
+      render={<Link href={`/dashboard/po/${po.id}/pesanan`} />}
       className="w-full md:h-12.5 md:w-auto md:flex-1"
     >
       Pantau pesanan →

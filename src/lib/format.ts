@@ -70,3 +70,8 @@ export function imageLinkSrc(url: string) {
   )?.[1];
   return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w1000` : url;
 }
+
+/** Link PO untuk pembeli (sama seperti di layar "PO sudah dibuka"). Hanya dipanggil di browser. */
+export function publicPoUrl(slug: string) {
+  return `${location.origin}/po/${slug}`;
+}

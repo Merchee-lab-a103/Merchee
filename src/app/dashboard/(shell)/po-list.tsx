@@ -169,10 +169,12 @@ function PoCard({ po }: { po: PoListItem }) {
       ]
     : // Jumlah "bukti perlu dicek" belum ada di API.
       [{ value: po.stats.totalOrders, label: "pesanan" }];
-  // Draf lanjut ke langkah wizard pertama yang belum beres. Yang sudah dibuka
-  // ke layar "PO sudah dibuka" sampai halaman Pesanan & bayar tersedia.
+  // Draf lanjut ke langkah wizard pertama yang belum beres. Dibuka/Ditutup ke
+  // Pesanan & bayar (yang Ditutup diteruskan ke Rekap dari sana).
   const base = `/dashboard/po/${po.id}`;
-  const href = `${base}/${draft ? "barang" : "dibuka"}`;
+  const href = `${base}/${
+    draft ? "barang" : po.status === "COMPLETED" ? "dibuka" : "pesanan"
+  }`;
 
   async function openDraft(e: MouseEvent) {
     // Buka di tab baru (Ctrl/Cmd/Shift/klik tengah) tetap pakai href biasa.
