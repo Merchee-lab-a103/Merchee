@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { CheckIcon } from "lucide-react";
 
@@ -21,16 +20,15 @@ import { rupiah } from "@/lib/format";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 
-import { ListSkeleton, usePo } from "../../po-context";
+import { ListSkeleton } from "../../po-context";
 import { useVendors } from "../vendor-context";
 
 /**
- * Sprint 1 masih isi manual ("Cari vendor" disembunyikan). API vendor belum menyimpan,
+ * Sprint 1 masih isi manual ("Cari vendor" nonaktif). API vendor belum menyimpan,
  * jadi isiannya hilang kalau halaman di-refresh.
  */
 export function VendorStep() {
   const { poId } = useParams<{ poId: string }>();
-  const { po } = usePo();
   const { data, error, reload } = useApi(`products:${poId}`, () =>
     listProducts(poId),
   );
@@ -46,14 +44,9 @@ export function VendorStep() {
       <Card className="gap-0 py-0 max-md:border-0 max-md:bg-transparent max-md:shadow-none">
         <div className="flex items-center justify-between gap-3 pb-3 md:px-5.75 md:py-5">
           <h2 className="text-h5 md:text-h4">Vendor per barang</h2>
-          {/* Halaman pembeli masih 404 selama PO draf. */}
-          <Button
-            variant="link"
-            nativeButton={false}
-            render={<Link href={`/po/${po.publicSlug}`} target="_blank" />}
-            className="text-body-sm"
-          >
-            Lihat sebagai pembeli
+          {/* Pencarian vendor belum ada (Sprint 2); tampil tapi nonaktif. */}
+          <Button variant="outline" size="md" disabled title="Segera hadir">
+            Cari vendor
           </Button>
         </div>
 
