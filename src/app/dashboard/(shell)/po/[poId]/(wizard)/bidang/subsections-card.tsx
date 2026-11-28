@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { MessageCircleIcon } from "lucide-react";
 
@@ -22,6 +22,7 @@ import { useApi } from "@/lib/api/use-api";
 import { waLink } from "@/lib/format";
 import { checkWhatsapp, subsectionFields } from "@/lib/po-rules";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
+import { cn } from "@/lib/utils";
 
 type Row = {
   key: string;
@@ -31,8 +32,6 @@ type Row = {
   hrWhatsapp: string;
   editing: boolean;
   dirty?: boolean;
-  saving?: boolean;
-  /** Kolom WhatsApp sudah ditinggalkan, jadi error boleh ditampilkan. */
   touched?: boolean;
 };
 
@@ -77,24 +76,41 @@ function Rows({
     initial.map((s) => ({ key: s.id, ...s, editing: false })),
   );
 
+  const [saving, setSaving] = useState(false);
+  // "Coba lagi" di toast harus memakai baris terbaru, bukan isi saat toast dibuat.
+  const latest = useRef(rows);
+  useEffect(() => {
+    latest.current = rows;
+  });
+
   function patch(key: string, value: Partial<Row>) {
     setRows((all) => all.map((r) => (r.key === key ? { ...r, ...value } : r)));
   }
 
-  async function save(row: Row) {
-    const body = subsectionFields(row);
-    if (!body || row.saving) return;
-    patch(row.key, { saving: true });
+  const pending = unsaved(rows);
+  const ready = pending.length > 0 && pending.every((r) => subsectionFields(r));
+
+  // Satu tombol untuk semua: baris baru dibuat, baris yang diubah diperbarui.
+  // Disimpan berurutan supaya urutan bidang sama dengan di layar.
+  async function saveAll() {
+    const todo = unsaved(latest.current);
+    if (saving || !todo.length || !todo.every((r) => subsectionFields(r)))
+      return;
+    setSaving(true);
     try {
-      const stored = row.id
-        ? await updateSubsection(poId, row.id, body)
-        : await createSubsection(poId, body);
-      patch(row.key, { ...stored, editing: false, dirty: false });
+      for (const row of todo) {
+        const body = subsectionFields(row)!;
+        const stored = row.id
+          ? await updateSubsection(poId, row.id, body)
+          : await createSubsection(poId, body);
+        patch(row.key, { ...stored, editing: false, dirty: false });
+      }
+      setRows((all) => all.map((r) => (r.id ? { ...r, editing: false } : r)));
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401))
-        toastSaveFailed(() => save(row));
+        toastSaveFailed(saveAll);
     } finally {
-      patch(row.key, { saving: false });
+      setSaving(false);
     }
   }
 
@@ -161,7 +177,7 @@ function Rows({
               onBlur={() => {
                 if (key === "hrWhatsapp") patch(row.key, { touched: true });
               }}
-              disabled={row.saving}
+              disabled={saving}
               className="text-body h-11"
             />
           );
@@ -257,28 +273,46 @@ function Rows({
                 )}
                 {!row.editing && error}
               </div>
-              {editable && (!row.id || row.dirty || row.editing) && (
-                <div className="mt-2 flex justify-end">
-                  <Button
-                    type="button"
-                    size="md"
-                    disabled={row.saving || !subsectionFields(row)}
-                    onClick={() => save(row)}
-                  >
-                    {row.saving ? "Menyimpan…" : "Simpan bidang"}
-                  </Button>
-                </div>
-              )}
             </li>
           );
         })}
       </ul>
 
-      <div className="px-4 pt-1 pb-4 md:hidden">
-        <Button variant="dashed" size="lg" className="w-full" onClick={add}>
+      <div
+        className={cn(
+          "flex flex-col gap-2.5 px-4 pt-1 pb-4 md:flex-row md:justify-end md:border-t md:px-5.75 md:py-4",
+          !pending.length && "md:hidden",
+        )}
+      >
+        <Button
+          variant="dashed"
+          size="lg"
+          className="w-full md:hidden"
+          onClick={add}
+        >
           + Tambah bidang
         </Button>
+        {pending.length > 0 && (
+          <Button
+            type="button"
+            size="lg"
+            disabled={saving || !ready}
+            onClick={saveAll}
+            className="w-full md:h-11 md:w-auto"
+          >
+            {saving ? "Menyimpan…" : "Simpan bidang"}
+          </Button>
+        )}
       </div>
     </>
+  );
+}
+
+/** Baris yang perlu disimpan. Baris baru yang masih kosong semua diabaikan. */
+function unsaved(rows: Row[]) {
+  return rows.filter(
+    (r) =>
+      (r.id ? r.dirty : true) &&
+      (r.id || r.name.trim() || r.hrName.trim() || r.hrWhatsapp.trim()),
   );
 }

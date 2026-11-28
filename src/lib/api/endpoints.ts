@@ -2,24 +2,31 @@ import { apiFetch } from "./client";
 import type {
   CreatePoBody,
   Me,
+  OrderStatus,
+  OrdersSummary,
   Organization,
   Package,
   PackageBody,
   PaymentMethod,
   PaymentMethodBody,
   PaymentProvider,
+  PicOrder,
   PoDetail,
+  PoStatus,
   PoListItem,
   PreOrder,
   Product,
   ProductBody,
   ProductVendorBody,
+  ProofToReview,
   PublishResult,
   Schedule,
   ScheduleBody,
   Subsection,
   SubsectionBody,
+  UnpaidReminder,
   UploadResult,
+  VerifyOrderBody,
 } from "./types";
 
 const send = (method: string, body?: unknown): RequestInit => ({
@@ -137,3 +144,37 @@ export function uploadFile(file: File) {
   body.append("file", file);
   return apiFetch<UploadResult>("/api/uploads", { method: "POST", body });
 }
+
+// Pesanan & verifikasi bayar (PIC)
+const orders = (poId: string) => `${po(poId)}/orders`;
+
+export const listOrders = (poId: string) =>
+  apiFetch<{ items: PicOrder[] }>(orders(poId)).then((r) => r.items);
+export const getOrdersSummary = (poId: string) =>
+  apiFetch<OrdersSummary>(`${orders(poId)}/summary`);
+export const listProofsToReview = (poId: string) =>
+  apiFetch<{ queue: ProofToReview[] }>(
+    `${orders(poId)}/verification-queue`,
+  ).then((r) => r.queue);
+/** 409 `INVALID_STATUS` kalau pesanan sudah tidak menunggu dicek. */
+export const verifyOrder = (
+  poId: string,
+  orderId: string,
+  body: VerifyOrderBody,
+) =>
+  apiFetch<{ orderId: string; status: OrderStatus }>(
+    `${orders(poId)}/${encodeURIComponent(orderId)}/verify`,
+    send("PATCH", body),
+  );
+export const getUnpaidReminder = (poId: string) =>
+  apiFetch<UnpaidReminder>(`${orders(poId)}/unpaid-reminder`);
+/** Hanya PO yang Dibuka; selain itu 409. */
+export const closePo = (poId: string) =>
+  apiFetch<{ id: string; status: PoStatus; closedAt: string }>(
+    `${po(poId)}/close`,
+    send("POST"),
+  );
+
+/** Gambar bukti transfer; bisa dibuka pembeli dan PIC pemilik PO. */
+export const paymentProofSrc = (orderId: string) =>
+  `/api/orders/${encodeURIComponent(orderId)}/payment-proof`;

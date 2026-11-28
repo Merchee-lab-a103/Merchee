@@ -223,3 +223,69 @@ export type UploadResult = {
   fileSize: number;
   mimeType: string;
 };
+
+export type OrderStatus =
+  | "UNPAID"
+  | "PENDING_VERIFICATION"
+  | "REJECTED"
+  | "PAID"
+  | "SENT_TO_VENDOR"
+  | "IN_PRODUCTION"
+  | "READY_FOR_PICKUP"
+  | "PICKED_UP";
+
+/** GET /api/pos/[poId]/orders (item). Belum ada `subsectionId` per item. */
+export type PicOrder = {
+  id: string;
+  buyerName: string;
+  subsectionName: string;
+  /** Mis. "Paket Staff (L pendek) + 1 tumbler" */
+  orderSummary: string;
+  note?: string;
+  totalAmount: number;
+  status: OrderStatus;
+  proofImageUrl: string | null;
+  uploadedAt: string | null;
+};
+
+/** GET /api/pos/[poId]/orders/summary */
+export type OrdersSummary = {
+  counts: {
+    ALL: number;
+    PENDING_VERIFICATION: number;
+    PAID: number;
+    UNPAID: number;
+  };
+  paidPercentage: number;
+  subsectionChips: {
+    subsectionId: string;
+    name: string;
+    unpaidCount: number;
+    /** 0 belum / 1–3 belum / ≥4 belum */
+    badge: "ALL_PAID" | "WARNING" | "DANGER";
+  }[];
+};
+
+/** GET /api/pos/[poId]/orders/verification-queue (item), urut dari upload terlama. */
+export type ProofToReview = {
+  id: string;
+  buyerName: string;
+  subsectionName: string;
+  totalAmount: number;
+  proofImageUrl: string | null;
+  uploadedAt: string | null;
+};
+
+/** PATCH /api/pos/[poId]/orders/[orderId]/verify */
+export type VerifyOrderBody =
+  { action: "APPROVE" } | { action: "REJECT"; rejectionReason: string };
+
+/** GET /api/pos/[poId]/orders/unpaid-reminder */
+export type UnpaidReminder = {
+  unpaidCount: number;
+  unpaidBuyers: { id: string; name: string; subsectionName: string }[];
+  /** Pesan untuk satu orang. */
+  reminderTemplate: string;
+  /** Pesan yang sama + daftar nama yang belum bayar. */
+  bulkReminderTemplate: string;
+};
