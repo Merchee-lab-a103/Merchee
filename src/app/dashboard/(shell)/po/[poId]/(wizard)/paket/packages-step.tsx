@@ -291,7 +291,12 @@ function PackageEditor({
         <span className="text-body-sm text-foreground-secondary">
           Harga asli kalau beli satuan
         </span>
-        <span className="text-body ml-auto font-extrabold md:ml-0 md:text-[18px]">
+        <span
+          className={cn(
+            "text-body ml-auto font-extrabold md:ml-0 md:text-[18px]",
+            savings > 0 && "text-foreground-secondary line-through",
+          )}
+        >
           {rupiah(originalPrice)}
         </span>
         {savings > 0 && (

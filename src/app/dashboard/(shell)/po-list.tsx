@@ -1,6 +1,8 @@
 "use client";
 
+import { useState, type MouseEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { BottomBar } from "@/components/bottom-bar";
 import { LoadError } from "@/components/load-failed";
@@ -15,6 +17,8 @@ import { useApi } from "@/lib/api/use-api";
 import { useMe } from "@/lib/api/use-me";
 import { cn } from "@/lib/utils";
 
+import { resumeStep } from "./po/[poId]/(wizard)/wizard-header";
+
 const NEW_PO = "/dashboard/po/baru";
 
 // API belum kasih info fase 3–5, jadi CLOSED sementara dianggap fase 3.
@@ -23,6 +27,16 @@ const phaseOf: Record<PoStatus, number> = {
   OPEN: 2,
   CLOSED: 3,
   COMPLETED: 6,
+};
+
+const statusBadge: Record<
+  PoStatus,
+  { label: string; variant: "outline" | "default" | "secondary" | "info" }
+> = {
+  DRAFT: { label: "Draf", variant: "outline" },
+  OPEN: { label: "Dibuka", variant: "default" },
+  CLOSED: { label: "Ditutup", variant: "secondary" },
+  COMPLETED: { label: "Selesai", variant: "info" },
 };
 
 const shortDate = new Intl.DateTimeFormat("id-ID", {
@@ -143,7 +157,10 @@ function EmptyCard() {
 }
 
 function PoCard({ po }: { po: PoListItem }) {
+  const router = useRouter();
+  const [opening, setOpening] = useState(false);
   const draft = po.status === "DRAFT";
+  const badge = statusBadge[po.status];
   const phase = phaseOf[po.status];
   const stats = draft
     ? [
@@ -152,25 +169,40 @@ function PoCard({ po }: { po: PoListItem }) {
       ]
     : // Jumlah "bukti perlu dicek" belum ada di API.
       [{ value: po.stats.totalOrders, label: "pesanan" }];
-  // Draf lanjut ke wizard. Yang sudah dibuka ke layar "PO sudah dibuka"
-  // sampai halaman Pesanan & bayar tersedia.
-  const href = `/dashboard/po/${po.id}/${draft ? "barang" : "dibuka"}`;
+  // Draf lanjut ke langkah wizard pertama yang belum beres. Yang sudah dibuka
+  // ke layar "PO sudah dibuka" sampai halaman Pesanan & bayar tersedia.
+  const base = `/dashboard/po/${po.id}`;
+  const href = `${base}/${draft ? "barang" : "dibuka"}`;
+
+  async function openDraft(e: MouseEvent) {
+    // Buka di tab baru (Ctrl/Cmd/Shift/klik tengah) tetap pakai href biasa.
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    if (opening) return;
+    setOpening(true);
+    try {
+      router.push(`${base}/${await resumeStep(po.id)}`);
+    } catch {
+      router.push(href);
+    }
+  }
 
   return (
     <Link
       href={href}
-      className="group/po focus-visible:ring-ring rounded-xl outline-none focus-visible:ring-4"
+      onClick={draft ? openDraft : undefined}
+      aria-busy={opening || undefined}
+      className={cn(
+        "group/po focus-visible:ring-ring rounded-xl outline-none focus-visible:ring-4",
+        opening && "cursor-progress",
+      )}
     >
       <Card className="group-hover/po:border-primary group-hover/po:shadow-card-raised h-full gap-3.5 p-4.75 transition-[border-color,box-shadow] md:gap-4.5 md:p-5.75">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-[18px] leading-[1.2] font-extrabold tracking-[-0.02em] md:text-[20px]">
             {po.title}
           </h2>
-          {draft ? (
-            <Badge variant="outline">Draf</Badge>
-          ) : po.status === "OPEN" ? (
-            <Badge>Dibuka</Badge>
-          ) : null}
+          <Badge variant={badge.variant}>{badge.label}</Badge>
         </div>
 
         <dl className="flex gap-5.5 md:gap-6">
