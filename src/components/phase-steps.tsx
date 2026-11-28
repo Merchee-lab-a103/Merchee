@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
 import { CheckIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -14,17 +16,21 @@ export const phases = [
 /**
  * Stepper fase PO 1–6; fase aktif tampil sebagai pil berlabel.
  * `compact` = titik saja (kartu PO di HP), `large` = ukuran header wizard desktop.
+ * `hrefs[i]` = halaman tahap ke-(i+1); hanya dipakai kalau tahapnya sudah terbuka.
+ * Isi hanya untuk halaman yang sudah ada, dan jangan dipakai di dalam link lain.
  */
 export function PhaseSteps({
   current,
   compact = false,
   large = false,
+  hrefs,
   className,
 }: {
   /** 1-based */
   current: number;
   compact?: boolean;
   large?: boolean;
+  hrefs?: (string | undefined)[];
   className?: string;
 }) {
   return (
@@ -50,39 +56,44 @@ export function PhaseSteps({
               !last && !large && "flex-1",
             )}
           >
-            {active && !compact ? (
-              <span
-                className={cn(
-                  "border-primary bg-card flex shrink-0 items-center rounded-full border",
-                  large
-                    ? "h-9.5 gap-2 pr-4.25 pl-1.25 shadow-[0_6px_8px_rgb(47_92_232/0.18)]"
-                    : "h-7.5 gap-1.5 pr-3.25 pl-1",
-                )}
-              >
-                <Dot
-                  step={step}
-                  state="active"
-                  className={large ? dot : "size-5.5"}
-                />
+            <StepLink
+              href={step <= current ? hrefs?.[i] : undefined}
+              label={label}
+            >
+              {active && !compact ? (
                 <span
                   className={cn(
-                    "whitespace-nowrap",
+                    "border-primary bg-card flex shrink-0 items-center rounded-full border",
                     large
-                      ? "text-body-sm font-bold"
-                      : "text-label font-extrabold",
+                      ? "h-9.5 gap-2 pr-4.25 pl-1.25 shadow-[0_6px_8px_rgb(47_92_232/0.18)]"
+                      : "h-7.5 gap-1.5 pr-3.25 pl-1",
                   )}
                 >
-                  {label}
+                  <Dot
+                    step={step}
+                    state="active"
+                    className={large ? dot : "size-5.5"}
+                  />
+                  <span
+                    className={cn(
+                      "whitespace-nowrap",
+                      large
+                        ? "text-body-sm font-bold"
+                        : "text-label font-extrabold",
+                    )}
+                  >
+                    {label}
+                  </span>
                 </span>
-              </span>
-            ) : (
-              <Dot
-                step={step}
-                state={done ? "done" : active ? "active" : "todo"}
-                label={label}
-                className={dot}
-              />
-            )}
+              ) : (
+                <Dot
+                  step={step}
+                  state={done ? "done" : active ? "active" : "todo"}
+                  label={label}
+                  className={dot}
+                />
+              )}
+            </StepLink>
             {!last && (
               <span
                 className={cn(
@@ -96,6 +107,29 @@ export function PhaseSteps({
         );
       })}
     </ol>
+  );
+}
+
+/** Tahap yang punya halaman jadi link; sisanya tampil biasa. */
+function StepLink({
+  href,
+  label,
+  children,
+}: {
+  href?: string;
+  label: string;
+  children: ReactNode;
+}) {
+  if (!href) return children;
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      title={label}
+      className="focus-visible:ring-ring rounded-full outline-none hover:opacity-80 focus-visible:ring-4"
+    >
+      {children}
+    </Link>
   );
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeftIcon, CheckIcon } from "lucide-react";
@@ -113,6 +113,12 @@ async function firstIncomplete(from: number, to: number, poId: string) {
     if (problems.length) return { index: i, problems };
   }
   return null;
+}
+
+/** Slug langkah wizard pertama yang belum beres; kalau semua beres, langkah terakhir. */
+export async function resumeStep(poId: string) {
+  const incomplete = await firstIncomplete(0, steps.length - 1, poId);
+  return steps[incomplete?.index ?? steps.length - 1].slug;
 }
 
 function toastIncomplete(index: number, problems: string[]) {
@@ -229,8 +235,18 @@ export function WizardHeader() {
           </div>
         </div>
 
-        <PhaseSteps current={1} className="md:hidden" />
-        <PhaseSteps current={1} large className="hidden md:flex" />
+        {/* Tahap 2 dst. belum punya halaman, jadi baru tahap 1 yang bisa diklik. */}
+        <PhaseSteps
+          current={1}
+          hrefs={[`${base}/barang`]}
+          className="md:hidden"
+        />
+        <PhaseSteps
+          current={1}
+          large
+          hrefs={[`${base}/barang`]}
+          className="hidden md:flex"
+        />
 
         <nav className="bg-card flex w-full rounded-full border p-1.25 md:w-fit">
           {steps.map((s, i) => (
@@ -275,6 +291,9 @@ function PublishButton() {
   const { vendors } = useVendors();
   const router = useRouter();
   const [saving, setSaving] = useState(false);
+  // Yang kurang menurut server; tombol nonaktif sampai semuanya terisi.
+  const missing = po.publishReadiness.missingItems;
+  const missingId = useId();
 
   // Pakai pengecek yang sama dengan tombol Lanjut, untuk semua langkah sebelum Vendor.
   async function publish() {
@@ -317,9 +336,22 @@ function PublishButton() {
 
   return (
     <div className="flex flex-1 flex-col items-stretch gap-1 md:flex-none md:items-end">
-      <Button disabled={saving} onClick={publish} className="h-13 px-6 md:h-12">
+      <Button
+        disabled={saving || missing.length > 0}
+        onClick={publish}
+        aria-describedby={missing.length ? missingId : undefined}
+        className="h-13 px-6 md:h-12"
+      >
         Buka PO &amp; bagikan link →
       </Button>
+      {missing.length > 0 && (
+        <p
+          id={missingId}
+          className="text-caption text-foreground-secondary text-center md:text-right"
+        >
+          Belum lengkap: {missing.map((m) => missingLabel[m]).join(", ")}
+        </p>
+      )}
     </div>
   );
 }
