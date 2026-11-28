@@ -289,3 +289,81 @@ export type UnpaidReminder = {
   /** Pesan yang sama + daftar nama yang belum bayar. */
   bulkReminderTemplate: string;
 };
+
+// Rekap & kirim (tahap 3). Bentuk mengikuti docs/rekap-kirim-api-contract.md.
+
+export type RecapVariant = { typeName: string; options: string[] };
+
+/** Satu barang di rekap: total dan jumlah per kombinasi varian. */
+export type RecapProduct = {
+  productId: string;
+  name: string;
+  imageUrl: string | null;
+  vendorName: string | null;
+  vendorSource: string | null;
+  totalQty: number;
+  /** Urutan jenis dan opsi sesuai yang diisi PIC. */
+  variants: RecapVariant[];
+  /** Hanya kombinasi yang jumlahnya > 0. Tanpa varian: satu baris `options: {}`. */
+  breakdown: { options: Record<string, string>; qty: number }[];
+};
+
+/** GET /api/pos/[poId]/recap/by-subsection (item) */
+export type RecapSubsection = {
+  subsectionId: string | null;
+  name: string;
+  buyerCount: number;
+  packageCount: number;
+  products: RecapProduct[];
+};
+
+/** GET /api/pos/[poId]/recap/by-buyer (item) */
+export type RecapBuyer = {
+  orderId: string;
+  buyerName: string;
+  subsectionName: string;
+  status?: OrderStatus;
+  items: {
+    productName: string;
+    packageName: string | null;
+    quantity: number;
+    options: Record<string, string>;
+  }[];
+};
+
+export type VendorBankAccount = {
+  providerCode: string;
+  accountNumber: string;
+  accountName: string;
+};
+
+/** GET /api/pos/[poId]/vendor-orders (item): satu vendor di satu PO. */
+export type VendorOrder = {
+  id: string;
+  vendorName: string;
+  vendorSource: string | null;
+  /** DP_50 = bayar 50% sekarang, FULL = bayar penuh, ONLINE_STORE = dicatat sebagai pembelian. */
+  paymentScheme: "DP_50" | "FULL" | "ONLINE_STORE";
+  sendStatus: "NOT_SENT" | "SENT";
+  sentAt: string | null;
+  paymentStatus: "UNPAID" | "DP_PAID" | "PAID";
+  bankAccount: VendorBankAccount | null;
+  items: {
+    productId: string | null;
+    productName: string;
+    qty: number;
+    costPerPiece: number;
+    subtotal: number;
+  }[];
+  totalCost: number;
+  /** DP_50: 50% dari total; FULL/ONLINE_STORE: total. */
+  payNowAmount: number;
+  proofUrl: string | null;
+};
+
+/** POST /api/pos/[poId]/vendor-orders/[vendorOrderId]/send */
+export type SendVendorOrderBody = {
+  /** Wajib untuk DP_50/FULL. */
+  bankAccount?: VendorBankAccount;
+  proofUrl: string;
+};

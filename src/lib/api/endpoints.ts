@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { toRecapBuyer, toRecapProduct, toVendorOrders } from "./stub-adapters";
 import type {
   CreatePoBody,
   Me,
@@ -20,10 +21,13 @@ import type {
   ProductVendorBody,
   ProofToReview,
   PublishResult,
+  RecapBuyer,
+  RecapSubsection,
   Schedule,
   ScheduleBody,
   Subsection,
   SubsectionBody,
+  SendVendorOrderBody,
   UnpaidReminder,
   UploadResult,
   VerifyOrderBody,
@@ -178,3 +182,38 @@ export const closePo = (poId: string) =>
 /** Gambar bukti transfer; bisa dibuka pembeli dan PIC pemilik PO. */
 export const paymentProofSrc = (orderId: string) =>
   `/api/orders/${encodeURIComponent(orderId)}/payment-proof`;
+
+// Rekap & kirim (tahap 3). Lihat docs/rekap-kirim-api-contract.md.
+type Loose = Record<string, unknown>;
+
+export const getRecapByProduct = (poId: string) =>
+  apiFetch<{ products: Loose[] }>(`${po(poId)}/recap/by-product`).then((r) =>
+    r.products.map(toRecapProduct),
+  );
+/** Endpoint baru di kontrak; selama belum dibuat BE, request ini 404. */
+export const getRecapBySubsection = (poId: string) =>
+  apiFetch<{ subsections: RecapSubsection[] }>(
+    `${po(poId)}/recap/by-subsection`,
+  ).then((r) => r.subsections);
+export const getRecapByBuyer = (poId: string) =>
+  apiFetch<{ buyers: Loose[] }>(`${po(poId)}/recap/by-buyer`).then(
+    (r): RecapBuyer[] => r.buyers.map(toRecapBuyer),
+  );
+/** File .xlsx; nama file dari header Content-Disposition. */
+export const recapExportUrl = (poId: string) => `${po(poId)}/recap/export`;
+
+export const listVendorOrders = (poId: string) =>
+  apiFetch<unknown>(`${po(poId)}/vendor-orders`).then(toVendorOrders);
+/** 409 `VENDOR_ORDER_INCOMPLETE` kalau bukti/rekening belum ada. */
+export const sendVendorOrder = (
+  poId: string,
+  vendorOrderId: string,
+  body: SendVendorOrderBody,
+) =>
+  apiFetch<{ allVendorsSent: boolean }>(
+    `${po(poId)}/vendor-orders/${encodeURIComponent(vendorOrderId)}/send`,
+    send("POST", body),
+  );
+/** Rincian ukuran untuk satu vendor (Sprint 1: diunduh lalu dikirim PIC sendiri). */
+export const vendorSpecUrl = (poId: string, vendorOrderId: string) =>
+  `${po(poId)}/vendor-orders/${encodeURIComponent(vendorOrderId)}/export-spec`;

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CheckIcon, EllipsisIcon, MailIcon, SearchIcon } from "lucide-react";
 
 import { BottomBar } from "@/components/bottom-bar";
@@ -63,12 +63,27 @@ export function OrdersDashboard() {
     index: number;
   } | null>(null);
   const [closing, setClosing] = useState(false);
+  const closed = po.status === "CLOSED";
 
-  // Halaman ini hanya untuk PO yang sedang Dibuka.
+  // Dibuka dan Ditutup boleh di sini (yang Ditutup masih bisa cek bukti & ingatkan).
   useEffect(() => {
     if (po.status === "DRAFT") router.replace(`${base}/barang`);
-    else if (po.status !== "OPEN") router.replace(`${base}/rekap`);
+    else if (po.status === "COMPLETED") router.replace(`${base}/rekap`);
   }, [po.status, base, router]);
+
+  // `?cek=1` (dari banner Rekap): langsung buka panel cek bukti.
+  const reviewRequested = useSearchParams().get("cek") === "1";
+  useEffect(() => {
+    if (!reviewRequested) return;
+    let active = true;
+    listProofsToReview(po.id).then(
+      (queue) => active && queue.length && setReview({ queue, index: 0 }),
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [reviewRequested, po.id]);
 
   function reloadAll() {
     summary.reload();
@@ -119,7 +134,7 @@ export function OrdersDashboard() {
 
   return (
     <div className="flex flex-1 flex-col gap-3.5 pb-24 md:gap-5 md:pb-0">
-      <Header empty={empty} onClose={() => setClosing(true)} />
+      <Header empty={empty} closed={closed} onClose={() => setClosing(true)} />
 
       {error ? (
         <LoadError
@@ -197,25 +212,39 @@ export function OrdersDashboard() {
         </>
       )}
 
-      {!empty && counts && (
-        <>
-          <BottomBar>
-            <Button
-              size="lg"
-              className="w-full"
-              onClick={() => setClosing(true)}
-            >
-              Tutup PO &amp; lanjut ke rekap →
-            </Button>
-          </BottomBar>
-          <ClosePoDialog
-            open={closing}
-            onOpenChange={setClosing}
-            unpaid={counts.UNPAID}
-            pending={counts.PENDING_VERIFICATION}
-            onReview={() => openReview()}
-          />
-        </>
+      {closed ? (
+        <BottomBar>
+          <Button
+            size="lg"
+            nativeButton={false}
+            render={<Link href={`${base}/rekap`} />}
+            className="w-full"
+          >
+            Lanjut ke rekap &amp; kirim →
+          </Button>
+        </BottomBar>
+      ) : (
+        !empty &&
+        counts && (
+          <>
+            <BottomBar>
+              <Button
+                size="lg"
+                className="w-full"
+                onClick={() => setClosing(true)}
+              >
+                Tutup PO &amp; lanjut ke rekap →
+              </Button>
+            </BottomBar>
+            <ClosePoDialog
+              open={closing}
+              onOpenChange={setClosing}
+              unpaid={counts.UNPAID}
+              pending={counts.PENDING_VERIFICATION}
+              onReview={() => openReview()}
+            />
+          </>
+        )
       )}
     </div>
   );
@@ -238,7 +267,15 @@ function filterOrders(
   );
 }
 
-function Header({ empty, onClose }: { empty: boolean; onClose: () => void }) {
+function Header({
+  empty,
+  closed,
+  onClose,
+}: {
+  empty: boolean;
+  closed: boolean;
+  onClose: () => void;
+}) {
   const { po } = usePo();
   const [now] = useState(Date.now);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -248,6 +285,11 @@ function Header({ empty, onClose }: { empty: boolean; onClose: () => void }) {
     ? Math.ceil((new Date(po.orderDeadline).getTime() - now) / DAY)
     : null;
   const copyLink = () => copyText(url, "Link berhasil disalin");
+  const steps = [
+    undefined,
+    `${base}/pesanan`,
+    closed ? `${base}/rekap` : undefined,
+  ];
 
   return (
     <header className="flex flex-col gap-3 md:gap-5">
@@ -263,8 +305,14 @@ function Header({ empty, onClose }: { empty: boolean; onClose: () => void }) {
             {po.title}
           </h1>
           <p className="text-body-sm text-foreground-secondary flex flex-wrap items-center gap-2">
-            <Badge>Dibuka</Badge>
-            {po.orderDeadline && (
+            {closed ? (
+              <Badge className="bg-foreground text-primary-foreground">
+                Ditutup
+              </Badge>
+            ) : (
+              <Badge>Dibuka</Badge>
+            )}
+            {!closed && po.orderDeadline && (
               <span>
                 Tutup {shortDateTime(po.orderDeadline)}
                 {days !== null && (
@@ -279,7 +327,16 @@ function Header({ empty, onClose }: { empty: boolean; onClose: () => void }) {
         </div>
 
         <div className="hidden shrink-0 gap-2.5 md:flex">
-          {empty ? (
+          {closed ? (
+            <Button
+              size="lg"
+              nativeButton={false}
+              render={<Link href={`${base}/rekap`} />}
+              className="md:h-12"
+            >
+              Lanjut ke rekap &amp; kirim →
+            </Button>
+          ) : empty ? (
             // belum ada pesanan, tombol lanjut belum bisa dipakai.
             <Button size="lg" disabled className="md:h-12">
               Lanjut ke rekap &amp; kirim →
@@ -339,14 +396,14 @@ function Header({ empty, onClose }: { empty: boolean; onClose: () => void }) {
 
       {/* Tahap 1 sudah lewat dan wizard tidak bisa dibuka lagi setelah PO dibuka. */}
       <PhaseSteps
-        current={2}
-        hrefs={[undefined, `${base}/pesanan`]}
+        current={closed ? 3 : 2}
+        hrefs={steps}
         className="md:hidden"
       />
       <PhaseSteps
-        current={2}
+        current={closed ? 3 : 2}
         large
-        hrefs={[undefined, `${base}/pesanan`]}
+        hrefs={steps}
         className="hidden md:flex"
       />
     </header>
