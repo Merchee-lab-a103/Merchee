@@ -53,7 +53,10 @@ export function fromLocalInput(value: string) {
   return value.includes("T") ? `${value}:00+07:00` : `${value}T00:00:00+07:00`;
 }
 
-/** "0812 4471 9026" → "https://wa.me/6281244719026" */
+/**
+ * "0812 4471 9026" → "https://wa.me/6281244719026".
+ * Nomor kosong → "https://wa.me/?text=…" (pengguna memilih sendiri chat/grup tujuannya).
+ */
 export function waLink(phone: string, text?: string) {
   const digits = phone.replace(/\D/g, "").replace(/^0/, "62");
   const query = text ? `?text=${encodeURIComponent(text)}` : "";
@@ -71,7 +74,7 @@ export function imageLinkSrc(url: string) {
   return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w1000` : url;
 }
 
-/** Link PO untuk pembeli (sama seperti di layar "PO sudah dibuka"). Hanya dipanggil di browser. */
+/** Link PO untuk pembeli, memakai origin halaman ini. Hanya dipanggil di browser. */
 export function publicPoUrl(slug: string) {
   return `${location.origin}/po/${slug}`;
 }

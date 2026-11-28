@@ -8,20 +8,18 @@ import { CheckIcon, MessageCircleIcon } from "lucide-react";
 import { BottomBar } from "@/components/bottom-bar";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { shortDateTime } from "@/lib/format";
+import { publicPoUrl, shortDateTime, waLink } from "@/lib/format";
 
 import { usePo } from "../po-context";
 
 export function PoOpened() {
   const { po } = usePo();
   const router = useRouter();
-  // Disusun sama seperti di API publish: NEXT_PUBLIC_APP_URL + /po/{slug}.
-  const base = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
-  const publicUrl = `${location.origin}/po/${po.publicSlug}`;
+  const publicUrl = publicPoUrl(po.publicSlug);
   const shownUrl = publicUrl.replace(/^https?:\/\//, "");
   const buyerHref = `/po/${po.publicSlug}`;
   // Template pesan belum ada, sementara nama PO + link.
-  const waHref = `https://wa.me/?text=${encodeURIComponent(`${po.title}\n${publicUrl}`)}`;
+  const waHref = waLink("", `${po.title}\n${publicUrl}`);
   const monitor = (
     <Button
       size="lg"
