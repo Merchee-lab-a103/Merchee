@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  LogOutIcon,
   MenuIcon,
   PackageIcon,
   PanelLeftCloseIcon,
@@ -287,7 +288,26 @@ function Account({
     router.replace("/login");
   }
 
-  if (iconOnly) return <Avatar className={className} aria-label={me.name} />;
+  const logoutButton = (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Keluar"
+      title="Keluar"
+      className="text-foreground-secondary shrink-0 rounded-md"
+      onClick={logout}
+    >
+      <LogOutIcon className="size-4.5" />
+    </Button>
+  );
+
+  if (iconOnly)
+    return (
+      <div className={cn("flex flex-col items-center gap-2", className)}>
+        <Avatar aria-label={me.name} />
+        {logoutButton}
+      </div>
+    );
 
   return (
     <div
@@ -311,10 +331,12 @@ function Account({
           {me.organizations[0]?.name ?? "Belum ada organisasi"}
         </p>
       </div>
-      {mobile && (
+      {mobile ? (
         <Button variant="link" className="text-body-sm" onClick={logout}>
           Keluar
         </Button>
+      ) : (
+        logoutButton
       )}
     </div>
   );
