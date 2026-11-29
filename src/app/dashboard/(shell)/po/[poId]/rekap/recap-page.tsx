@@ -29,6 +29,7 @@ import {
 import type { RecapBuyer, RecapProduct, VendorOrder } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
 import { copyText } from "@/lib/copy-text";
+import { downloadUrl } from "@/lib/files";
 import { rupiah, shortDateTime } from "@/lib/format";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
@@ -85,6 +86,8 @@ export function RecapPage() {
     else if (po.status === "OPEN") router.replace(`${base}/pesanan`);
   }, [po.status, base, router]);
 
+  // PO Selesai: hanya baca (tanpa kirim, upload, dan ubah rekening).
+  const readOnly = po.status === "COMPLETED";
   const vendorOrders = vendors.data ?? [];
   // WBS: tombol utama mengirim ke vendor pertama yang belum dikirim.
   const next = vendorOrders.find(
@@ -111,7 +114,7 @@ export function RecapPage() {
         });
       else {
         // Sprint 1: vendor belum punya akun, rincian ukuran dikirim PIC sendiri.
-        download(vendorSpecUrl(po.id, vo.id));
+        downloadUrl(vendorSpecUrl(po.id, vo.id));
         setSent({ vo, at: new Date().toISOString() });
       }
       vendors.reload();
@@ -158,10 +161,10 @@ export function RecapPage() {
       <Header
         orders={summary.data?.counts.ALL}
         paid={summary.data?.counts.PAID}
-        action={sendButton("md:h-12")}
+        action={!readOnly && sendButton("md:h-12")}
       />
 
-      {(unpaid > 0 || pending > 0) && (
+      {!readOnly && (unpaid > 0 || pending > 0) && (
         <Banner
           unpaid={unpaid}
           pending={pending}
@@ -242,8 +245,9 @@ export function RecapPage() {
           <Skeleton className="h-80 rounded-xl" />
         ) : (
           <VendorPanel
+            readOnly={readOnly}
             vendorOrders={vendorOrders}
-            nextId={next?.id}
+            nextId={readOnly ? undefined : next?.id}
             drafts={drafts}
             onDraft={setDraft}
             sendingId={sendingId}
@@ -252,7 +256,7 @@ export function RecapPage() {
         )}
       </div>
 
-      <BottomBar>{sendButton("w-full")}</BottomBar>
+      {!readOnly && <BottomBar>{sendButton("w-full")}</BottomBar>}
 
       {sent && (
         <SentResult
@@ -266,14 +270,6 @@ export function RecapPage() {
       )}
     </div>
   );
-}
-
-/** Unduh lewat link supaya nama file dari Content-Disposition terpakai. */
-function download(url: string) {
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "";
-  a.click();
 }
 
 function countByVendor(products: RecapProduct[]) {
@@ -324,7 +320,7 @@ function Header({
           </h1>
           <p className="text-body-sm text-foreground-secondary flex flex-wrap items-center gap-2">
             <Badge className="bg-foreground text-primary-foreground">
-              Ditutup
+              {po.status === "COMPLETED" ? "Selesai" : "Ditutup"}
             </Badge>
             {orders !== undefined && (
               <span>

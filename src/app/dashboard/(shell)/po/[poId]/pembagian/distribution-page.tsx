@@ -219,7 +219,7 @@ function Header() {
           </h1>
           <p className="text-body-sm text-foreground-secondary flex flex-wrap items-center gap-2">
             <Badge className="max-md:bg-primary bg-foreground text-primary-foreground">
-              Pembagian
+              {po.status === "COMPLETED" ? "Selesai" : "Pembagian"}
             </Badge>
             {when && <span>{when}</span>}
           </p>
@@ -396,10 +396,13 @@ function useSubsectionDetail(
   const detail = useApi(`distribution-detail:${subsection.id}`, () =>
     getDistributionDetail(po.id, subsection.id),
   );
-  const claims = useClaimToggle(
+  const toggle = useClaimToggle(
     (orderId, claimed) => setOrderClaim(po.id, orderId, claimed),
     onClaimed,
   );
+  // PO Selesai: hanya baca, jadi semua centang dan tombol nonaktif.
+  const readOnly = po.status === "COMPLETED";
+  const claims = readOnly ? { ...toggle, isBusy: () => true } : toggle;
   const [completing, setCompleting] = useState(false);
 
   async function complete() {
@@ -421,7 +424,7 @@ function useSubsectionDetail(
   const completeButton = (className?: string) => (
     <Button
       size="lg"
-      disabled={done || completing}
+      disabled={done || completing || readOnly}
       onClick={complete}
       className={cn(
         "bg-foreground hover:bg-foreground/90 shadow-none",

@@ -5,9 +5,10 @@ export function rupiah(value: number) {
   return `Rp${value.toLocaleString("id-ID")}`;
 }
 
-/** 2516582 → "2,4 MB" */
+/** 2516582 → "2,4 MB", 49152 → "48 KB" */
 export function fileSize(bytes: number) {
   const mb = bytes / (1024 * 1024);
+  if (mb < 1) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${mb.toLocaleString("id-ID", { maximumFractionDigits: 1 })} MB`;
 }
 
@@ -28,11 +29,12 @@ export function shortDateTime(iso: string) {
   return `${date}, ${time.replace(".", ":")}`;
 }
 
-/** ISO → "12 Des" (WIB) */
-export function shortDate(iso: string) {
+/** ISO → "12 Des", atau "12 Des 2026" dengan `withYear` (WIB) */
+export function shortDate(iso: string, withYear = false) {
   return new Date(iso).toLocaleDateString("id-ID", {
     day: "numeric",
     month: "short",
+    ...(withYear && { year: "numeric" }),
     timeZone: TZ,
   });
 }

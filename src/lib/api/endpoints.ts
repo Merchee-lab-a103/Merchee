@@ -1,4 +1,4 @@
-import { apiFetch } from "./client";
+import { ApiError, apiFetch } from "./client";
 import {
   toDistribution,
   toDistributionDetail,
@@ -9,6 +9,7 @@ import {
 } from "./stub-adapters";
 import type {
   CreatePoBody,
+  Finance,
   Me,
   OrderStatus,
   OrdersSummary,
@@ -29,6 +30,8 @@ import type {
   ProofToReview,
   PublishResult,
   RecapBuyer,
+  ReportFormat,
+  ReportSection,
   RecapSubsection,
   Schedule,
   ScheduleBody,
@@ -274,3 +277,35 @@ export const hrSetClaim = (token: string, orderId: string, claimed: boolean) =>
     `${hr(token)}/members/${encodeURIComponent(orderId)}/claim`,
     send("PATCH", { claimed }),
   );
+
+// Keuangan (tahap 6). Lihat docs/keuangan-api-notes.md.
+export const getFinance = (poId: string) =>
+  apiFetch<Finance>(`${po(poId)}/finance`);
+
+/** Laporan keuangan berupa file; satu request, tanpa info progres. */
+export async function exportFinanceReport(
+  poId: string,
+  body: { sections: ReportSection[]; format: ReportFormat },
+  signal?: AbortSignal,
+) {
+  const res = await fetch(`${po(poId)}/finance/export`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    credentials: "same-origin",
+    signal,
+  });
+  if (!res.ok) throw new ApiError(res.status, "EXPORT_FAILED", "Export gagal.");
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const fileName =
+    /filename="?([^";]+)"?/.exec(disposition)?.[1] ??
+    `laporan-keuangan.${body.format === "PDF" ? "pdf" : "xlsx"}`;
+  return { blob: await res.blob(), fileName };
+}
+
+/** Status PO jadi Selesai; semua halaman PO jadi hanya baca. */
+export const completePo = (poId: string) =>
+  apiFetch<{ status: PoStatus }>(`${po(poId)}/complete`, send("POST"));
+/** Salin barang, paket, bidang, dan metode pembayaran ke draf baru (judul & organisasi dari form). */
+export const duplicatePo = (poId: string, body: CreatePoBody) =>
+  apiFetch<{ newPoId: string }>(`${po(poId)}/duplicate`, send("POST", body));

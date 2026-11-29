@@ -433,3 +433,33 @@ export type HrSubsection = {
   products: { name: string; qty: number }[];
   members: DistributionMember[];
 };
+
+// Keuangan (tahap 6). Lihat docs/keuangan-api-notes.md.
+
+/** GET /api/pos/[poId]/finance */
+export type Finance = {
+  /** Pesanan Lunas × harga jual. */
+  totalCashIn: number;
+  /** Jumlah di rekap × modal per pcs. */
+  totalCashOut: number;
+  /** Uang masuk − bayar vendor. */
+  netProfit: number;
+  cashInDetails: {
+    itemName: string;
+    soldQty: number;
+    unitPrice: number;
+    total: number;
+  }[];
+  cashOutDetails: {
+    vendorOrderId: string;
+    vendorName: string;
+    itemsSummary: string;
+    total: number;
+    status: VendorOrder["paymentStatus"];
+    proofUrl: string | null;
+  }[];
+};
+
+export type ReportSection =
+  "SUMMARY" | "CASH_IN" | "VENDOR_PAYMENTS" | "ALL_ORDERS";
+export type ReportFormat = "XLSX" | "PDF";

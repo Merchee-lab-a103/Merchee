@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { BottomBar } from "@/components/bottom-bar";
 import { NoAccess } from "@/components/no-access";
@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
-import { createPo } from "@/lib/api/endpoints";
+import { createPo, getPo } from "@/lib/api/endpoints";
+import { useApi } from "@/lib/api/use-api";
 import { useMe } from "@/lib/api/use-me";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
@@ -25,10 +26,18 @@ const inputClass = "h-13.5 rounded-[14px] px-4 text-[17px] font-bold";
 export function NewPoForm() {
   const router = useRouter();
   const { data: me } = useMe();
-  const myOrg = me?.organizations[0];
-  // null = belum diketik, jadi pakai nama organisasi yang sudah ada.
+  // `?dari={poId}` = "Buat PO baru dari yang ini": isian awal dari PO itu.
+  // SEMENTARA: endpoint duplicate masih stub (tidak menyimpan), jadi PO dibuat biasa dan
+  // isinya belum ikut tersalin. Begitu asli, ganti createPo jadi duplicatePo(sourceId, body).
+  const sourceId = useSearchParams().get("dari");
+  const { data: source } = useApi(sourceId && `po:${sourceId}`, () =>
+    getPo(sourceId!),
+  );
+  const myOrg = source?.organization ?? me?.organizations[0];
+  // null = belum diketik, jadi pakai isian awal.
   const [orgInput, setOrgInput] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
+  const [titleInput, setTitleInput] = useState<string | null>(null);
+  const title = titleInput ?? source?.title ?? "";
   const [saving, setSaving] = useState(false);
   const [forbidden, setForbidden] = useState(false);
 
@@ -40,17 +49,18 @@ export function NewPoForm() {
     setSaving(true);
     const existing = me?.organizations.find((o) => o.name === org);
     try {
-      const po = await createPo({
+      const body = {
         title: title.trim(),
-        targetType: "STAFF",
+        targetType: "STAFF" as const,
         ...(existing
           ? { organizationId: existing.id }
           : { organizationName: org }),
-      });
+      };
+      const po = await createPo(body);
       router.push(`/dashboard/po/${po.id}/barang`);
       // Halaman ini tidak di-unmount (cacheComponents), jadi kosongkan form untuk kunjungan berikutnya.
       setSaving(false);
-      setTitle("");
+      setTitleInput(null);
       setOrgInput(null);
     } catch (e) {
       setSaving(false);
@@ -77,6 +87,14 @@ export function NewPoForm() {
     >
       <div className="md:bg-card md:shadow-form flex flex-col gap-4 px-4 pt-4.5 pb-28 md:w-150 md:gap-5.5 md:rounded-[28px] md:border md:px-10.25 md:py-11.25">
         <h1 className="text-h1-mobile md:text-h1">Buat PO baru</h1>
+        {sourceId && (
+          <p className="bg-warning-tint text-warning text-body-sm rounded-lg px-3.5 py-3">
+            <b>Fitur salin PO masih menunggu.</b> Nama dan organisasi diisi dari{" "}
+            {source ? <b>{source.title}</b> : "PO sebelumnya"}, tapi barang,
+            paket, bidang, dan metode pembayarannya belum ikut tersalin. Isi
+            ulang setelah PO dibuat.
+          </p>
+        )}
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="org" required>
@@ -97,7 +115,7 @@ export function NewPoForm() {
           <Input
             id="title"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => setTitleInput(e.target.value)}
             className={inputClass}
           />
         </div>

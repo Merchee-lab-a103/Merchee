@@ -63,18 +63,19 @@ export function OrdersDashboard() {
     index: number;
   } | null>(null);
   const [closing, setClosing] = useState(false);
-  const closed = po.status === "CLOSED";
+  const closed = po.status === "CLOSED" || po.status === "COMPLETED";
+  // PO Selesai: semua halaman hanya baca.
+  const readOnly = po.status === "COMPLETED";
 
-  // Dibuka dan Ditutup boleh di sini (yang Ditutup masih bisa cek bukti & ingatkan).
+  // Dibuka, Ditutup, dan Selesai boleh di sini (yang Selesai hanya dibaca).
   useEffect(() => {
     if (po.status === "DRAFT") router.replace(`${base}/barang`);
-    else if (po.status === "COMPLETED") router.replace(`${base}/rekap`);
   }, [po.status, base, router]);
 
   // `?cek=1` (dari banner Rekap): langsung buka panel cek bukti.
   const reviewRequested = useSearchParams().get("cek") === "1";
   useEffect(() => {
-    if (!reviewRequested) return;
+    if (!reviewRequested || readOnly) return;
     let active = true;
     listProofsToReview(po.id).then(
       (queue) => active && queue.length && setReview({ queue, index: 0 }),
@@ -83,7 +84,7 @@ export function OrdersDashboard() {
     return () => {
       active = false;
     };
-  }, [reviewRequested, po.id]);
+  }, [reviewRequested, readOnly, po.id]);
 
   function reloadAll() {
     summary.reload();
@@ -178,6 +179,7 @@ export function OrdersDashboard() {
                 onSearch={setSearch}
                 unpaid={reminder.data?.unpaidCount ?? unpaid}
                 canRemind={!!reminder.data}
+                readOnly={readOnly}
                 onRemind={remind}
                 reviewingId={current?.id}
                 onReview={openReview}
@@ -307,7 +309,7 @@ function Header({
           <p className="text-body-sm text-foreground-secondary flex flex-wrap items-center gap-2">
             {closed ? (
               <Badge className="bg-foreground text-primary-foreground">
-                Ditutup
+                {po.status === "COMPLETED" ? "Selesai" : "Ditutup"}
               </Badge>
             ) : (
               <Badge>Dibuka</Badge>
@@ -503,6 +505,7 @@ function OrdersTable({
   onRemind,
   reviewingId,
   onReview,
+  readOnly = false,
 }: {
   orders: PicOrder[];
   total: number;
@@ -516,31 +519,36 @@ function OrdersTable({
   onRemind: (bulk: boolean) => void;
   reviewingId?: string;
   onReview: (orderId: string) => void;
+  /** PO Selesai: tanpa cek bukti dan pengingat. */
+  readOnly?: boolean;
 }) {
-  const action = (o: PicOrder) => (
-    <OrderAction
-      order={o}
-      canRemind={canRemind}
-      onRemind={() => onRemind(false)}
-      onReview={() => onReview(o.id)}
-    />
-  );
+  const action = (o: PicOrder) =>
+    !readOnly && (
+      <OrderAction
+        order={o}
+        canRemind={canRemind}
+        onRemind={() => onRemind(false)}
+        onReview={() => onReview(o.id)}
+      />
+    );
 
   return (
     <section className="md:bg-card md:shadow-card flex min-w-0 flex-col gap-3 md:gap-0 md:overflow-hidden md:rounded-xl md:border">
       <div className="flex flex-col gap-3 md:p-4.5">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           {/* Sprint 1 belum kirim email: tombol ini menyalin pesan pengingat. */}
-          <Button
-            variant="outline"
-            size="lg"
-            disabled={!canRemind || unpaid === 0}
-            onClick={() => onRemind(true)}
-            className="md:order-last md:h-11 md:rounded-full"
-          >
-            <MailIcon className="hidden md:block" />
-            Email pengingat ke {unpaid} orang
-          </Button>
+          {!readOnly && (
+            <Button
+              variant="outline"
+              size="lg"
+              disabled={!canRemind || unpaid === 0}
+              onClick={() => onRemind(true)}
+              className="md:order-last md:h-11 md:rounded-full"
+            >
+              <MailIcon className="hidden md:block" />
+              Email pengingat ke {unpaid} orang
+            </Button>
+          )}
           <div className="relative md:w-84">
             <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2" />
             <Input

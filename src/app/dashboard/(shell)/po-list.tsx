@@ -43,7 +43,7 @@ const stepPath: Record<PoStatus, string> = {
   DRAFT: "barang",
   OPEN: "pesanan",
   CLOSED: "rekap",
-  COMPLETED: "dibuka",
+  COMPLETED: "keuangan",
 };
 
 const shortDate = new Intl.DateTimeFormat("id-ID", {
@@ -177,7 +177,7 @@ function PoCard({ po }: { po: PoListItem }) {
     : // Jumlah "bukti perlu dicek" belum ada di API.
       [{ value: po.stats.totalOrders, label: "pesanan" }];
   // Klik = tahap yang sedang berjalan. Draf: langkah wizard pertama yang belum
-  // beres. Dibuka: Pesanan & bayar. Ditutup: Rekap & kirim.
+  // beres. Dibuka: Pesanan & bayar. Ditutup: Rekap & kirim. Selesai: Keuangan.
   const base = `/dashboard/po/${po.id}`;
   const href = `${base}/${stepPath[po.status]}`;
 

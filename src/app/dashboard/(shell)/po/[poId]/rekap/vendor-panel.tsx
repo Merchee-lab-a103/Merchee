@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import { CheckIcon, UploadIcon } from "lucide-react";
 
@@ -8,18 +8,7 @@ import { ImageViewer } from "@/components/image-viewer";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTitle,
-} from "@/components/ui/drawer";
+import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,10 +17,10 @@ import { listPaymentProviders, uploadFile } from "@/lib/api/endpoints";
 import type { VendorBankAccount, VendorOrder } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
 import { copyText } from "@/lib/copy-text";
+import { isImageFile } from "@/lib/files";
 import { rupiah } from "@/lib/format";
 import { checkAccountName, checkAccountNumber } from "@/lib/po-rules";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
-import { useIsDesktop } from "@/lib/use-is-desktop";
 import { cn } from "@/lib/utils";
 
 /**
@@ -67,6 +56,8 @@ type PanelProps = {
   vendorOrders: VendorOrder[];
   /** Vendor pertama yang belum dikirim (bukan toko online); kartunya dibuka penuh. */
   nextId?: string;
+  /** PO Selesai: kartu hanya ringkasan, tanpa tombol. */
+  readOnly?: boolean;
   drafts: Record<string, VendorDraft>;
   onDraft: (id: string, draft: VendorDraft) => void;
   sendingId: string | null;
@@ -107,7 +98,7 @@ export function VendorPanel(props: PanelProps) {
             className="bg-card shadow-card flex flex-col gap-3 rounded-xl border p-4.5"
           >
             <VendorHeader vo={vo} withSource />
-            {vo.sendStatus === "NOT_SENT" && (
+            {vo.sendStatus === "NOT_SENT" && !props.readOnly && (
               <>
                 <PayLine vo={vo} />
                 <Button variant="outline" onClick={() => setDetail(vo)}>
@@ -135,13 +126,15 @@ export function VendorPanel(props: PanelProps) {
               <Badge variant="outline">Belum dicatat</Badge>
             )}
           </div>
-          <Button variant="outline" onClick={() => setStoresOpen(true)}>
-            Catat pembelian
-          </Button>
+          {!props.readOnly && (
+            <Button variant="outline" onClick={() => setStoresOpen(true)}>
+              Catat pembelian
+            </Button>
+          )}
         </div>
       )}
 
-      <Sheet
+      <ResponsiveSheet
         open={!!detail}
         onOpenChange={(open) => !open && setDetail(null)}
         title={detail?.vendorName ?? ""}
@@ -165,9 +158,9 @@ export function VendorPanel(props: PanelProps) {
             </Button>
           </>
         )}
-      </Sheet>
+      </ResponsiveSheet>
 
-      <Sheet
+      <ResponsiveSheet
         open={storesOpen}
         onOpenChange={setStoresOpen}
         title="Catat pembelian"
@@ -215,7 +208,7 @@ export function VendorPanel(props: PanelProps) {
             </li>
           ))}
         </ul>
-      </Sheet>
+      </ResponsiveSheet>
     </section>
   );
 }
@@ -486,7 +479,7 @@ function ProofUpload({
             className,
           )}
         >
-          {isImage(draft?.proofName ?? proofUrl) && (
+          {isImageFile(draft?.proofName ?? proofUrl) && (
             <span className="bg-card relative block h-40 overflow-hidden rounded-md border">
               <Image
                 src={proofUrl}
@@ -499,7 +492,7 @@ function ProofUpload({
             </span>
           )}
           <div className="flex items-center gap-2.5">
-            {!isImage(draft?.proofName ?? proofUrl) && (
+            {!isImageFile(draft?.proofName ?? proofUrl) && (
               <span className="bg-card text-caption flex size-10 shrink-0 items-center justify-center rounded-md border font-extrabold">
                 PDF
               </span>
@@ -533,54 +526,5 @@ function ProofUpload({
         </Button>
       )}
     </>
-  );
-}
-
-/** Bukti bisa gambar atau PDF; ditebak dari nama file / URL. */
-const isImage = (name: string) => /\.(jpe?g|png|webp|gif|heic)$/i.test(name);
-
-/** Pop-up di desktop, bottom sheet di HP. */
-function Sheet({
-  open,
-  onOpenChange,
-  title,
-  description,
-  children,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  description?: string;
-  children: ReactNode;
-}) {
-  const desktop = useIsDesktop();
-  if (desktop)
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-h-[90dvh] gap-3.5 overflow-y-auto sm:max-w-115">
-          <div className="flex flex-col gap-1">
-            <DialogTitle className="text-h5">{title}</DialogTitle>
-            {description && (
-              <DialogDescription>{description}</DialogDescription>
-            )}
-          </div>
-          {children}
-        </DialogContent>
-      </Dialog>
-    );
-  return (
-    <Drawer open={open} onOpenChange={onOpenChange} showSwipeHandle>
-      <DrawerContent>
-        <div className="flex max-h-[85dvh] flex-col gap-3.5 overflow-y-auto px-4.5 pt-2 pb-6">
-          <div className="flex flex-col gap-1">
-            <DrawerTitle className="text-h5">{title}</DrawerTitle>
-            {description && (
-              <DrawerDescription>{description}</DrawerDescription>
-            )}
-          </div>
-          {children}
-        </div>
-      </DrawerContent>
-    </Drawer>
   );
 }
