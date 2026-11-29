@@ -19,11 +19,7 @@ jobs:
       name: ${{ github.ref_name == 'main' && 'production' || github.ref_name == 'staging' && 'staging' || 'development' }}
 
     env:
-      APP_BASE_PATH: ${{ vars.APP_BASE_PATH }}
-      NEXT_PUBLIC_CDN_BASE: ${{ vars.NEXT_PUBLIC_CDN_BASE }}
-      NEXT_PUBLIC_COUNTDOWN_TARGET_DATE: ${{ vars.NEXT_PUBLIC_COUNTDOWN_TARGET_DATE }}
-      UMAMI_SCRIPT_SOURCE: ${{ vars.UMAMI_SCRIPT_SOURCE }}
-      UMAMI_WEBSITE_ID: ${{ vars.UMAMI_WEBSITE_ID }}
+      NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || (github.ref_name != 'main' && github.ref_name != 'staging' && 'http://localhost:3000') || '' }}
 
     steps:
       - name: Checkout repository
@@ -31,7 +27,14 @@ jobs:
 
       - name: Validate required build variables
         run: |
-          missing_vars=""
+          node -e '
+            const value = process.env.NEXT_PUBLIC_APP_URL;
+            const url = new URL(value);
+            const deployed = ["main", "staging"].includes(process.env.GITHUB_REF_NAME);
+            if (url.origin !== value || (deployed && url.protocol !== "https:")) {
+              throw new Error("NEXT_PUBLIC_APP_URL must be an origin and use HTTPS for production and staging.");
+            }
+          '
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -51,12 +54,32 @@ jobs:
           tags: |
             type=raw,value=production,enable=${{ github.ref == 'refs/heads/main' }}
             type=sha
+            type=sha,format=long
+
+      - name: Extract migration image metadata
+        id: migrate-meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: type=sha,format=long,prefix=migrate-sha-
+
+      - name: Build and push migration image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: migrator
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.migrate-meta.outputs.tags }}
+          labels: ${{ steps.migrate-meta.outputs.labels }}
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v7
         with:
           context: .
+          target: runner
           platforms: linux/amd64
           push: true
+          build-args: NEXT_PUBLIC_APP_URL=${{ env.NEXT_PUBLIC_APP_URL }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

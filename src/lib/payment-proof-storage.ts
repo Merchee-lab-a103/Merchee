@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, unlink } from "node:fs/promises";
-import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
 import sharp from "sharp";
 
+import { deleteObject, readObject, writeObject } from "@/lib/object-storage";
 import { paymentProofMaxBytes } from "@/lib/payment-proof";
+import {
+  proofContentType,
+  proofObjectKey,
+} from "@/lib/payment-proof-reference";
 
 const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const jpegSignature = Buffer.from([255, 216, 255]);
@@ -33,66 +35,27 @@ export async function validateProofImage(file: File) {
   }
 }
 
-function proofPath(orderId: string, key: string) {
-  const directory =
-    process.env.MERCHEE_PAYMENT_PROOF_DIR ||
-    (process.env.NODE_ENV === "production"
-      ? ""
-      : process.env.LOCALAPPDATA
-        ? join(process.env.LOCALAPPDATA, "Merchee", "payment-proofs")
-        : join(homedir(), ".merchee", "payment-proofs"));
-  if (!isAbsolute(directory))
-    throw new Error(
-      "MERCHEE_PAYMENT_PROOF_DIR must point to an absolute private storage directory.",
-    );
-  if (!/^[a-z0-9_-]+$/i.test(orderId) || !isProofKey(key))
-    throw new Error("Invalid payment proof reference.");
-  return {
-    folder: join(directory, orderId),
-    path: join(directory, orderId, key),
-  };
-}
-
-export function isProofKey(key: string | null): key is string {
-  return (
-    key !== null &&
-    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(jpg|png)$/.test(key)
-  );
-}
-
 export async function saveProofImage(
   orderId: string,
   image: NonNullable<Awaited<ReturnType<typeof validateProofImage>>>,
 ) {
   const key = `${randomUUID()}.${image.extension}`;
-  const { folder, path } = proofPath(orderId, key);
-  await mkdir(folder, { recursive: true, mode: 0o700 });
-  // Payment proofs are provided by the runtime mount, outside the build output.
-  const handle = await open(/* turbopackIgnore: true */ path, "wx", 0o600);
-  try {
-    try {
-      await handle.writeFile(image.bytes);
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-  } catch (error) {
-    await unlink(path).catch(() => undefined);
-    throw error;
-  }
+  await writeObject(
+    proofObjectKey(orderId, key),
+    image.bytes,
+    proofContentType(key),
+  );
   return key;
 }
 
 export async function readProofImage(orderId: string, key: string) {
-  const data = await readFile(
-    /* turbopackIgnore: true */ proofPath(orderId, key).path,
-  );
+  const data = await readObject(proofObjectKey(orderId, key));
   return {
     data,
-    contentType: key.endsWith(".png") ? "image/png" : "image/jpeg",
+    contentType: proofContentType(key),
   };
 }
 
 export function removeProofImage(orderId: string, key: string) {
-  return unlink(proofPath(orderId, key).path);
+  return deleteObject(proofObjectKey(orderId, key));
 }
