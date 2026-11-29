@@ -312,9 +312,16 @@ export async function exportFinanceReport(
   return { blob: await res.blob(), fileName };
 }
 
-/** Status PO jadi Selesai; semua halaman PO jadi hanya baca. */
-export const completePo = (poId: string) =>
-  apiFetch<{ status: PoStatus }>(`${po(poId)}/complete`, send("POST"));
+/**
+ * Status PO jadi Selesai; semua halaman PO jadi hanya baca.
+ * 409 `PO_COSTS_MISSING` kalau ada barang tanpa modal, 409
+ * `COMPLETION_CONFIRMATION_REQUIRED` kalau ada pembayaran belum beres dan belum dikonfirmasi.
+ */
+export const completePo = (poId: string, confirmOutstandingPayments: boolean) =>
+  apiFetch<{ status: PoStatus }>(
+    `${po(poId)}/complete`,
+    send("POST", { confirmOutstandingPayments }),
+  );
 /** Salin barang, paket, bidang, dan metode pembayaran ke draf baru (judul & organisasi dari form). */
 export const duplicatePo = (poId: string, body: CreatePoBody) =>
   apiFetch<{ newPoId: string }>(`${po(poId)}/duplicate`, send("POST", body));

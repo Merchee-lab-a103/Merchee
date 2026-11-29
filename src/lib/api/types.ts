@@ -440,10 +440,12 @@ export type HrSubsection = {
 export type Finance = {
   /** Pesanan Lunas × harga jual. */
   totalCashIn: number;
-  /** Jumlah di rekap × modal per pcs. */
-  totalCashOut: number;
-  /** Uang masuk − bayar vendor. */
-  netProfit: number;
+  /** Jumlah di rekap × modal per pcs; `null` selama ada barang tanpa modal. */
+  totalCashOut: number | null;
+  /** Uang masuk − bayar vendor; `null` selama ada barang tanpa modal. */
+  netProfit: number | null;
+  totalOrders: number;
+  totalSubsections: number;
   cashInDetails: {
     itemName: string;
     soldQty: number;
@@ -451,13 +453,26 @@ export type Finance = {
     total: number;
   }[];
   cashOutDetails: {
-    vendorOrderId: string;
+    vendorOrderId: string | null;
     vendorName: string;
     itemsSummary: string;
     total: number;
-    status: VendorOrder["paymentStatus"];
+    /** `UNRECORDED` = belum ada catatan kirim/bayar ke vendor ini (belum dikirim dari Rekap). */
+    status: VendorOrder["paymentStatus"] | "UNRECORDED";
     proofUrl: string | null;
   }[];
+  /** Barang yang modal per pcs-nya belum diisi; PO belum bisa diselesaikan. */
+  missingCosts: { productId: string; name: string }[];
+  /** Pembayaran yang belum beres; menyelesaikan PO perlu konfirmasi. */
+  outstandingPayments: {
+    buyers: { unpaid: number; pendingVerification: number; rejected: number };
+    vendors: {
+      id: string;
+      vendorName: string;
+      paymentStatus: VendorOrder["paymentStatus"];
+    }[];
+    missingVendors: string[];
+  };
 };
 
 export type ReportSection =

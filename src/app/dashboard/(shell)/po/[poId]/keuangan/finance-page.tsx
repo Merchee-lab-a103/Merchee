@@ -12,11 +12,7 @@ import { LoadError } from "@/components/load-failed";
 import { PhaseSteps } from "@/components/phase-steps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  getDistribution,
-  getFinance,
-  getOrdersSummary,
-} from "@/lib/api/endpoints";
+import { getDistribution, getFinance } from "@/lib/api/endpoints";
 import type { Finance } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
 import { isImageFile } from "@/lib/files";
@@ -25,6 +21,7 @@ import { cn } from "@/lib/utils";
 
 import { ListSkeleton, usePo } from "../po-context";
 import { CompletePoDialog } from "./complete-dialog";
+import { MissingCosts } from "./missing-costs";
 
 /** Tahap 6 "Keuangan" (hi-fi 36). Hanya menampilkan; bukti diunggah di tahap sebelumnya. */
 export function FinancePage() {
@@ -35,9 +32,6 @@ export function FinancePage() {
   const finance = useApi(`finance:${po.id}`, () => getFinance(po.id));
   const distribution = useApi(`distribution:${po.id}`, () =>
     getDistribution(po.id),
-  );
-  const summary = useApi(`orders-summary:${po.id}`, () =>
-    getOrdersSummary(po.id),
   );
   const [exporting, setExporting] = useState(false);
   const [completing, setCompleting] = useState(false);
@@ -144,6 +138,12 @@ export function FinancePage() {
       ) : (
         <>
           <Totals finance={finance.data} />
+          {finance.data.missingCosts.length > 0 && (
+            <MissingCosts
+              products={finance.data.missingCosts}
+              onSaved={finance.reload}
+            />
+          )}
           <div className="flex flex-col gap-3.5 md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:items-start md:gap-5">
             <CashIn finance={finance.data} />
             <VendorPayments finance={finance.data} />
@@ -151,7 +151,7 @@ export function FinancePage() {
           <ExportReportDialog
             poId={po.id}
             finance={finance.data}
-            orderCount={summary.data?.counts.ALL}
+            orderCount={finance.data.totalOrders}
             open={exporting}
             onOpenChange={setExporting}
           />
@@ -159,7 +159,8 @@ export function FinancePage() {
             <CompletePoDialog
               open={completing}
               onOpenChange={setCompleting}
-              vendors={finance.data.cashOutDetails}
+              finance={finance.data}
+              onStale={finance.reload}
             />
           )}
         </>
@@ -178,7 +179,7 @@ function Totals({ finance }: { finance: Finance }) {
           Sisa untuk kas panitia
         </span>
         <span className="text-[32px] leading-tight font-extrabold tracking-[-0.03em] md:text-[60px]">
-          {rupiah(finance.netProfit)}
+          {money(finance.netProfit)}
         </span>
       </div>
       <Amount label="Uang masuk" value={finance.totalCashIn} />
@@ -187,13 +188,16 @@ function Totals({ finance }: { finance: Finance }) {
   );
 }
 
-function Amount({ label, value }: { label: string; value: number }) {
+/** Bayar vendor dan sisa kas `null` selama ada barang tanpa modal. */
+const money = (value: number | null) => (value === null ? "–" : rupiah(value));
+
+function Amount({ label, value }: { label: string; value: number | null }) {
   return (
     <div className="bg-card shadow-card flex flex-col gap-1 rounded-xl border p-3.5 md:self-start md:p-6">
       <span className="text-body-sm text-foreground-secondary font-semibold">
         {label}
       </span>
-      <span className="text-h6 md:text-h3">{rupiah(value)}</span>
+      <span className="text-h6 md:text-h3">{money(value)}</span>
     </div>
   );
 }
@@ -209,7 +213,7 @@ function TableCard({
   title: string;
   columns: string[];
   grid: string;
-  total: number;
+  total: number | null;
   children: ReactNode;
 }) {
   return (
@@ -232,7 +236,7 @@ function TableCard({
       <ul className="divide-y px-4 md:px-5.5">{children}</ul>
       <div className="border-foreground mx-4 flex justify-between border-t-2 py-4 md:mx-0 md:px-5.5 md:py-6">
         <span className="text-body font-extrabold">Total</span>
-        <span className="text-body font-extrabold">{rupiah(total)}</span>
+        <span className="text-body font-extrabold">{money(total)}</span>
       </div>
     </section>
   );
@@ -284,13 +288,16 @@ function VendorPayments({ finance }: { finance: Finance }) {
     >
       {finance.cashOutDetails.map((v) => {
         const paid = v.status === "PAID";
+        const unrecorded = v.status === "UNRECORDED";
         const status = paid ? (
           <Badge variant="info">
             <CheckIcon strokeWidth={3} />
             Lunas
           </Badge>
         ) : (
-          <Badge variant="warning">Belum lunas</Badge>
+          <Badge variant={unrecorded ? "outline" : "warning"}>
+            {unrecorded ? "Belum dikirim" : "Belum lunas"}
+          </Badge>
         );
         const proof = !v.proofUrl ? (
           <span className="text-foreground-secondary">–</span>
@@ -312,7 +319,7 @@ function VendorPayments({ finance }: { finance: Finance }) {
         );
         return (
           <li
-            key={v.vendorOrderId}
+            key={v.vendorOrderId ?? v.vendorName}
             className={cn(
               "flex items-start gap-3 py-3 md:grid md:items-center",
               grid,
