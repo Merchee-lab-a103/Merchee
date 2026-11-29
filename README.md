@@ -22,15 +22,17 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## Deploy produksi
 
-Workflow **Build and deploy** menerbitkan image aplikasi `sha-<commit>` dan
-image migrasi `migrate-sha-<commit>`. Set variabel GitHub Environment
+Workflow **Build and deploy** menerbitkan tag `production` untuk aplikasi dan
+`migrate-production` untuk migrator dari branch `main`. Compose memakai
+kedua tag tersebut. Workflow juga menyimpan tag berbasis SHA untuk rollback.
+Set variabel GitHub Environment
 `NEXT_PUBLIC_APP_URL` ke origin HTTPS tanpa garis miring di akhir. Pakai origin
 yang sama pada file env host dan daftarkan
 `https://<host>/api/auth/callback/google` di Google OAuth.
 
 1. Salin `.env.production.example` ke file host seperti
-   `/etc/merchee/production.env` dengan izin baca terbatas. Isi nilai produksi
-   dan SHA lengkap dari workflow. Temukan volume database yang sedang dipakai
+   `/etc/merchee/production.env` dengan izin baca terbatas. Isi nilai produksi.
+   Temukan volume database yang sedang dipakai
    dengan `docker inspect <container-db-lama> --format '{{json .Mounts}}'`.
    Isi `POSTGRES_VOLUME` dengan nama volume pada mount data PostgreSQL dan
    pertahankan nama role serta database. Konfigurasi `POSTGRES_PASSWORD` hanya
@@ -47,6 +49,10 @@ yang sama pada file env host dan daftarkan
    dc config --quiet
    dc pull
    ```
+
+   Untuk rilis dengan migrasi, jalankan `dc up -d migrate` dan periksa
+   `dc wait migrate` sebelum memperbarui app. Restart app oleh Watchtower
+   tidak menjalankan ulang job migrasi Compose.
 
 3. Sebelum mengganti app, inventarisasi direktori lama dari
    `MERCHEE_PAYMENT_PROOF_DIR` dan `docker inspect <container-app-lama>` pada

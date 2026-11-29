@@ -70,7 +70,7 @@ services:
         condition: service_healthy
 
   migrate:
-    image: "${MERCHEE_IMAGE:?Set the registry repository}:migrate-sha-${MERCHEE_COMMIT:?Set the full commit SHA}"
+    image: "${MERCHEE_IMAGE:?Set the registry repository}:migrate-production"
     restart: "no"
     environment: &database
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL with host db and port 5432}
@@ -80,7 +80,7 @@ services:
         condition: service_healthy
 
   app:
-    image: &app-image "${MERCHEE_IMAGE:?Set the registry repository}:sha-${MERCHEE_COMMIT:?Set the full commit SHA}"
+    image: &app-image "${MERCHEE_IMAGE:?Set the registry repository}:production"
     restart: unless-stopped
     ports:
       - "127.0.0.1:3034:3000"
