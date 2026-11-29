@@ -194,13 +194,22 @@ export const closePo = (poId: string) =>
 export const paymentProofSrc = (orderId: string) =>
   `/api/orders/${encodeURIComponent(orderId)}/payment-proof`;
 
-// Rekap & kirim (tahap 3). Lihat docs/rekap-kirim-api-contract.md.
+// Rekap & kirim (tahap 3)
 type Loose = Record<string, unknown>;
 
-export const getRecapByProduct = (poId: string) =>
-  apiFetch<{ products: Loose[] }>(`${po(poId)}/recap/by-product`).then((r) =>
-    r.products.map(toRecapProduct),
+/** Data barang ikut diambil untuk foto & urutan varian yang belum dikirim rekap. */
+export async function getRecapByProduct(poId: string) {
+  const [recap, products] = await Promise.all([
+    apiFetch<{ products: Loose[] }>(`${po(poId)}/recap/by-product`),
+    listProducts(poId),
+  ]);
+  return recap.products.map((raw) =>
+    toRecapProduct(
+      raw,
+      products.find((p) => p.id === raw.productId),
+    ),
   );
+}
 /** Endpoint baru di kontrak; selama belum dibuat BE, request ini 404. */
 export const getRecapBySubsection = (poId: string) =>
   apiFetch<{ subsections: RecapSubsection[] }>(
@@ -229,7 +238,7 @@ export const sendVendorOrder = (
 export const vendorSpecUrl = (poId: string, vendorOrderId: string) =>
   `${po(poId)}/vendor-orders/${encodeURIComponent(vendorOrderId)}/export-spec`;
 
-// Pembagian (tahap 5). Lihat docs/pembagian-api-notes.md.
+// Pembagian (tahap 5).
 const distribution = (poId: string) => `${po(poId)}/distribution`;
 
 export const getDistribution = (poId: string) =>
@@ -278,7 +287,7 @@ export const hrSetClaim = (token: string, orderId: string, claimed: boolean) =>
     send("PATCH", { claimed }),
   );
 
-// Keuangan (tahap 6). Lihat docs/keuangan-api-notes.md.
+// Keuangan (tahap 6).
 export const getFinance = (poId: string) =>
   apiFetch<Finance>(`${po(poId)}/finance`);
 

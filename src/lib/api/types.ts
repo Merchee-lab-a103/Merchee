@@ -1,4 +1,4 @@
-// Tipe mengikuti response route di `src/app/api/**` (lihat docs/api-map.md).
+// Tipe mengikuti response route di `src/app/api/**`.
 // Tanggal dikirim sebagai string ISO lewat JSON.
 
 import type { Role } from "@/lib/auth-redirect";
@@ -290,7 +290,7 @@ export type UnpaidReminder = {
   bulkReminderTemplate: string;
 };
 
-// Rekap & kirim (tahap 3). Bentuk mengikuti docs/rekap-kirim-api-contract.md.
+// Rekap & kirim (tahap 3).
 
 export type RecapVariant = { typeName: string; options: string[] };
 
@@ -368,7 +368,7 @@ export type SendVendorOrderBody = {
   proofUrl: string;
 };
 
-// Pembagian (tahap 5) dan halaman HR bidang. Lihat docs/pembagian-api-notes.md.
+// Pembagian (tahap 5) dan halaman HR bidang.
 
 export type Shortage = {
   productName: string;
@@ -434,7 +434,7 @@ export type HrSubsection = {
   members: DistributionMember[];
 };
 
-// Keuangan (tahap 6). Lihat docs/keuangan-api-notes.md.
+// Keuangan (tahap 6).
 
 /** GET /api/pos/[poId]/finance */
 export type Finance = {

@@ -1,7 +1,7 @@
 // SEMENTARA: stub rekap & vendor di BE masih memakai bentuk lama. Fungsi di sini
-// mengubahnya ke bentuk kontrak (docs/rekap-kirim-api-contract.md). Data yang sudah
-// berbentuk kontrak diteruskan apa adanya, jadi begitu BE mengikuti kontrak file ini
-// bisa dihapus dan endpoints.ts langsung memakai response-nya.
+// mengubahnya ke bentuk yang dipakai FE (lihat tipe di types.ts). Data yang sudah
+// berbentuk seperti itu diteruskan apa adanya, jadi begitu BE mengirim bentuk yang sama
+// file ini bisa dihapus dan endpoints.ts langsung memakai response-nya.
 
 import type {
   Distribution,
@@ -9,6 +9,7 @@ import type {
   DistributionMember,
   DistributionSubsection,
   HrSubsection,
+  Product,
   RecapBuyer,
   RecapProduct,
   RecapVariant,
@@ -19,34 +20,53 @@ import type {
 
 type Loose = Record<string, unknown>;
 
-/** Stub lama: `variantBreakdown: [{ Ukuran: "M", Lengan: "Pendek", qty: 50 }]`. */
-export function toRecapProduct(raw: Loose): RecapProduct {
+/**
+ * Belum ada foto dan urutan varian, jadi keduanya diambil dari data barang (`GET /products`).
+ */
+export function toRecapProduct(raw: Loose, product?: Product): RecapProduct {
   if (Array.isArray(raw.breakdown)) return raw as RecapProduct;
-  const variants: RecapVariant[] = [];
   const rows = (raw.variantBreakdown ?? []) as Loose[];
-  const breakdown = rows.map(({ qty, ...rest }) => {
-    const options: Record<string, string> = {};
-    for (const [typeName, value] of Object.entries(rest)) {
-      const option = String(value);
-      options[typeName] = option;
-      let variant = variants.find((v) => v.typeName === typeName);
-      if (!variant) variants.push((variant = { typeName, options: [] }));
-      if (!variant.options.includes(option)) variant.options.push(option);
-    }
-    return { options, qty: Number(qty) };
-  });
+  const breakdown = rows.map(({ qty, selectedOptions, ...rest }) => ({
+    options: Object.fromEntries(
+      Object.entries((selectedOptions as Loose | undefined) ?? rest).map(
+        ([typeName, option]) => [typeName, String(option)],
+      ),
+    ),
+    qty: Number(qty),
+  }));
   return {
     productId: String(raw.productId),
     name: String(raw.name),
-    imageUrl: (raw.imageUrl as string) ?? null,
+    imageUrl: (raw.imageUrl as string) ?? product?.imageUrl ?? null,
     vendorName: (raw.vendorName as string) ?? null,
     vendorSource: (raw.vendorSource as string) ?? null,
     totalQty: Number(raw.totalQty),
-    variants,
+    variants: mergeVariants(product?.variants ?? [], breakdown),
     breakdown: breakdown.length
       ? breakdown
       : [{ options: {}, qty: Number(raw.totalQty) }],
   };
+}
+
+/**
+ * Urutan jenis & opsi mengikuti isian PIC. Opsi yang sudah dipesan tapi tidak ada lagi
+ * di data barang (mis. dihapus setelah ada pesanan) tetap ditambahkan di belakang.
+ */
+function mergeVariants(
+  base: RecapVariant[],
+  breakdown: RecapProduct["breakdown"],
+): RecapVariant[] {
+  const variants = base.map(({ typeName, options }) => ({
+    typeName,
+    options: [...options],
+  }));
+  for (const { options } of breakdown)
+    for (const [typeName, option] of Object.entries(options)) {
+      let variant = variants.find((v) => v.typeName === typeName);
+      if (!variant) variants.push((variant = { typeName, options: [] }));
+      if (!variant.options.includes(option)) variant.options.push(option);
+    }
+  return variants;
 }
 
 /** Stub lama: `items: ["Kaos Panitia (L, Pendek)", "Tumbler"]`. */
