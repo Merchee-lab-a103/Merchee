@@ -1,19 +1,105 @@
-import { NextRequest } from "next/server";
-import { ok } from "@/lib/api-stub";
+import type { NextRequest } from "next/server";
+
+import { fail, ok } from "@/lib/api-stub";
+import { requirePoOwner } from "@/lib/auth-session";
+import { isRecord } from "@/lib/buyer-variants";
+import { getPoFinance } from "@/lib/po-finance";
+import { lockPo } from "@/lib/po-lifecycle";
+import { prisma } from "@/lib/prisma";
 
 export async function POST(
-  _req: NextRequest,
-  { params }: { params: Promise<{ poId: string }> },
+  req: NextRequest,
+  { params }: RouteContext<"/api/pos/[poId]/complete">,
 ) {
   const { poId } = await params;
-  return ok({
-    id: poId,
-    status: "COMPLETED",
-    summary: {
-      netProfit: 4250000,
-      totalOrders: 164,
-      totalSubsections: 8,
-      durationDays: 14,
-    },
+  const { errorResponse } = await requirePoOwner(poId);
+  if (errorResponse) return errorResponse;
+  const origin = req.headers.get("origin");
+  if (
+    origin &&
+    origin !== new URL(process.env.BETTER_AUTH_URL || req.url).origin
+  )
+    return fail("Permintaan tidak diizinkan.", 403, "FORBIDDEN");
+
+  const raw = await req.text();
+  let body: unknown;
+  try {
+    body = raw.trim() ? JSON.parse(raw) : {};
+  } catch {
+    return fail("Permintaan penyelesaian PO tidak valid.");
+  }
+  if (
+    !isRecord(body) ||
+    (body.confirmOutstandingPayments !== undefined &&
+      typeof body.confirmOutstandingPayments !== "boolean")
+  )
+    return fail("Konfirmasi pembayaran harus berupa boolean.");
+
+  return prisma.$transaction(async (tx) => {
+    const po = await lockPo(tx, poId, true);
+    if (!po) return fail("PO tidak ditemukan.", 404, "NOT_FOUND");
+    if (po.status !== "CLOSED" && po.status !== "COMPLETED")
+      return fail(
+        "PO harus ditutup sebelum diselesaikan.",
+        409,
+        "INVALID_STATUS",
+      );
+
+    const finance = await getPoFinance(tx, poId);
+    let { completedAt } = po;
+    if (po.status === "CLOSED") {
+      if (finance.missingCosts.length)
+        return fail(
+          "Lengkapi modal barang sebelum menyelesaikan PO.",
+          409,
+          "PO_COSTS_MISSING",
+          {
+            products: finance.missingCosts,
+          },
+        );
+
+      const { buyers, vendors, missingVendors } = finance.outstandingPayments;
+      if (
+        body.confirmOutstandingPayments !== true &&
+        (vendors.length ||
+          missingVendors.length ||
+          Object.values(buyers).some((count) => count > 0))
+      )
+        return fail(
+          "Konfirmasi pembayaran yang belum selesai.",
+          409,
+          "COMPLETION_CONFIRMATION_REQUIRED",
+          {
+            outstandingPayments: finance.outstandingPayments,
+          },
+        );
+
+      completedAt = new Date();
+      await tx.preOrder.update({
+        where: { id: poId },
+        data: { status: "COMPLETED", completedAt, currentStep: 6 },
+      });
+    }
+
+    return ok({
+      id: poId,
+      status: "COMPLETED",
+      completedAt: completedAt?.toISOString() ?? null,
+      summary: {
+        netProfit: finance.missingCosts.length ? null : finance.netProfit,
+        totalOrders: finance.totalOrders,
+        totalSubsections: finance.totalSubsections,
+        durationDays:
+          po.publishedAt && completedAt
+            ? Math.max(
+                0,
+                Math.floor(
+                  (completedAt.getTime() - po.publishedAt.getTime()) /
+                    86_400_000,
+                ),
+              )
+            : null,
+      },
+    });
   });
 }

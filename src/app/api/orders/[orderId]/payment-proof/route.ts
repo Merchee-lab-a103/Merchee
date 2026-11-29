@@ -14,6 +14,7 @@ import {
   validateProofImage,
 } from "@/lib/payment-proof-storage";
 import { prisma } from "@/lib/prisma";
+import { lockPo, poCompleted } from "@/lib/po-lifecycle";
 
 type ProofContext = RouteContext<"/api/orders/[orderId]/payment-proof">;
 const maxRequestBytes = paymentProofMaxBytes + 64 * 1024;
@@ -73,6 +74,12 @@ export async function POST(req: NextRequest, { params }: ProofContext) {
   const expectedOrigin = new URL(process.env.BETTER_AUTH_URL || req.url).origin;
   if (origin && origin !== expectedOrigin)
     return fail("Permintaan tidak diizinkan.", 403, "FORBIDDEN");
+
+  const po = await prisma.preOrder.findUnique({
+    where: { id: order.poId },
+    select: { status: true },
+  });
+  if (po?.status === "COMPLETED") return poCompleted();
 
   const pending = (uploadedAt: Date | null) =>
     ok({ orderId, status: "PENDING_VERIFICATION", uploadedAt });
@@ -161,6 +168,9 @@ export async function POST(req: NextRequest, { params }: ProofContext) {
   const uploadedAt = new Date();
   try {
     const changed = await prisma.$transaction(async (tx) => {
+      const currentPo = await lockPo(tx, order.poId);
+      if (currentPo?.status === "COMPLETED") return "completed";
+      if (!currentPo) return false;
       const { count } = await tx.order.updateMany({
         where: {
           id: orderId,
@@ -192,7 +202,7 @@ export async function POST(req: NextRequest, { params }: ProofContext) {
       });
       return true;
     });
-    if (changed) return pending(uploadedAt);
+    if (changed === true) return pending(uploadedAt);
 
     await removeProofImage(orderId, key).catch((error) => {
       console.error(
@@ -201,6 +211,7 @@ export async function POST(req: NextRequest, { params }: ProofContext) {
         error,
       );
     });
+    if (changed === "completed") return poCompleted();
     const current = await prisma.order.findUnique({
       where: { id: orderId, buyerId: order.buyerId },
       select: { status: true, proofImageUrl: true, proofUploadedAt: true },

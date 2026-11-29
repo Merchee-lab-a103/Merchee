@@ -197,6 +197,209 @@ async function api(path, session, body, method = "POST") {
   return { status: response.status, json: await response.json() };
 }
 
+async function verifyPoCompletion(open, owner, outsider, buyer, pendingBuyer) {
+  const po = await makePo("complete");
+  const draft = await makePo("complete-draft");
+  await prisma.preOrder.update({
+    where: { id: draft.id },
+    data: { status: "DRAFT", publishedAt: null },
+  });
+  await prisma.preOrder.update({
+    where: { id: po.id },
+    data: {
+      status: "CLOSED",
+      publishedAt: new Date(Date.now() - 3 * 86_400_000 - 60_000),
+    },
+  });
+  const path = `/api/pos/${po.id}`;
+  const complete = (session, body = {}) =>
+    api(`${path}/complete`, session, body);
+  const [shirt, pin] = await Promise.all(
+    ["Kaos", "Pin"].map((name) =>
+      prisma.product.create({
+        data: { poId: po.id, name, price: 100_000 },
+      }),
+    ),
+  );
+  const pack = await prisma.package.create({
+    data: { poId: po.id, name: "Paket diskon", packagePrice: 140_000 },
+  });
+  await prisma.order.create({
+    data: {
+      poId: po.id,
+      buyerId: ids.api,
+      fullName: "Pembeli",
+      status: "PICKED_UP",
+      totalAmount: 240_000,
+      items: {
+        create: [
+          {
+            productId: shirt.id,
+            packageId: pack.id,
+            quantity: 1,
+            unitPriceSnapshot: 100_000,
+            selectedOptions: {},
+          },
+          {
+            productId: pin.id,
+            packageId: pack.id,
+            quantity: 1,
+            unitPriceSnapshot: 100_000,
+            selectedOptions: {},
+          },
+          {
+            productId: pin.id,
+            quantity: 1,
+            unitPriceSnapshot: 100_000,
+            selectedOptions: {},
+          },
+        ],
+      },
+    },
+  });
+  const pending = await prisma.order.create({
+    data: {
+      poId: po.id,
+      buyerId: ids.browser,
+      fullName: "Belum diverifikasi",
+      status: "PENDING_VERIFICATION",
+      totalAmount: 100_000,
+      items: {
+        create: {
+          productId: shirt.id,
+          quantity: 1,
+          unitPriceSnapshot: 100_000,
+          selectedOptions: {},
+        },
+      },
+    },
+  });
+  const vendorPath = (product) => `${path}/products/${product.id}/vendor`;
+  const vendor = {
+    vendorName: "Konveksi",
+    vendorSource: "Konveksi",
+    costPerPiece: 30_000,
+    sampleStatus: "WAITING",
+  };
+  const saveVendor = (product, session, body = vendor) =>
+    api(vendorPath(product), session, body, "PUT");
+  const financePath = `${path}/finance`;
+  assert.equal((await complete(null)).status, 401);
+  assert.equal((await complete(buyer)).status, 403);
+  assert.equal((await complete(outsider)).status, 403);
+  assert.equal((await api("/api/pos/missing/complete", owner, {})).status, 404);
+  for (const other of [open, draft])
+    assert.equal(
+      (await api(`/api/pos/${other.id}/complete`, owner, {})).status,
+      409,
+    );
+  assert.equal((await api(financePath, outsider)).status, 403);
+  assert.equal(
+    (await complete(owner, { confirmOutstandingPayments: "yes" })).status,
+    400,
+  );
+  assert.equal((await complete(owner)).json.error.code, "PO_COSTS_MISSING");
+  assert.equal((await api(financePath, owner)).json.data.netProfit, null);
+  assert.equal((await saveVendor(shirt, outsider)).status, 403);
+  assert.equal(
+    (await saveVendor(shirt, owner, { ...vendor, costPerPiece: 0 })).status,
+    400,
+  );
+  assert.equal((await saveVendor(shirt, owner)).status, 200);
+  assert.equal((await saveVendor(pin, owner)).status, 200);
+  assert.equal(
+    (await saveVendor(pin, owner, { ...vendor, costPerPiece: 40_000 })).status,
+    409,
+  );
+  const draftProduct = await prisma.product.create({
+    data: { poId: draft.id, name: "Draf", price: 100_000 },
+  });
+  const draftVendorPath = `/api/pos/${draft.id}/products/${draftProduct.id}/vendor`;
+  assert.equal((await api(draftVendorPath, owner, vendor, "PUT")).status, 200);
+  assert.equal(
+    (await prisma.product.findUnique({ where: { id: draftProduct.id } }))
+      .costPerPiece,
+    vendor.costPerPiece,
+  );
+  assert.equal(
+    (await api(vendorPath(draftProduct), owner, vendor, "PUT")).status,
+    404,
+  );
+  assert.deepEqual(
+    (await complete(owner)).json.error.outstandingPayments.missingVendors,
+    ["Konveksi"],
+  );
+  await prisma.vendorOrder.create({
+    data: {
+      poId: po.id,
+      vendorName: "Konveksi",
+      totalCost: 125_000,
+      paymentStatus: "DP_PAID",
+    },
+  });
+  const preview = (await api(financePath, owner)).json.data;
+  assert.equal(preview.totalCashIn, 240_000);
+  assert.equal(preview.totalCashOut, 120_000);
+  assert.equal(
+    preview.cashInDetails.find(({ itemName }) => itemName === "Paket diskon")
+      .total,
+    140_000,
+  );
+  assert.equal(preview.cashOutDetails[0].status, "DP_PAID");
+  const warning = await complete(owner);
+  assert.equal(warning.status, 409);
+  assert.equal(warning.json.error.code, "COMPLETION_CONFIRMATION_REQUIRED");
+  assert.equal(
+    warning.json.error.outstandingPayments.buyers.pendingVerification,
+    1,
+  );
+  assert.equal(warning.json.error.outstandingPayments.vendors.length, 1);
+  assert.equal(
+    (await prisma.preOrder.findUnique({ where: { id: po.id } })).completedAt,
+    null,
+  );
+
+  const verifyPath = `${path}/orders/${pending.id}/verify`;
+  const confirm = { confirmOutstandingPayments: true };
+  const [first, second, verify] = await Promise.all([
+    complete(owner, confirm),
+    complete(owner, confirm),
+    api(verifyPath, owner, { action: "APPROVE" }, "PATCH"),
+  ]);
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  assert.equal(second.status, 200);
+  assert.deepEqual(first.json, second.json);
+  assert.ok([200, 409].includes(verify.status));
+  const { summary, completedAt } = first.json.data;
+  assert.deepEqual(summary, {
+    netProfit: verify.status === 200 ? 220_000 : 120_000,
+    totalOrders: 2,
+    totalSubsections: 1,
+    durationDays: 3,
+  });
+  assert.deepEqual((await complete(owner)).json, first.json);
+  const detail = (await api(path, owner)).json.data;
+  assert.equal(detail.status, "COMPLETED");
+  assert.equal(detail.completedAt, completedAt);
+  assert.equal(detail.currentStep, 6);
+  assert.equal(
+    (await api(financePath, owner)).json.data.netProfit,
+    summary.netProfit,
+  );
+  assert.equal(
+    (await api(verifyPath, owner, { action: "APPROVE" }, "PATCH")).json.error
+      .code,
+    "PO_COMPLETED",
+  );
+  assert.equal(
+    (await api(`/api/orders/${pending.id}/payment-proof`, pendingBuyer, {}))
+      .json.error.code,
+    "PO_COMPLETED",
+  );
+  assert.equal((await saveVendor(pin, owner)).json.error.code, "PO_COMPLETED");
+  console.log("PO completion, finance and concurrent write guards passed.");
+}
+
 async function verifyPoClosureAndRecap(expired, open, owner, outsider) {
   const po = await makePo("recap");
   const withoutDeadline = await makePo("no-deadline");
@@ -1528,6 +1731,7 @@ try {
       assert.equal((await post(order, po)).json.error.code, "PO_CLOSED");
     }
     const outsider = await test.login({ userId: ids.outsider });
+    await verifyPoCompletion(open, owner, outsider, first, second);
     await verifyPoClosureAndRecap(expired, open, owner, outsider);
 
     const [a, b] = await Promise.all([post(order), post(order)]);
