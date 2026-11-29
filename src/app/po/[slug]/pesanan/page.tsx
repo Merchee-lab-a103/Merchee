@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, CheckIcon } from "lucide-react";
+import { CheckIcon } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -166,13 +166,6 @@ export default async function BuyerOrderPage({
   return (
     <div className="space-y-4 lg:space-y-6">
       <header className="space-y-1.5">
-        <Link
-          href="/pilih-peran"
-          className="text-body-sm text-primary inline-flex min-h-11 items-center gap-2 font-bold hover:underline"
-        >
-          <ArrowLeftIcon aria-hidden="true" className="size-4" />
-          Ke halaman pilih peran
-        </Link>
         <BuyerBrand>{order.po.title}</BuyerBrand>
         <h1 className="text-h1-mobile lg:text-h1">{heading}</h1>
       </header>

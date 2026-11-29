@@ -9,19 +9,29 @@ import { getPo } from "@/lib/api/endpoints";
 import type { PoDetail } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
 
-type PoContextValue = { po: PoDetail; reload: () => void };
+type PoContextValue = {
+  po: PoDetail;
+  reload: () => void;
+  /** Sedang memuat ulang; `po` masih data lama. */
+  loading: boolean;
+};
 
 const PoContext = createContext<PoContextValue | null>(null);
 
 /** Ambil detail PO sekali, lalu dibagikan ke semua halaman di bawah `/dashboard/po/[poId]`. */
 export function PoProvider({ children }: { children: ReactNode }) {
   const { poId } = useParams<{ poId: string }>();
-  const { data: po, error, reload } = useApi(`po:${poId}`, () => getPo(poId));
+  const {
+    data: po,
+    error,
+    loading,
+    reload,
+  } = useApi(`po:${poId}`, () => getPo(poId));
 
   if (error)
     return <LoadError error={error} title="PO gagal dimuat" onRetry={reload} />;
   if (!po) return <PageSkeleton />;
-  return <PoContext value={{ po, reload }}>{children}</PoContext>;
+  return <PoContext value={{ po, reload, loading }}>{children}</PoContext>;
 }
 
 export function usePo() {

@@ -13,7 +13,7 @@ import { publicPoUrl, shortDateTime, waLink } from "@/lib/format";
 import { usePo } from "../po-context";
 
 export function PoOpened() {
-  const { po } = usePo();
+  const { po, loading } = usePo();
   const router = useRouter();
   const publicUrl = publicPoUrl(po.publicSlug);
   const shownUrl = publicUrl.replace(/^https?:\/\//, "");
@@ -40,9 +40,11 @@ export function PoOpened() {
     }
   }
 
+  // Tunggu data terbaru: tepat setelah publish, status di layar masih Draf.
   useEffect(() => {
-    if (po.status === "DRAFT") router.replace(`/dashboard/po/${po.id}/vendor`);
-  }, [po.status, po.id, router]);
+    if (!loading && po.status === "DRAFT")
+      router.replace(`/dashboard/po/${po.id}/vendor`);
+  }, [loading, po.status, po.id, router]);
 
   return (
     <div className="flex flex-1 flex-col">

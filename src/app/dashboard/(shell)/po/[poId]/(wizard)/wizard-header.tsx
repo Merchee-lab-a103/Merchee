@@ -317,6 +317,8 @@ function PublishButton() {
         return;
       }
       await publishPo(po.id);
+      // Muat ulang status PO supaya layar "PO sudah dibuka" tidak melihat status Draf lama.
+      reload();
       router.push(`/dashboard/po/${po.id}/dibuka`);
     } catch (e) {
       setSaving(false);
