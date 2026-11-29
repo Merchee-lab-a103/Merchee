@@ -20,6 +20,90 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Deploy produksi
+
+Workflow **Build and deploy** menerbitkan image aplikasi `sha-<commit>` dan
+image migrasi `migrate-sha-<commit>`. Set variabel GitHub Environment
+`NEXT_PUBLIC_APP_URL` ke origin HTTPS tanpa garis miring di akhir. Pakai origin
+yang sama pada file env host dan daftarkan
+`https://<host>/api/auth/callback/google` di Google OAuth.
+
+1. Salin `.env.production.example` ke file host seperti
+   `/etc/merchee/production.env` dengan izin baca terbatas. Isi nilai produksi
+   dan SHA lengkap dari workflow. Temukan volume database yang sedang dipakai
+   dengan `docker inspect <container-db-lama> --format '{{json .Mounts}}'`.
+   Isi `POSTGRES_VOLUME` dengan nama volume pada mount data PostgreSQL dan
+   pertahankan nama role serta database. Konfigurasi `POSTGRES_PASSWORD` hanya
+   menginisialisasi volume kosong. Jika role masih memakai password contoh
+   `db`, rotasi lewat `\password` di sesi `psql` saat maintenance dan perbarui
+   `DATABASE_URL` yang dipakai app, migrator, dan worker.
+2. Gunakan perintah berikut dari checkout rilis. Proxy HTTPS host meneruskan
+   permintaan ke `127.0.0.1:3034`, mempertahankan `Host`, dan meneruskan
+   `X-Forwarded-Proto: https` serta `X-Forwarded-For`. Untuk Nginx, set
+   `client_max_body_size 21m;`.
+
+   ```sh
+   dc() { docker compose --env-file /etc/merchee/production.env -p merchee-production -f compose.production.yml "$@"; }
+   dc config --quiet
+   dc pull
+   ```
+
+3. Sebelum mengganti app, inventarisasi direktori lama dari
+   `MERCHEE_PAYMENT_PROOF_DIR` dan `docker inspect <container-app-lama>` pada
+   host. Tutup trafik agar unggahan berhenti. Simpan backup PostgreSQL
+   (`pg_dump -Fc` dengan role dan database yang sedang dipakai), image rilis
+   lama, serta salinan lengkap direktori bukti. Jika file ada di writable
+   layer, gunakan `docker cp <container-app-lama>:<path-bukti-lama>/. <direktori-backup>`
+   sebelum container dihapus. Struktur backup harus
+   `<direktori-backup>/<orderId>/<key>`. Hentikan app dan PostgreSQL lama
+   sebelum memasang volume PostgreSQL di stack baru.
+4. Siapkan database dan bucket, periksa hasil kedua job, lalu impor bukti
+   sebelum membuka trafik. Salinan bukti harus bisa dibaca oleh user app
+   dalam container. Importer mencocokkan SHA-256 setiap bukti dengan file
+   sumber, memeriksa seluruh referensi database, dan gagal jika file hilang
+   atau checksum berbeda. Menjalankannya ulang memverifikasi objek yang
+   sudah tersimpan.
+
+   ```sh
+   dc up -d migrate storage-init
+   dc wait migrate
+   dc wait storage-init
+   dc ps -a
+   dc logs migrate storage-init
+   dc run --rm --no-deps -v "$PROOF_BACKUP:/legacy-proofs:ro" \
+     app bun /app/import-payment-proofs.js /legacy-proofs
+   dc up -d app
+   ```
+
+   Set `PROOF_BACKUP` ke path absolut direktori backup. Lanjutkan hanya jika
+   kedua job berstatus `Exited (0)` dan importer melaporkan seluruh referensi
+   terverifikasi. Pertahankan project Compose yang sama agar volume RustFS
+   dipakai ulang.
+
+5. Uji login Google lewat HTTPS, unggah dan unggah ulang bukti, buka bukti
+   impor sebagai pembeli dan PIC pemilik, lalu verifikasi penolakan untuk
+   pengguna anonim dan PIC lain. Buka trafik setelah pengujian lolos.
+   Sebelum trafik dibuka, image sebelumnya dan salinan bukti lama dapat
+   dipakai untuk rollback. Setelah RustFS menerima unggahan produksi,
+   gunakan rilis perbaikan yang tetap membaca RustFS.
+
+Di staging, gunakan project Compose, volume PostgreSQL eksternal, dan
+kredensial yang terpisah. Uji kegagalan masing-masing job secara terpisah
+dan pastikan app tertahan. Buat ulang container, periksa data dan bukti,
+lalu uji worker pada PO kedaluwarsa dengan `dc --profile po-close up -d po-close-worker`.
+
+## Worker penutupan PO
+
+Jalankan `bun /app/close-expired-pos.js` sebagai proses terpisah dari image
+aplikasi, dengan `DATABASE_URL` yang sama dan restart otomatis. Worker menutup
+PO kedaluwarsa saat startup dan memeriksa ulang setiap menit. Untuk satu siklus
+di lingkungan lokal, jalankan `bun scripts/close-expired-pos.ts --once`.
+Untuk menguji worker lewat suite integrasi pembeli, set
+`MERCHEE_TEST_PO_WORKER=1` dan gunakan database lokal yang khusus untuk tes.
+
+Aktifkan worker produksi bersama rilis yang menyediakan halaman `/rekap`.
+Dashboard PIC mengalihkan PO yang sudah ditutup ke halaman tersebut.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

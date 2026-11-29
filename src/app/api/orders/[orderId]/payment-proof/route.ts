@@ -6,8 +6,8 @@ import {
   canSubmitPaymentProof,
   paymentProofMaxBytes,
 } from "@/lib/payment-proof";
+import { isProofKey } from "@/lib/payment-proof-reference";
 import {
-  isProofKey,
   readProofImage,
   removeProofImage,
   saveProofImage,
@@ -43,7 +43,7 @@ export async function GET(_req: NextRequest, { params }: ProofContext) {
       orderId,
       order.proofImageUrl,
     );
-    return new Response(new Uint8Array(data), {
+    return new Response(data, {
       headers: {
         "Content-Type": contentType,
         "Content-Length": String(data.length),

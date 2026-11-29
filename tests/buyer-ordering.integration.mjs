@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rmdir, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
 import sharp from "sharp";
@@ -41,11 +43,13 @@ assert(
 const tag = randomUUID().slice(0, 8);
 const ids = {
   owner: `m1-pic-${tag}`,
+  outsider: `m1-other-pic-${tag}`,
   api: `m1-api-${tag}`,
   browser: `m1-web-${tag}`,
 };
 const organizationId = `m1-org-${tag}`;
 const trackingVendorId = `m3-vendor-${tag}`;
+const recapVendorId = `recap-vendor-${tag}`;
 const poIds = [];
 const proofOrderIds = new Set();
 
@@ -99,6 +103,12 @@ async function seed() {
       },
       ...(!fixtureOnly
         ? [
+            {
+              id: ids.outsider,
+              name: "PIC lain",
+              email: `${ids.outsider}@example.invalid`,
+              roles: ["PIC"],
+            },
             {
               id: ids.api,
               name: "Pembeli API",
@@ -185,6 +195,153 @@ async function api(path, session, body, method = "POST") {
     ...(body === undefined ? {} : { method, body: JSON.stringify(body) }),
   });
   return { status: response.status, json: await response.json() };
+}
+
+async function verifyPoClosureAndRecap(expired, open, owner, outsider) {
+  const po = await makePo("recap");
+  const withoutDeadline = await makePo("no-deadline");
+  await prisma.preOrder.update({
+    where: { id: withoutDeadline.id },
+    data: { orderDeadline: null },
+  });
+  const recapPath = `/api/pos/${po.id}/recap/by-product`;
+  const closePath = `/api/pos/${po.id}/close`;
+  const workerEnabled = process.env.MERCHEE_TEST_PO_WORKER === "1";
+  const runWorker = () =>
+    promisify(execFile)(process.execPath, [
+      "scripts/close-expired-pos.ts",
+      "--once",
+    ]);
+
+  assert.equal((await api(recapPath, owner)).status, 409);
+  assert.equal((await api(recapPath, outsider)).status, 403);
+  assert.equal((await api(closePath, outsider, {})).status, 403);
+
+  const pkg = await prisma.package.create({
+    data: { poId: po.id, name: "Paket rekap", packagePrice: 5000 },
+  });
+  const vendor = await prisma.vendor.create({
+    data: { id: recapVendorId, name: "Vendor rekap", category: "Konveksi" },
+  });
+  const shirt = await prisma.product.create({
+    data: {
+      poId: po.id,
+      name: "Kaos rekap",
+      price: 5000,
+      vendorId: vendor.id,
+    },
+  });
+  const order = await prisma.order.create({
+    data: {
+      poId: po.id,
+      buyerId: ids.api,
+      fullName: "Pembeli fixture",
+      totalAmount: 15000,
+      status: "REJECTED",
+      items: {
+        create: [1, 2].map((quantity) => ({
+          productId: shirt.id,
+          packageId: quantity === 1 ? pkg.id : null,
+          quantity,
+          unitPriceSnapshot: 5000,
+          selectedOptions:
+            quantity === 1
+              ? { Ukuran: "L", Lengan: "Pendek" }
+              : { Lengan: "Pendek", Ukuran: "M" },
+        })),
+      },
+    },
+    include: { items: true },
+  });
+  await prisma.orderItem.update({
+    where: { id: order.items.find((line) => line.quantity === 2).id },
+    data: { selectedOptions: { Lengan: "Pendek", Ukuran: "L" } },
+  });
+
+  let manual;
+  if (workerEnabled) {
+    const draft = await makePo("expired-draft");
+    await prisma.preOrder.update({
+      where: { id: draft.id },
+      data: {
+        status: "DRAFT",
+        orderDeadline: expired.orderDeadline,
+        publishedAt: null,
+      },
+    });
+    await prisma.$executeRaw`
+      UPDATE "PreOrder"
+      SET "orderDeadline" = date_trunc('milliseconds', statement_timestamp() AT TIME ZONE 'UTC')
+      WHERE "id" = ${po.id}
+    `;
+    [manual] = await Promise.all([api(closePath, owner, {}), runWorker()]);
+    const expiredDetail = (await api(`/api/pos/${expired.id}`, owner)).json
+      .data;
+    assert.equal(expiredDetail.status, "CLOSED");
+    assert.ok(expiredDetail.closedAt);
+    for (const [fixture, status] of [
+      [open, "OPEN"],
+      [withoutDeadline, "OPEN"],
+      [draft, "DRAFT"],
+    ]) {
+      const row = await prisma.preOrder.findUniqueOrThrow({
+        where: { id: fixture.id },
+      });
+      assert.equal(row.status, status);
+      assert.equal(row.closedAt, null);
+    }
+    await runWorker();
+    assert.equal(
+      (await api(`/api/pos/${expired.id}`, owner)).json.data.closedAt,
+      expiredDetail.closedAt,
+    );
+  } else {
+    manual = await api(closePath, owner, {});
+  }
+  assert.ok(manual.status === 200 || (workerEnabled && manual.status === 409));
+  const closed = (await api(`/api/pos/${po.id}`, owner)).json.data;
+  assert.equal(closed.status, "CLOSED");
+  assert.ok(closed.closedAt);
+  if (manual.status === 200)
+    assert.equal(closed.closedAt, manual.json.data.closedAt);
+  assert.equal(
+    (await api(closePath, owner, {})).json.error.code,
+    "INVALID_STATUS",
+  );
+  assert.equal((await api(recapPath, outsider)).status, 403);
+
+  const recap = await api(recapPath, owner);
+  assert.equal(recap.status, 200);
+  assert.deepEqual(recap.json.data.products, [
+    {
+      productId: shirt.id,
+      name: shirt.name,
+      vendorName: vendor.name,
+      totalQty: 3,
+      variantBreakdown: [
+        { selectedOptions: { Ukuran: "L", Lengan: "Pendek" }, qty: 3 },
+      ],
+    },
+  ]);
+  assert.deepEqual(
+    (await api(`${recapPath}?vendorId=${vendor.id}`, owner)).json.data.products,
+    recap.json.data.products,
+  );
+  assert.deepEqual(
+    (await api(`${recapPath}?vendorId=unassigned`, owner)).json.data.products,
+    [],
+  );
+  const empty = await makePo("empty-recap");
+  assert.equal(
+    (await api(`/api/pos/${empty.id}/close`, owner, {})).status,
+    200,
+  );
+  assert.deepEqual(
+    (await api(`/api/pos/${empty.id}/recap/by-product`, owner)).json.data
+      .products,
+    [],
+  );
+  console.log("PO closure and product recap passed.");
 }
 
 function proofFixture(format) {
@@ -1370,6 +1527,8 @@ try {
     for (const po of [closed, expired]) {
       assert.equal((await post(order, po)).json.error.code, "PO_CLOSED");
     }
+    const outsider = await test.login({ userId: ids.outsider });
+    await verifyPoClosureAndRecap(expired, open, owner, outsider);
 
     const [a, b] = await Promise.all([post(order), post(order)]);
     assert.deepEqual([a.status, b.status].sort(), [200, 201]);
@@ -1497,7 +1656,9 @@ try {
     }
     await prisma.order.deleteMany({ where: { poId: { in: poIds } } });
     await prisma.organization.deleteMany({ where: { id: organizationId } });
-    await prisma.vendor.deleteMany({ where: { id: trackingVendorId } });
+    await prisma.vendor.deleteMany({
+      where: { id: { in: [trackingVendorId, recapVendorId] } },
+    });
     await prisma.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
   }
   await prisma.$disconnect();

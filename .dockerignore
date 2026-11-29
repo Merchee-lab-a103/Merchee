@@ -1,0 +1,7 @@
+.git
+.next
+.devenv
+node_modules
+.env*
+.aws
+*.pem

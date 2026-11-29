@@ -8,31 +8,22 @@ export async function POST(
   { params }: { params: Promise<{ poId: string }> },
 ) {
   const { poId } = await params;
-  const { errorResponse } = await requirePoOwner(poId);
-  if (errorResponse) return errorResponse;
+  const { session, errorResponse } = await requirePoOwner(poId);
+  if (errorResponse || !session) return errorResponse!;
 
-  const po = await prisma.preOrder.findUnique({
-    where: { id: poId },
-    select: { status: true },
+  const closedAt = new Date();
+  const { count } = await prisma.preOrder.updateMany({
+    where: { id: poId, picId: session.user.id, status: "OPEN" },
+    data: { status: "CLOSED", closedAt },
   });
 
-  if (!po) {
-    return fail("PO tidak ditemukan.", 404, "NOT_FOUND");
-  }
-
-  if (po.status !== "OPEN") {
+  if (count === 0) {
     return fail(
       "PO hanya bisa ditutup saat status Dibuka.",
       409,
       "INVALID_STATUS",
     );
   }
-
-  const closedAt = new Date();
-  await prisma.preOrder.update({
-    where: { id: poId },
-    data: { status: "CLOSED", closedAt },
-  });
 
   return ok({ id: poId, status: "CLOSED", closedAt: closedAt.toISOString() });
 }
