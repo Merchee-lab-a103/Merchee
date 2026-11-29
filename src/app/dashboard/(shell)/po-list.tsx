@@ -39,6 +39,13 @@ const statusBadge: Record<
   COMPLETED: { label: "Selesai", variant: "info" },
 };
 
+const stepPath: Record<PoStatus, string> = {
+  DRAFT: "barang",
+  OPEN: "pesanan",
+  CLOSED: "rekap",
+  COMPLETED: "keuangan",
+};
+
 const shortDate = new Intl.DateTimeFormat("id-ID", {
   day: "numeric",
   month: "short",
@@ -169,12 +176,10 @@ function PoCard({ po }: { po: PoListItem }) {
       ]
     : // Jumlah "bukti perlu dicek" belum ada di API.
       [{ value: po.stats.totalOrders, label: "pesanan" }];
-  // Draf lanjut ke langkah wizard pertama yang belum beres. Dibuka/Ditutup ke
-  // Pesanan & bayar (yang Ditutup diteruskan ke Rekap dari sana).
+  // Klik = tahap yang sedang berjalan. Draf: langkah wizard pertama yang belum
+  // beres. Dibuka: Pesanan & bayar. Ditutup: Rekap & kirim. Selesai: Keuangan.
   const base = `/dashboard/po/${po.id}`;
-  const href = `${base}/${
-    draft ? "barang" : po.status === "COMPLETED" ? "dibuka" : "pesanan"
-  }`;
+  const href = `${base}/${stepPath[po.status]}`;
 
   async function openDraft(e: MouseEvent) {
     // Buka di tab baru (Ctrl/Cmd/Shift/klik tengah) tetap pakai href biasa.

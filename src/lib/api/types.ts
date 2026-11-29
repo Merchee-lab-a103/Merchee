@@ -1,4 +1,4 @@
-// Tipe mengikuti response route di `src/app/api/**` (lihat docs/api-map.md).
+// Tipe mengikuti response route di `src/app/api/**`.
 // Tanggal dikirim sebagai string ISO lewat JSON.
 
 import type { Role } from "@/lib/auth-redirect";
@@ -289,3 +289,192 @@ export type UnpaidReminder = {
   /** Pesan yang sama + daftar nama yang belum bayar. */
   bulkReminderTemplate: string;
 };
+
+// Rekap & kirim (tahap 3).
+
+export type RecapVariant = { typeName: string; options: string[] };
+
+/** Satu barang di rekap: total dan jumlah per kombinasi varian. */
+export type RecapProduct = {
+  productId: string;
+  name: string;
+  imageUrl: string | null;
+  vendorName: string | null;
+  vendorSource: string | null;
+  totalQty: number;
+  /** Urutan jenis dan opsi sesuai yang diisi PIC. */
+  variants: RecapVariant[];
+  /** Hanya kombinasi yang jumlahnya > 0. Tanpa varian: satu baris `options: {}`. */
+  breakdown: { options: Record<string, string>; qty: number }[];
+};
+
+/** GET /api/pos/[poId]/recap/by-subsection (item) */
+export type RecapSubsection = {
+  subsectionId: string | null;
+  name: string;
+  buyerCount: number;
+  packageCount: number;
+  products: RecapProduct[];
+};
+
+/** GET /api/pos/[poId]/recap/by-buyer (item) */
+export type RecapBuyer = {
+  orderId: string;
+  buyerName: string;
+  subsectionName: string;
+  status?: OrderStatus;
+  items: {
+    productName: string;
+    packageName: string | null;
+    quantity: number;
+    options: Record<string, string>;
+  }[];
+};
+
+export type VendorBankAccount = {
+  providerCode: string;
+  accountNumber: string;
+  accountName: string;
+};
+
+/** GET /api/pos/[poId]/vendor-orders (item): satu vendor di satu PO. */
+export type VendorOrder = {
+  id: string;
+  vendorName: string;
+  vendorSource: string | null;
+  /** DP_50 = bayar 50% sekarang, FULL = bayar penuh, ONLINE_STORE = dicatat sebagai pembelian. */
+  paymentScheme: "DP_50" | "FULL" | "ONLINE_STORE";
+  sendStatus: "NOT_SENT" | "SENT";
+  sentAt: string | null;
+  paymentStatus: "UNPAID" | "DP_PAID" | "PAID";
+  bankAccount: VendorBankAccount | null;
+  items: {
+    productId: string | null;
+    productName: string;
+    qty: number;
+    costPerPiece: number;
+    subtotal: number;
+  }[];
+  totalCost: number;
+  /** DP_50: 50% dari total; FULL/ONLINE_STORE: total. */
+  payNowAmount: number;
+  proofUrl: string | null;
+};
+
+/** POST /api/pos/[poId]/vendor-orders/[vendorOrderId]/send */
+export type SendVendorOrderBody = {
+  /** Wajib untuk DP_50/FULL. */
+  bankAccount?: VendorBankAccount;
+  proofUrl: string;
+};
+
+// Pembagian (tahap 5) dan halaman HR bidang.
+
+export type Shortage = {
+  productName: string;
+  missingQty: number;
+  note?: string;
+};
+export type DistributionStatus = "READY" | "SHORTAGE" | "COMPLETED";
+
+/** GET /api/pos/[poId]/distribution */
+export type Distribution = {
+  completedSubsections: number;
+  totalSubsections: number;
+  claimedMembers: number;
+  totalMembers: number;
+  subsections: {
+    id: string;
+    name: string;
+    hrName: string;
+    hrWhatsapp: string;
+    /** Untuk link halaman HR (`/hr/{token}`); bisa kosong selama stub. */
+    hrAccessToken: string | null;
+    status: DistributionStatus;
+    shortageCount: number;
+    shortages: Shortage[];
+    claimedCount: number;
+    totalCount: number;
+  }[];
+};
+export type DistributionSubsection = Distribution["subsections"][number];
+
+export type DistributionMember = {
+  orderId: string;
+  buyerName: string;
+  /** Mis. "Kaos L · lengan pendek + tumbler" */
+  packageSummary: string;
+  claimed: boolean;
+};
+
+/** GET /api/pos/[poId]/distribution/subsections/[subsectionId] */
+export type DistributionDetail = {
+  subsectionId: string;
+  name: string;
+  hrName: string;
+  hrWhatsapp: string;
+  shortages: Shortage[];
+  members: DistributionMember[];
+};
+
+/** GET /api/hr/subsections/[accessToken] */
+export type HrSubsection = {
+  organizationName: string | null;
+  poTitle: string;
+  subsectionName: string;
+  picName: string;
+  picWhatsapp: string;
+  distributionDate: string | null;
+  distributionLocation: string | null;
+  receivedConfirmed: boolean;
+  shortages: Shortage[];
+  packageCount: number;
+  /** Jumlah per barang yang harus diterima HR. */
+  products: { name: string; qty: number }[];
+  members: DistributionMember[];
+};
+
+// Keuangan (tahap 6).
+
+/** GET /api/pos/[poId]/finance */
+export type Finance = {
+  /** Pesanan Lunas × harga jual. */
+  totalCashIn: number;
+  /** Jumlah di rekap × modal per pcs; `null` selama ada barang tanpa modal. */
+  totalCashOut: number | null;
+  /** Uang masuk − bayar vendor; `null` selama ada barang tanpa modal. */
+  netProfit: number | null;
+  totalOrders: number;
+  totalSubsections: number;
+  cashInDetails: {
+    itemName: string;
+    soldQty: number;
+    unitPrice: number;
+    total: number;
+  }[];
+  cashOutDetails: {
+    vendorOrderId: string | null;
+    vendorName: string;
+    itemsSummary: string;
+    total: number;
+    /** `UNRECORDED` = belum ada catatan kirim/bayar ke vendor ini (belum dikirim dari Rekap). */
+    status: VendorOrder["paymentStatus"] | "UNRECORDED";
+    proofUrl: string | null;
+  }[];
+  /** Barang yang modal per pcs-nya belum diisi; PO belum bisa diselesaikan. */
+  missingCosts: { productId: string; name: string }[];
+  /** Pembayaran yang belum beres; menyelesaikan PO perlu konfirmasi. */
+  outstandingPayments: {
+    buyers: { unpaid: number; pendingVerification: number; rejected: number };
+    vendors: {
+      id: string;
+      vendorName: string;
+      paymentStatus: VendorOrder["paymentStatus"];
+    }[];
+    missingVendors: string[];
+  };
+};
+
+export type ReportSection =
+  "SUMMARY" | "CASH_IN" | "VENDOR_PAYMENTS" | "ALL_ORDERS";
+export type ReportFormat = "XLSX" | "PDF";

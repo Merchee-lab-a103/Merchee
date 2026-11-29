@@ -1,6 +1,15 @@
-import { apiFetch } from "./client";
+import { ApiError, apiFetch } from "./client";
+import {
+  toDistribution,
+  toDistributionDetail,
+  toHrSubsection,
+  toRecapBuyer,
+  toRecapProduct,
+  toVendorOrders,
+} from "./stub-adapters";
 import type {
   CreatePoBody,
+  Finance,
   Me,
   OrderStatus,
   OrdersSummary,
@@ -20,10 +29,16 @@ import type {
   ProductVendorBody,
   ProofToReview,
   PublishResult,
+  RecapBuyer,
+  ReportFormat,
+  ReportSection,
+  RecapSubsection,
   Schedule,
   ScheduleBody,
   Subsection,
   SubsectionBody,
+  SendVendorOrderBody,
+  Shortage,
   UnpaidReminder,
   UploadResult,
   VerifyOrderBody,
@@ -178,3 +193,135 @@ export const closePo = (poId: string) =>
 /** Gambar bukti transfer; bisa dibuka pembeli dan PIC pemilik PO. */
 export const paymentProofSrc = (orderId: string) =>
   `/api/orders/${encodeURIComponent(orderId)}/payment-proof`;
+
+// Rekap & kirim (tahap 3)
+type Loose = Record<string, unknown>;
+
+/** Data barang ikut diambil untuk foto & urutan varian yang belum dikirim rekap. */
+export async function getRecapByProduct(poId: string) {
+  const [recap, products] = await Promise.all([
+    apiFetch<{ products: Loose[] }>(`${po(poId)}/recap/by-product`),
+    listProducts(poId),
+  ]);
+  return recap.products.map((raw) =>
+    toRecapProduct(
+      raw,
+      products.find((p) => p.id === raw.productId),
+    ),
+  );
+}
+/** Endpoint baru di kontrak; selama belum dibuat BE, request ini 404. */
+export const getRecapBySubsection = (poId: string) =>
+  apiFetch<{ subsections: RecapSubsection[] }>(
+    `${po(poId)}/recap/by-subsection`,
+  ).then((r) => r.subsections);
+export const getRecapByBuyer = (poId: string) =>
+  apiFetch<{ buyers: Loose[] }>(`${po(poId)}/recap/by-buyer`).then(
+    (r): RecapBuyer[] => r.buyers.map(toRecapBuyer),
+  );
+/** File .xlsx; nama file dari header Content-Disposition. */
+export const recapExportUrl = (poId: string) => `${po(poId)}/recap/export`;
+
+export const listVendorOrders = (poId: string) =>
+  apiFetch<unknown>(`${po(poId)}/vendor-orders`).then(toVendorOrders);
+/** 409 `VENDOR_ORDER_INCOMPLETE` kalau bukti/rekening belum ada. */
+export const sendVendorOrder = (
+  poId: string,
+  vendorOrderId: string,
+  body: SendVendorOrderBody,
+) =>
+  apiFetch<{ allVendorsSent: boolean }>(
+    `${po(poId)}/vendor-orders/${encodeURIComponent(vendorOrderId)}/send`,
+    send("POST", body),
+  );
+/** Rincian ukuran untuk satu vendor (Sprint 1: diunduh lalu dikirim PIC sendiri). */
+export const vendorSpecUrl = (poId: string, vendorOrderId: string) =>
+  `${po(poId)}/vendor-orders/${encodeURIComponent(vendorOrderId)}/export-spec`;
+
+// Pembagian (tahap 5).
+const distribution = (poId: string) => `${po(poId)}/distribution`;
+
+export const getDistribution = (poId: string) =>
+  apiFetch<Loose>(distribution(poId)).then(toDistribution);
+export const getDistributionDetail = (poId: string, subsectionId: string) =>
+  apiFetch<Loose>(
+    `${distribution(poId)}/subsections/${encodeURIComponent(subsectionId)}`,
+  ).then(toDistributionDetail);
+/** Centang klaim anggota (bisa dibatalkan). */
+export const setOrderClaim = (
+  poId: string,
+  orderId: string,
+  claimed: boolean,
+) =>
+  apiFetch<{ claimed: boolean }>(
+    `${orders(poId)}/${encodeURIComponent(orderId)}/claim`,
+    send("PATCH", { claimed }),
+  );
+/** "Tandai sudah diambil": bidang jadi Selesai. */
+export const completeSubsection = (poId: string, subsectionId: string) =>
+  apiFetch<{ status: string }>(
+    `${distribution(poId)}/subsections/${encodeURIComponent(subsectionId)}/complete`,
+    send("PATCH"),
+  );
+
+// Halaman HR bidang: akses lewat token unik per bidang, tanpa login.
+const hr = (token: string) =>
+  `/api/hr/subsections/${encodeURIComponent(token)}`;
+
+export const getHrSubsection = (token: string) =>
+  apiFetch<Loose>(hr(token)).then(toHrSubsection);
+export const confirmHrReceipt = (token: string, shortages: Shortage[] = []) =>
+  apiFetch<{ receiptStatus: string }>(
+    `${hr(token)}/confirm-receipt`,
+    send("POST", {
+      status: shortages.length ? "SHORTAGE" : "RECEIVED",
+      shortages,
+    }),
+  );
+export const hrClaimAll = (token: string) =>
+  apiFetch<{ updatedCount: number }>(`${hr(token)}/claim-all`, send("POST"));
+/** Belum ada di BE (lihat catatan API); selama itu request ini 404. */
+export const hrSetClaim = (token: string, orderId: string, claimed: boolean) =>
+  apiFetch<{ claimed: boolean }>(
+    `${hr(token)}/members/${encodeURIComponent(orderId)}/claim`,
+    send("PATCH", { claimed }),
+  );
+
+// Keuangan (tahap 6).
+export const getFinance = (poId: string) =>
+  apiFetch<Finance>(`${po(poId)}/finance`);
+
+/** Laporan keuangan berupa file; satu request, tanpa info progres. */
+export async function exportFinanceReport(
+  poId: string,
+  body: { sections: ReportSection[]; format: ReportFormat },
+  signal?: AbortSignal,
+) {
+  const res = await fetch(`${po(poId)}/finance/export`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    credentials: "same-origin",
+    signal,
+  });
+  if (!res.ok) throw new ApiError(res.status, "EXPORT_FAILED", "Export gagal.");
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const fileName =
+    /filename="?([^";]+)"?/.exec(disposition)?.[1] ??
+    `laporan-keuangan.${body.format === "PDF" ? "pdf" : "xlsx"}`;
+  return { blob: await res.blob(), fileName };
+}
+
+/**
+ * Status PO jadi Selesai; semua halaman PO jadi hanya baca.
+ * 409 `PO_COSTS_MISSING` kalau ada barang tanpa modal, 409
+ * `COMPLETION_CONFIRMATION_REQUIRED` kalau ada pembayaran belum beres dan belum dikonfirmasi.
+ */
+export const completePo = (poId: string, confirmOutstandingPayments: boolean) =>
+  apiFetch<{ status: PoStatus }>(
+    `${po(poId)}/complete`,
+    send("POST", { confirmOutstandingPayments }),
+  );
+/** Salin barang, paket, bidang, dan metode pembayaran ke draf baru (judul & organisasi dari form). */
+export const duplicatePo = (poId: string, body: CreatePoBody) =>
+  apiFetch<{ newPoId: string }>(`${po(poId)}/duplicate`, send("POST", body));

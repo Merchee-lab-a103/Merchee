@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -26,7 +27,9 @@ export default function BuatPoPage() {
           Batal
         </Link>
       </header>
-      <NewPoForm />
+      <Suspense>
+        <NewPoForm />
+      </Suspense>
     </div>
   );
 }
