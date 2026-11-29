@@ -5,6 +5,7 @@ import { requirePoOwner } from "@/lib/auth-session";
 import { poNotEditable } from "@/lib/po-api";
 import { subsectionFields } from "@/lib/po-rules";
 import { prisma } from "@/lib/prisma";
+import { lockPo } from "@/lib/po-lifecycle";
 
 export async function GET(
   _req: NextRequest,
@@ -35,5 +36,11 @@ export async function POST(
   if (!fields)
     return fail("Isi nama bidang, nama HR, dan nomor WhatsApp yang valid.");
 
-  return ok(await prisma.subsection.create({ data: { poId, ...fields } }), 201);
+  return prisma.$transaction(async (tx) => {
+    const current = await lockPo(tx, poId);
+    if (!current) return fail("PO tidak ditemukan.", 404, "NOT_FOUND");
+    if (current.status !== "DRAFT" && current.status !== "OPEN")
+      return poNotEditable();
+    return ok(await tx.subsection.create({ data: { poId, ...fields } }), 201);
+  });
 }

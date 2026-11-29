@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { ok, fail, parseBody } from "@/lib/api-stub";
 import { prisma } from "@/lib/prisma";
 import { requirePoOwner } from "@/lib/auth-session";
+import { lockPo, poCompleted } from "@/lib/po-lifecycle";
 
 export async function PATCH(
   req: NextRequest,
@@ -12,55 +13,51 @@ export async function PATCH(
   if (errorResponse) return errorResponse;
 
   const body = await parseBody<{
-    action: "APPROVE" | "REJECT";
-    rejectionReason?: string;
-  }>(req);
+    action?: unknown;
+    rejectionReason?: unknown;
+  } | null>(req);
+  if (body?.action !== "APPROVE" && body?.action !== "REJECT")
+    return fail("Tindakan verifikasi tidak valid.");
 
-  if (body.action === "REJECT" && !body.rejectionReason?.trim()) {
+  const reason =
+    typeof body.rejectionReason === "string" ? body.rejectionReason.trim() : "";
+  if (body.action === "REJECT" && !reason) {
     return fail("Isi alasan penolakan.");
   }
 
-  // Verify order exists and belongs to this PO
-  const order = await prisma.order.findFirst({
-    where: { id: orderId, poId },
-  });
-
-  if (!order) {
-    return fail("Pesanan tidak ditemukan.", 404, "NOT_FOUND");
-  }
-
-  if (order.status !== "PENDING_VERIFICATION") {
-    return fail(
-      "Pesanan tidak dalam status menunggu verifikasi.",
-      409,
-      "INVALID_STATUS",
-    );
-  }
-
   const newStatus = body.action === "APPROVE" ? "PAID" : "REJECTED";
+  const rejectionReason = newStatus === "REJECTED" ? reason : null;
 
-  await prisma.$transaction(async (tx) => {
-    await tx.order.update({
-      where: { id: orderId },
-      data: {
-        status: newStatus,
-        rejectionReason: body.action === "REJECT" ? body.rejectionReason : null,
-      },
+  return prisma.$transaction(async (tx) => {
+    const po = await lockPo(tx, poId);
+    if (!po) return fail("PO tidak ditemukan.", 404, "NOT_FOUND");
+    if (po.status === "COMPLETED") return poCompleted();
+    const { count } = await tx.order.updateMany({
+      where: { id: orderId, poId, status: "PENDING_VERIFICATION" },
+      data: { status: newStatus, rejectionReason },
     });
+    if (!count) {
+      if (
+        !(await tx.order.findUnique({
+          where: { id: orderId, poId },
+          select: { id: true },
+        }))
+      )
+        return fail("Pesanan tidak ditemukan.", 404, "NOT_FOUND");
+      return fail(
+        "Pesanan tidak dalam status menunggu verifikasi.",
+        409,
+        "INVALID_STATUS",
+      );
+    }
 
     await tx.orderStatusHistory.create({
       data: {
         orderId,
         status: newStatus,
-        note: body.action === "REJECT" ? body.rejectionReason : undefined,
+        note: rejectionReason,
       },
     });
-  });
-
-  return ok({
-    poId,
-    orderId,
-    status: newStatus,
-    rejectionReason: body.action === "REJECT" ? body.rejectionReason : null,
+    return ok({ poId, orderId, status: newStatus, rejectionReason });
   });
 }

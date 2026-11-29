@@ -192,7 +192,7 @@ export type SubsectionBody = {
   hrWhatsapp: string;
 };
 
-/** PUT /api/pos/[poId]/products/[productId]/vendor (stub, tidak tersimpan) */
+/** PUT /api/pos/[poId]/products/[productId]/vendor */
 export type ProductVendorBody = {
   vendorName: string;
   vendorSource: string;
