@@ -1,0 +1,125 @@
+x-rustfs-admin: &rustfs-admin
+  RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?Set the RustFS admin access key}
+  RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?Set the RustFS admin secret key}
+
+x-app-storage: &app-storage
+  MERCHEE_S3_ENDPOINT: http://rustfs:9000
+  MERCHEE_S3_BUCKET: ${MERCHEE_S3_BUCKET:?Set the private RustFS bucket name}
+  MERCHEE_S3_ACCESS_KEY: ${MERCHEE_S3_ACCESS_KEY:?Set the app access key}
+  MERCHEE_S3_SECRET_KEY: ${MERCHEE_S3_SECRET_KEY:?Set the app secret key}
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set the existing PostgreSQL role}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the PostgreSQL role password}
+      POSTGRES_DB: ${POSTGRES_DB:?Set the existing database name}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"',
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  rustfs:
+    image: &rustfs-image rustfs/rustfs:1.0.7
+    restart: unless-stopped
+    user: "10001:10001"
+    environment:
+      <<: *rustfs-admin
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes:
+      - rustfs-data:/data
+    networks: [backend]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "curl",
+          "--fail",
+          "--silent",
+          "http://127.0.0.1:9000/health/ready",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  storage-init:
+    image: *rustfs-image
+    restart: "no"
+    entrypoint: ["/bin/sh", "/usr/local/share/merchee/init-rustfs.sh"]
+    command: []
+    environment:
+      <<: [*rustfs-admin, *app-storage]
+    configs:
+      - source: storage-init
+        target: /usr/local/share/merchee/init-rustfs.sh
+    networks: [backend]
+    depends_on:
+      rustfs:
+        condition: service_healthy
+
+  migrate:
+    image: "${MERCHEE_IMAGE:?Set the registry repository}:migrate-sha-${MERCHEE_COMMIT:?Set the full commit SHA}"
+    restart: "no"
+    environment: &database
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL with host db and port 5432}
+    networks: [backend]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    image: &app-image "${MERCHEE_IMAGE:?Set the registry repository}:sha-${MERCHEE_COMMIT:?Set the full commit SHA}"
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3034:3000"
+    environment:
+      <<: [*database, *app-storage]
+      BETTER_AUTH_URL: ${NEXT_PUBLIC_APP_URL:?Set the HTTPS app origin}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?Set the HTTPS app origin}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set the Better Auth secret}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set the Google OAuth client ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Set the Google OAuth client secret}
+    networks: [backend, egress]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      storage-init:
+        condition: service_completed_successfully
+
+  po-close-worker:
+    image: *app-image
+    profiles: [po-close]
+    restart: unless-stopped
+    command: ["bun", "/app/close-expired-pos.js"]
+    environment: *database
+    networks: [backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+networks:
+  backend:
+    internal: true
+  egress: {}
+
+volumes:
+  postgres-data:
+    external: true
+    name: ${POSTGRES_VOLUME:?Set the existing PostgreSQL volume name}
+  rustfs-data: {}
+
+configs:
+  storage-init:
+    file: ./scripts/init-rustfs.sh
