@@ -88,7 +88,7 @@ export function RecapPage() {
 
   // PO Selesai: hanya baca (tanpa kirim, upload, dan ubah rekening).
   const readOnly = po.status === "COMPLETED";
-  const vendorOrders = vendors.data ?? [];
+  const vendorOrders = vendors.data?.orders ?? [];
   // WBS: tombol utama mengirim ke vendor pertama yang belum dikirim.
   const next = vendorOrders.find(
     (v) => v.sendStatus === "NOT_SENT" && v.paymentScheme !== "ONLINE_STORE",
@@ -103,7 +103,7 @@ export function RecapPage() {
     const { bankAccount, proofUrl } = withDraft(vo, drafts[vo.id]);
     setSendingId(vo.id);
     try {
-      await sendVendorOrder(po.id, vo.id, {
+      const result = await sendVendorOrder(po.id, vo.id, {
         bankAccount: bankAccount ?? undefined,
         proofUrl: proofUrl!,
       });
@@ -115,7 +115,7 @@ export function RecapPage() {
       else {
         // Sprint 1: vendor belum punya akun, rincian ukuran dikirim PIC sendiri.
         downloadUrl(vendorSpecUrl(po.id, vo.id));
-        setSent({ vo, at: new Date().toISOString() });
+        setSent({ vo, at: result.sentAt });
       }
       vendors.reload();
     } catch (e) {
@@ -154,7 +154,10 @@ export function RecapPage() {
   const products = byProduct.data ?? [];
   const vendorChips = countByVendor(products);
   const filter = (list: RecapProduct[]) =>
-    vendor ? list.filter((p) => (p.vendorName ?? NO_VENDOR) === vendor) : list;
+    vendor ? list.filter((p) => recapVendorKey(p) === vendor) : list;
+  const matchingProductIds = vendor
+    ? new Set(filter(products).map((p) => p.productId))
+    : null;
 
   return (
     <div className="flex flex-1 flex-col gap-3.5 pb-24 md:gap-5 md:pb-0">
@@ -163,6 +166,23 @@ export function RecapPage() {
         paid={summary.data?.counts.PAID}
         action={!readOnly && sendButton("md:h-12")}
       />
+
+      {vendors.data?.missingAssignment && (
+        <p className="text-warning">
+          Isi vendor dan modal barang di halaman Keuangan sebelum mengirim semua
+          pesanan.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-3">
+        {vendorOrders.some((vendor) => vendor.sendStatus === "SENT") && (
+          <Link className="underline" href={`${base}/produksi`}>
+            Buka Produksi
+          </Link>
+        )}
+        <Link className="underline" href={`${base}/keuangan`}>
+          Buka Keuangan
+        </Link>
+      </div>
 
       {!readOnly && (unpaid > 0 || pending > 0) && (
         <Banner
@@ -196,16 +216,16 @@ export function RecapPage() {
           ))}
         </nav>
         {/* Hi-fi 30: filter vendor hanya di desktop. */}
-        {tab !== "buyer" && vendorChips.length > 1 && (
+        {vendorChips.length > 1 && (
           <div className="hidden flex-wrap justify-end gap-2 md:flex">
             <VendorChip active={!vendor} onClick={() => setVendor(null)}>
               Semua vendor
             </VendorChip>
-            {vendorChips.map(([name, count]) => (
+            {vendorChips.map(([key, { name, count }]) => (
               <VendorChip
-                key={name}
-                active={vendor === name}
-                onClick={() => setVendor(name)}
+                key={key}
+                active={vendor === key}
+                onClick={() => setVendor(key)}
               >
                 {name}{" "}
                 <span className="text-foreground-secondary font-semibold">
@@ -232,7 +252,9 @@ export function RecapPage() {
               <ProductRecapList products={filter(products)} />
             ))}
           {tab === "subsection" && <SubsectionTab filter={filter} />}
-          {tab === "buyer" && <BuyerTab />}
+          {tab === "buyer" && (
+            <BuyerTab matchingProductIds={matchingProductIds} />
+          )}
         </div>
 
         {vendors.error ? (
@@ -272,11 +294,28 @@ export function RecapPage() {
   );
 }
 
+function recapVendorKey(product: RecapProduct) {
+  return (
+    product.vendorId ??
+    JSON.stringify([
+      product.vendorName?.trim().toLowerCase(),
+      product.vendorSource?.trim().toLowerCase(),
+    ])
+  );
+}
+
 function countByVendor(products: RecapProduct[]) {
-  const counts = new Map<string, number>();
+  const counts = new Map<string, { name: string; count: number }>();
   for (const p of products) {
-    const name = p.vendorName ?? NO_VENDOR;
-    counts.set(name, (counts.get(name) ?? 0) + 1);
+    const key = recapVendorKey(p);
+    const row = counts.get(key) ?? {
+      name: p.vendorName
+        ? [p.vendorName, p.vendorSource].filter(Boolean).join(" · ")
+        : NO_VENDOR,
+      count: 0,
+    };
+    row.count++;
+    counts.set(key, row);
   }
   return [...counts];
 }
@@ -525,7 +564,11 @@ function itemsText(items: RecapBuyer["items"]) {
   ].join(" · ");
 }
 
-function BuyerTab() {
+function BuyerTab({
+  matchingProductIds,
+}: {
+  matchingProductIds: Set<string> | null;
+}) {
   const { po } = usePo();
   const { data, error, reload } = useApi(`recap-buyer:${po.id}`, () =>
     getRecapByBuyer(po.id),
@@ -538,9 +581,19 @@ function BuyerTab() {
   if (!data) return <ListSkeleton />;
 
   const q = search.trim().toLowerCase();
-  const buyers = data.filter(
-    (b) => !q || b.buyerName.toLowerCase().includes(q),
-  );
+  const buyers = data
+    .filter((b) => !q || b.buyerName.toLowerCase().includes(q))
+    .map((b) =>
+      matchingProductIds
+        ? {
+            ...b,
+            items: b.items.filter((item) =>
+              matchingProductIds.has(item.productId),
+            ),
+          }
+        : b,
+    )
+    .filter((b) => !matchingProductIds || b.items.length > 0);
   return (
     <section className="md:bg-card md:shadow-card flex flex-col gap-3 md:gap-0 md:overflow-hidden md:rounded-xl md:border">
       <div className="relative md:m-4.5 md:w-84">

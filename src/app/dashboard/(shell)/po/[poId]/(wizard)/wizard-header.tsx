@@ -30,7 +30,6 @@ import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 
 import { usePo } from "../po-context";
-import { useVendors } from "./vendor-context";
 
 const steps = [
   { slug: "barang", tab: "Barang", short: "Barang", next: "Lanjut ke paket →" },
@@ -288,7 +287,6 @@ export function WizardHeader() {
 
 function PublishButton() {
   const { po, reload } = usePo();
-  const { vendors } = useVendors();
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   // Yang kurang menurut server; tombol nonaktif sampai semuanya terisi.
@@ -306,10 +304,9 @@ function PublishButton() {
         router.push(`/dashboard/po/${po.id}/${steps[incomplete.index].slug}`);
         return;
       }
-      // Modal per pcs wajib (WBS). Data vendor belum tersimpan di server,
-      // jadi dicek dari isian di layar.
+      // Modal per pcs wajib.
       const products = await listProducts(po.id);
-      if (products.some((p) => !vendors[p.id]?.costPerPiece)) {
+      if (products.some((p) => !p.costPerPiece || !p.vendorName)) {
         setSaving(false);
         toastIncomplete(steps.length - 1, [
           "Isi vendor dan modal per pcs untuk semua barang.",

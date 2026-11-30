@@ -550,7 +550,11 @@ function DetailPanel({
                             claimed ? "font-bold" : "text-foreground-secondary",
                           )}
                         >
-                          {claimed ? "Sudah" : "Belum"}
+                          {claimed
+                            ? "Sudah"
+                            : m.claimable
+                              ? "Belum"
+                              : "Belum lunas"}
                         </span>
                         <ClaimCheckbox
                           checked={claimed}

@@ -1,14 +1,11 @@
 import { ApiError, apiFetch } from "./client";
-import {
-  toDistribution,
-  toDistributionDetail,
-  toHrSubsection,
-  toRecapBuyer,
-  toRecapProduct,
-  toVendorOrders,
-} from "./stub-adapters";
+import { toRecapProduct } from "./recap-adapter";
 import type {
   CreatePoBody,
+  ArrivalInput,
+  Distribution,
+  DistributionDetail,
+  HrSubsection,
   Finance,
   Me,
   OrderStatus,
@@ -28,6 +25,7 @@ import type {
   ProductBody,
   ProductVendorBody,
   ProofToReview,
+  Production,
   PublishResult,
   RecapBuyer,
   ReportFormat,
@@ -42,6 +40,7 @@ import type {
   UnpaidReminder,
   UploadResult,
   VerifyOrderBody,
+  VendorOrder,
 } from "./types";
 
 const send = (method: string, body?: unknown): RequestInit => ({
@@ -154,9 +153,15 @@ export const listPaymentProviders = () =>
 export const publishPo = (poId: string) =>
   apiFetch<PublishResult>(`${po(poId)}/publish`, send("POST"));
 
-export function uploadFile(file: File) {
+export function uploadFile(
+  file: File,
+  poId: string,
+  kind: "PRODUCT_IMAGE" | "DESIGN" | "VENDOR_PROOF",
+) {
   const body = new FormData();
   body.append("file", file);
+  body.append("poId", poId);
+  body.append("kind", kind);
   return apiFetch<UploadResult>("/api/uploads", { method: "POST", body });
 }
 
@@ -210,27 +215,28 @@ export async function getRecapByProduct(poId: string) {
     ),
   );
 }
-/** Endpoint baru di kontrak; selama belum dibuat BE, request ini 404. */
 export const getRecapBySubsection = (poId: string) =>
   apiFetch<{ subsections: RecapSubsection[] }>(
     `${po(poId)}/recap/by-subsection`,
   ).then((r) => r.subsections);
 export const getRecapByBuyer = (poId: string) =>
-  apiFetch<{ buyers: Loose[] }>(`${po(poId)}/recap/by-buyer`).then(
-    (r): RecapBuyer[] => r.buyers.map(toRecapBuyer),
+  apiFetch<{ buyers: RecapBuyer[] }>(`${po(poId)}/recap/by-buyer`).then(
+    (r) => r.buyers,
   );
 /** File .xlsx; nama file dari header Content-Disposition. */
 export const recapExportUrl = (poId: string) => `${po(poId)}/recap/export`;
 
 export const listVendorOrders = (poId: string) =>
-  apiFetch<unknown>(`${po(poId)}/vendor-orders`).then(toVendorOrders);
+  apiFetch<{ orders: VendorOrder[]; missingAssignment: boolean }>(
+    `${po(poId)}/vendor-orders`,
+  );
 /** 409 `VENDOR_ORDER_INCOMPLETE` kalau bukti/rekening belum ada. */
 export const sendVendorOrder = (
   poId: string,
   vendorOrderId: string,
   body: SendVendorOrderBody,
 ) =>
-  apiFetch<{ allVendorsSent: boolean }>(
+  apiFetch<{ allVendorsSent: boolean; sentAt: string }>(
     `${po(poId)}/vendor-orders/${encodeURIComponent(vendorOrderId)}/send`,
     send("POST", body),
   );
@@ -238,15 +244,37 @@ export const sendVendorOrder = (
 export const vendorSpecUrl = (poId: string, vendorOrderId: string) =>
   `${po(poId)}/vendor-orders/${encodeURIComponent(vendorOrderId)}/export-spec`;
 
+export const getProduction = (poId: string) =>
+  apiFetch<Production>(`${po(poId)}/production`);
+export const startProduction = (poId: string, estimatedArrivalDate?: string) =>
+  apiFetch<Pick<Production, "productionStartedAt" | "estimatedArrivalDate">>(
+    `${po(poId)}/production`,
+    send("POST", { estimatedArrivalDate }),
+  );
+export const recordArrivals = (poId: string, items: ArrivalInput[]) =>
+  apiFetch<{ allArrived: boolean }>(
+    `${po(poId)}/arrivals`,
+    send("POST", { items }),
+  );
+export const payVendor = (
+  poId: string,
+  vendorId: string,
+  finalProofUrl: string,
+) =>
+  apiFetch(
+    `${po(poId)}/vendor-orders/${encodeURIComponent(vendorId)}/final-payment`,
+    send("POST", { finalProofUrl }),
+  );
+
 // Pembagian (tahap 5).
 const distribution = (poId: string) => `${po(poId)}/distribution`;
 
 export const getDistribution = (poId: string) =>
-  apiFetch<Loose>(distribution(poId)).then(toDistribution);
+  apiFetch<Distribution>(distribution(poId));
 export const getDistributionDetail = (poId: string, subsectionId: string) =>
-  apiFetch<Loose>(
+  apiFetch<DistributionDetail>(
     `${distribution(poId)}/subsections/${encodeURIComponent(subsectionId)}`,
-  ).then(toDistributionDetail);
+  );
 /** Centang klaim anggota (bisa dibatalkan). */
 export const setOrderClaim = (
   poId: string,
@@ -269,7 +297,7 @@ const hr = (token: string) =>
   `/api/hr/subsections/${encodeURIComponent(token)}`;
 
 export const getHrSubsection = (token: string) =>
-  apiFetch<Loose>(hr(token)).then(toHrSubsection);
+  apiFetch<HrSubsection>(hr(token));
 export const confirmHrReceipt = (token: string, shortages: Shortage[] = []) =>
   apiFetch<{ receiptStatus: string }>(
     `${hr(token)}/confirm-receipt`,
@@ -280,7 +308,6 @@ export const confirmHrReceipt = (token: string, shortages: Shortage[] = []) =>
   );
 export const hrClaimAll = (token: string) =>
   apiFetch<{ updatedCount: number }>(`${hr(token)}/claim-all`, send("POST"));
-/** Belum ada di BE (lihat catatan API); selama itu request ini 404. */
 export const hrSetClaim = (token: string, orderId: string, claimed: boolean) =>
   apiFetch<{ claimed: boolean }>(
     `${hr(token)}/members/${encodeURIComponent(orderId)}/claim`,

@@ -20,6 +20,7 @@ type Form = {
   sizeChange: string;
   distribution: string;
   location: string;
+  picWhatsapp: string;
 };
 
 export function ScheduleCard() {
@@ -29,6 +30,7 @@ export function ScheduleCard() {
     sizeChange: toLocalInput(po.schedule.sizeChangeDeadline),
     distribution: toLocalInput(po.schedule.distributionDate, false),
     location: po.schedule.distributionLocation ?? "",
+    picWhatsapp: po.schedule.picWhatsapp ?? "",
   }));
   // onClose dipanggil tepat setelah onChange, jadi simpan pakai nilai terbaru di ref.
   const latest = useRef(form);
@@ -55,6 +57,7 @@ export function ScheduleCard() {
           ? fromLocalInput(next.distribution)
           : null,
         distributionLocation: next.location.trim() || null,
+        picWhatsapp: next.picWhatsapp.trim() || null,
       });
       setServerError(null);
       reload();
@@ -76,6 +79,16 @@ export function ScheduleCard() {
   return (
     <Card className="gap-3.5 p-4 md:gap-4 md:p-5.75">
       <h2 className="text-h5 md:text-h4">Tanggal</h2>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="pic-whatsapp">WhatsApp PIC untuk HR</Label>
+        <Input
+          id="pic-whatsapp"
+          type="tel"
+          value={form.picWhatsapp}
+          onChange={(e) => setForm({ picWhatsapp: e.target.value })}
+          onBlur={save}
+        />
+      </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="order-deadline" required>
           Batas pesan &amp; bayar

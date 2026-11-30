@@ -18,6 +18,7 @@ async function closeExpiredPos() {
   const { rowCount } = await pool.query(`
     UPDATE ${table}
     SET "status" = 'CLOSED',
+        "currentStep" = 3,
         "closedAt" = statement_timestamp() AT TIME ZONE 'UTC',
         "updatedAt" = statement_timestamp() AT TIME ZONE 'UTC'
     WHERE "status" = 'OPEN'

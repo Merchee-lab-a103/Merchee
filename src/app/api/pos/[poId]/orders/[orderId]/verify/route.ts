@@ -3,6 +3,8 @@ import { ok, fail, parseBody } from "@/lib/api-stub";
 import { prisma } from "@/lib/prisma";
 import { requirePoOwner } from "@/lib/auth-session";
 import { lockPo, poCompleted } from "@/lib/po-lifecycle";
+import { requireSameOrigin } from "@/lib/po-workflow";
+import type { OrderStatus } from "@prisma/client";
 
 export async function PATCH(
   req: NextRequest,
@@ -11,6 +13,8 @@ export async function PATCH(
   const { poId, orderId } = await params;
   const { errorResponse } = await requirePoOwner(poId);
   if (errorResponse) return errorResponse;
+  const forbidden = requireSameOrigin(req);
+  if (forbidden) return forbidden;
 
   const body = await parseBody<{
     action?: unknown;
@@ -32,9 +36,20 @@ export async function PATCH(
     const po = await lockPo(tx, poId);
     if (!po) return fail("PO tidak ditemukan.", 404, "NOT_FOUND");
     if (po.status === "COMPLETED") return poCompleted();
+    const state = await tx.preOrder.findUniqueOrThrow({
+      where: { id: poId },
+      select: { currentStep: true, productionStartedAt: true },
+    });
+    const history: OrderStatus[] = [newStatus];
+    if (newStatus === "PAID" && po.status === "CLOSED") {
+      if (state.currentStep >= 4) history.push("SENT_TO_VENDOR");
+      if (state.productionStartedAt) history.push("IN_PRODUCTION");
+      if (state.currentStep >= 5) history.push("READY_FOR_PICKUP");
+    }
+    const status = history.at(-1)!;
     const { count } = await tx.order.updateMany({
       where: { id: orderId, poId, status: "PENDING_VERIFICATION" },
-      data: { status: newStatus, rejectionReason },
+      data: { status, rejectionReason },
     });
     if (!count) {
       if (
@@ -51,13 +66,13 @@ export async function PATCH(
       );
     }
 
-    await tx.orderStatusHistory.create({
-      data: {
+    await tx.orderStatusHistory.createMany({
+      data: history.map((entry) => ({
         orderId,
-        status: newStatus,
+        status: entry,
         note: rejectionReason,
-      },
+      })),
     });
-    return ok({ poId, orderId, status: newStatus, rejectionReason });
+    return ok({ poId, orderId, status, rejectionReason });
   });
 }

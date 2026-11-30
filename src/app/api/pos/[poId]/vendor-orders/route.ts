@@ -1,23 +1,18 @@
-import { NextRequest } from "next/server";
 import { ok } from "@/lib/api-stub";
+import { requirePoOwner } from "@/lib/auth-session";
+import { invalidStage } from "@/lib/po-workflow";
+import { prisma } from "@/lib/prisma";
+import { getVendorOrders } from "@/lib/vendor-orders";
 
 export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ poId: string }> },
+  _req: Request,
+  { params }: RouteContext<"/api/pos/[poId]/vendor-orders">,
 ) {
   const { poId } = await params;
-  return ok([
-    {
-      id: "vo_01",
-      poId,
-      vendorName: "Konveksi Sinar Jaya",
-      vendorType: "MAIN_VENDOR",
-      sendStatus: "NOT_SENT",
-      paymentStatus: "UNPAID",
-      bankAccount: "BCA 1234567890 a.n. Sinar Jaya",
-      totalCost: 7380000,
-      dpAmount: 3690000,
-      items: [{ productName: "Kaos Panitia", qty: 164, costPerPiece: 45000 }],
-    },
-  ]);
+  const { po, errorResponse } = await requirePoOwner(poId);
+  if (!po) return errorResponse;
+  if (po.status !== "CLOSED" && po.status !== "COMPLETED")
+    return invalidStage();
+  const { result, missingAssignment } = await getVendorOrders(prisma, poId);
+  return ok({ orders: result.map(({ view }) => view), missingAssignment });
 }

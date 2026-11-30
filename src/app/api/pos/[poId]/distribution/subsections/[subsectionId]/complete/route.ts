@@ -1,10 +1,17 @@
-import { NextRequest } from "next/server";
-import { ok } from "@/lib/api-stub";
+import { requirePoOwner } from "@/lib/auth-session";
+import { requireSameOrigin } from "@/lib/po-workflow";
+import { recordReceipt } from "@/lib/distribution";
 
 export async function PATCH(
-  _req: NextRequest,
-  { params }: { params: Promise<{ poId: string; subsectionId: string }> },
+  req: Request,
+  {
+    params,
+  }: RouteContext<"/api/pos/[poId]/distribution/subsections/[subsectionId]/complete">,
 ) {
   const { poId, subsectionId } = await params;
-  return ok({ poId, subsectionId, status: "COMPLETED" });
+  const { errorResponse } = await requirePoOwner(poId);
+  if (errorResponse) return errorResponse;
+  const forbidden = requireSameOrigin(req);
+  if (forbidden) return forbidden;
+  return recordReceipt({ poId, subsectionId });
 }
