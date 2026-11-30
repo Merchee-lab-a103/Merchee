@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { LoadError } from "@/components/load-failed";
-import { PhaseSteps } from "@/components/phase-steps";
+import { PhaseSteps, phaseHrefs } from "@/components/phase-steps";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -70,17 +70,7 @@ export function ProductionPage() {
   return (
     <div className="flex flex-col gap-5 pb-10">
       <h1 className="text-h2">{po.title}</h1>
-      <PhaseSteps
-        current={4}
-        hrefs={[
-          undefined,
-          `${base}/pesanan`,
-          `${base}/rekap`,
-          undefined,
-          ready ? `${base}/pembagian` : undefined,
-          `${base}/keuangan`,
-        ]}
-      />
+      <PhaseSteps current={5} hrefs={phaseHrefs(po.id)} />
       {error && (
         <p role="alert" className="text-destructive">
           {error}
@@ -120,8 +110,8 @@ export function ProductionPage() {
               : "Catat pengiriman untuk semua vendor sebelum memulai produksi."}
           </p>
         )}
-        <Link className="underline" href={`${base}/rekap`}>
-          Lihat rekap &amp; kirim
+        <Link className="underline" href={`${base}/bayar-vendor`}>
+          Lihat bayar vendor
         </Link>
       </Card>
       {(["Pembayaran vendor", "Toko online"] as const).map((group) => {

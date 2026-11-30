@@ -7,7 +7,7 @@ import { CheckIcon, EllipsisIcon, MailIcon, SearchIcon } from "lucide-react";
 
 import { BottomBar } from "@/components/bottom-bar";
 import { LoadError } from "@/components/load-failed";
-import { PhaseSteps } from "@/components/phase-steps";
+import { PhaseSteps, phaseHrefs } from "@/components/phase-steps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
@@ -222,7 +222,7 @@ export function OrdersDashboard() {
             render={<Link href={`${base}/rekap`} />}
             className="w-full"
           >
-            Lanjut ke rekap &amp; kirim →
+            Lanjut ke rekap →
           </Button>
         </BottomBar>
       ) : (
@@ -287,11 +287,7 @@ function Header({
     ? Math.ceil((new Date(po.orderDeadline).getTime() - now) / DAY)
     : null;
   const copyLink = () => copyText(url, "Link berhasil disalin");
-  const steps = [
-    undefined,
-    `${base}/pesanan`,
-    closed ? `${base}/rekap` : undefined,
-  ];
+  const steps = phaseHrefs(po.id);
 
   return (
     <header className="flex flex-col gap-3 md:gap-5">
@@ -336,12 +332,12 @@ function Header({
               render={<Link href={`${base}/rekap`} />}
               className="md:h-12"
             >
-              Lanjut ke rekap &amp; kirim →
+              Lanjut ke rekap →
             </Button>
           ) : empty ? (
             // belum ada pesanan, tombol lanjut belum bisa dipakai.
             <Button size="lg" disabled className="md:h-12">
-              Lanjut ke rekap &amp; kirim →
+              Lanjut ke rekap →
             </Button>
           ) : (
             <>
@@ -715,8 +711,7 @@ function ChipButton({
       onClick={onClick}
       className={cn(
         "text-body-sm focus-visible:ring-ring inline-flex h-9.5 shrink-0 items-center gap-1.5 rounded-full px-3.5 font-bold whitespace-nowrap outline-none focus-visible:ring-4",
-        className,
-        active && "bg-foreground text-primary-foreground",
+        active ? "bg-foreground text-primary-foreground" : className,
       )}
     >
       {children}

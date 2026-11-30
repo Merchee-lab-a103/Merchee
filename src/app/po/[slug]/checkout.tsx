@@ -16,6 +16,7 @@ import { rupiah, shortDateTime } from "@/lib/format";
 
 import {
   BuyerBrand,
+  BuyerSteps,
   BuyerColumns,
   OrderSummary,
   summaryOptions,
@@ -222,9 +223,10 @@ export function Checkout({
     }
   }
 
-  const summary = (
+  const summary = (title: string, plain = false) => (
     <OrderSummary
-      title="Pesanan"
+      title={title}
+      plain={plain}
       packages={
         selectedPackage
           ? [
@@ -275,19 +277,17 @@ export function Checkout({
           >
             <ArrowLeftIcon aria-hidden="true" /> Kembali
           </Button>
-          <div
-            aria-label="Langkah 2 dari 3"
-            role="img"
-            className="mb-3 flex gap-1.5 lg:max-w-64"
-          >
-            <span className="bg-primary h-1 flex-1 rounded-full" />
-            <span className="bg-primary h-1 flex-1 rounded-full" />
-            <span className="bg-border h-1 flex-1 rounded-full" />
+          <div className="lg:hidden">
+            <BuyerSteps current={2} />
           </div>
           <h1 className="text-h1-mobile lg:text-h1">Data kamu</h1>
+          <div className="hidden lg:block">
+            <BuyerSteps current={2} />
+          </div>
         </div>
         <BuyerColumns>
           <Card className="gap-3 p-4 lg:gap-5 lg:p-6">
+            <h2 className="text-h5 hidden lg:block">Data pemesan</h2>
             <Field>
               <FieldLabel htmlFor="buyer-full-name">Nama lengkap</FieldLabel>
               <Input
@@ -353,12 +353,12 @@ export function Checkout({
             </Field>
           </Card>
           <aside className="space-y-4 lg:sticky lg:top-8">
-            {summary}
+            <div className="lg:hidden">{summary("Pesanan")}</div>
             {error &&
               !["INVALID_NAME", "INVALID_SUBSECTION"].includes(error.code) && (
                 <FieldError>{error.message}</FieldError>
               )}
-            <TotalBar total={total}>
+            <TotalBar total={total} summary={summary("Pesanan", true)}>
               <Button
                 type="submit"
                 size="lg"
@@ -377,10 +377,13 @@ export function Checkout({
   return (
     <div className="space-y-4 pb-24 lg:space-y-6 lg:pb-0">
       <header className="space-y-1.5">
-        <BuyerBrand>{catalog.organization.name}</BuyerBrand>
+        <BuyerBrand className="lg:hidden">
+          {catalog.organization.name}
+        </BuyerBrand>
         <h1 className="text-h1-mobile lg:text-h1">Pesan merch staff</h1>
         <p className="text-body-sm text-foreground-secondary wrap-break-word">
-          {catalog.title}
+          {/* Desktop: nama PO sudah ada di header atas. */}
+          <span className="lg:hidden">{catalog.title}</span>
           <span className="block">
             Tutup <strong>{shortDateTime(catalog.orderDeadline!)}</strong> ·{" "}
             {daysLeft} hari lagi
@@ -390,62 +393,70 @@ export function Checkout({
       <BuyerColumns>
         <div className="min-w-0 space-y-4 lg:space-y-6">
           {catalog.packages.map((pkg) => (
-            <Card key={pkg.id} className="gap-3 p-3 lg:p-5">
+            <Card key={pkg.id} className="gap-3 p-3 lg:gap-5 lg:p-7">
               <ProductThumb
                 src={pkg.imageUrl}
                 className="aspect-[2/1] h-auto max-h-62.5 w-full rounded-lg"
               />
-              <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                <h2 className="text-h5 min-w-0 wrap-break-word">{pkg.name}</h2>
-                <p className="text-h5 text-accent-foreground">
-                  {rupiah(pkg.packagePrice)}
-                </p>
+              <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
+                <div className="flex flex-col gap-3 lg:gap-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 lg:contents">
+                    <h2 className="text-h5 lg:text-h4 min-w-0 wrap-break-word">
+                      {pkg.name}
+                    </h2>
+                    <p className="text-h5 text-accent-foreground lg:text-h3 lg:order-last">
+                      {rupiah(pkg.packagePrice)}
+                    </p>
+                  </div>
+                  <p className="text-body-sm text-muted-foreground -mt-2 lg:mt-0">
+                    {pkg.items
+                      .map(({ product, quantity }) =>
+                        quantity > 1
+                          ? `${product.name} × ${quantity}`
+                          : product.name,
+                      )
+                      .join(" + ")}
+                  </p>
+                </div>
+                <div className="flex flex-col gap-3">
+                  {pkg.id === packageId &&
+                    pkg.items.map(({ id, product }) => (
+                      <VariantPicker
+                        key={id}
+                        product={product}
+                        group={id}
+                        showProductName
+                        selected={packageOptions[id] ?? {}}
+                        onChange={(typeName, value) =>
+                          setPackageOptions((current) => ({
+                            ...current,
+                            [id]: { ...current[id], [typeName]: value },
+                          }))
+                        }
+                      />
+                    ))}
+                  <Button
+                    size="md"
+                    variant="outline"
+                    disabled={!pkg.selectable}
+                    onClick={() => {
+                      setPackageId(pkg.id === packageId ? null : pkg.id);
+                      setPackageOptions({});
+                    }}
+                  >
+                    {pkg.id === packageId ? "Hapus paket" : "Pilih paket"}
+                  </Button>
+                  {!pkg.selectable && (
+                    <p className="text-body-sm text-muted-foreground">
+                      Pilihan varian paket ini belum tersedia.
+                    </p>
+                  )}
+                </div>
               </div>
-              <p className="text-body-sm text-muted-foreground -mt-2">
-                {pkg.items
-                  .map(({ product, quantity }) =>
-                    quantity > 1
-                      ? `${product.name} × ${quantity}`
-                      : product.name,
-                  )
-                  .join(" + ")}
-              </p>
-              {pkg.id === packageId &&
-                pkg.items.map(({ id, product }) => (
-                  <VariantPicker
-                    key={id}
-                    product={product}
-                    group={id}
-                    showProductName
-                    selected={packageOptions[id] ?? {}}
-                    onChange={(typeName, value) =>
-                      setPackageOptions((current) => ({
-                        ...current,
-                        [id]: { ...current[id], [typeName]: value },
-                      }))
-                    }
-                  />
-                ))}
-              <Button
-                size="md"
-                variant="outline"
-                disabled={!pkg.selectable}
-                onClick={() => {
-                  setPackageId(pkg.id === packageId ? null : pkg.id);
-                  setPackageOptions({});
-                }}
-              >
-                {pkg.id === packageId ? "Hapus paket" : "Pilih paket"}
-              </Button>
-              {!pkg.selectable && (
-                <p className="text-body-sm text-muted-foreground">
-                  Pilihan varian paket ini belum tersedia.
-                </p>
-              )}
             </Card>
           ))}
-          <section className="space-y-2 xl:grid xl:grid-cols-2 xl:gap-3 xl:space-y-0">
-            <h2 className="text-title xl:col-span-2">Beli satuan</h2>
+          <section className="space-y-2 lg:space-y-3">
+            <h2 className="text-title">Beli satuan</h2>
             {!catalog.products.length && (
               <p className="text-body-sm text-muted-foreground">
                 Belum ada merch untuk dipesan.
@@ -455,7 +466,10 @@ export function Checkout({
               const lines = items[product.id] ?? [];
               const hasVariants = product.variants.length > 0;
               return (
-                <Card key={product.id} className="gap-2 rounded-lg p-2.5">
+                <Card
+                  key={product.id}
+                  className="gap-2 rounded-lg p-2.5 lg:rounded-xl lg:p-4"
+                >
                   <div className="flex items-center gap-2.5">
                     <ProductThumb src={product.imageUrl} />
                     <div className="min-w-0 flex-1">
@@ -540,11 +554,8 @@ export function Checkout({
             })}
           </section>
         </div>
-        <aside className="lg:sticky lg:top-8 lg:space-y-4">
-          {(selectedPackage || standalone.length > 0) && (
-            <div className="hidden lg:block">{summary}</div>
-          )}
-          <TotalBar total={total}>
+        <aside className="lg:sticky lg:top-8">
+          <TotalBar total={total} summary={summary("Pesanan kamu", true)}>
             <Button
               size="lg"
               className="min-w-0 flex-1 lg:h-12 lg:flex-none lg:py-0"

@@ -7,14 +7,30 @@ import { cn } from "@/lib/utils";
 export const phases = [
   "Atur produk",
   "Pesanan & bayar",
-  "Rekap & kirim",
+  "Rekap",
+  "Bayar vendor",
   "Produksi",
   "Pembagian",
   "Keuangan",
 ] as const;
 
+/** Halaman tiap fase setelah PO dibuka; fase 1 (wizard) tidak bisa dibuka lagi. */
+const phasePaths = [
+  null,
+  "pesanan",
+  "rekap",
+  "bayar-vendor",
+  "produksi",
+  "pembagian",
+  "keuangan",
+];
+export const phaseHrefs = (poId: string) =>
+  phasePaths.map((path) =>
+    path ? `/dashboard/po/${poId}/${path}` : undefined,
+  );
+
 /**
- * Stepper fase PO 1–6; fase aktif tampil sebagai pil berlabel.
+ * Stepper fase PO 1–7; fase aktif tampil sebagai pil berlabel.
  * `compact` = titik saja (kartu PO di HP), `large` = ukuran header wizard desktop.
  * `hrefs[i]` = halaman tahap ke-(i+1); hanya dipakai kalau tahapnya sudah terbuka.
  * Isi hanya untuk halaman yang sudah ada, dan jangan dipakai di dalam link lain.

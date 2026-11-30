@@ -18,7 +18,6 @@ import { cn } from "@/lib/utils";
 
 import {
   BuyerBrand,
-  BuyerColumns,
   OrderSummary,
   summaryOptions,
   type SummaryItem,
@@ -169,8 +168,8 @@ export default async function BuyerOrderPage({
         <BuyerBrand>{order.po.title}</BuyerBrand>
         <h1 className="text-h1-mobile lg:text-h1">{heading}</h1>
       </header>
-      <BuyerColumns>
-        <div className="min-w-0 space-y-4">
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(19rem,34%)] lg:items-start lg:gap-6">
+        <div className="min-w-0 space-y-4 empty:hidden lg:col-start-2 lg:row-start-2">
           {sizeDeadline && editableItems.length > 0 && (
             <SizeChange
               key={sizeDeadline.toISOString()}
@@ -289,115 +288,112 @@ export default async function BuyerOrderPage({
               )}
             </Card>
           )}
-          <Card className="gap-3 p-4">
-            <h2 className="text-title">Status</h2>
-            <ol className="space-y-0">
-              {timeline.map(([status, label], index) => {
-                const active = index === currentStep;
-                const rejected = active && order.status === "REJECTED";
-                const stepStatus = rejected ? "REJECTED" : status;
-                const date =
-                  index <= currentStep ? statusHistory.get(stepStatus) : null;
-                const completed = Boolean(date) && index < currentStep;
-                const previousRejection =
-                  status === "PENDING_VERIFICATION" &&
-                  !rejected &&
-                  index <= currentStep
-                    ? statusHistory.get("REJECTED")
-                    : null;
-                return (
-                  <li
-                    key={status}
-                    aria-current={active ? "step" : undefined}
-                    className="flex min-h-9 gap-3"
-                  >
-                    <div className="flex w-5 shrink-0 flex-col items-center">
+        </div>
+        <Card className="gap-3 p-4 lg:col-span-2 lg:row-start-1 lg:gap-5 lg:p-6">
+          <h2 className="text-title lg:text-h5">Status</h2>
+          <ol className="space-y-0 lg:flex">
+            {timeline.map(([status, label], index) => {
+              const active = index === currentStep;
+              const rejected = active && order.status === "REJECTED";
+              const stepStatus = rejected ? "REJECTED" : status;
+              const date =
+                index <= currentStep ? statusHistory.get(stepStatus) : null;
+              const completed = Boolean(date) && index < currentStep;
+              const previousRejection =
+                status === "PENDING_VERIFICATION" &&
+                !rejected &&
+                index <= currentStep
+                  ? statusHistory.get("REJECTED")
+                  : null;
+              return (
+                <li
+                  key={status}
+                  aria-current={active ? "step" : undefined}
+                  className="flex min-h-9 gap-3 lg:flex-1 lg:flex-col lg:gap-2"
+                >
+                  <div className="flex w-5 shrink-0 flex-col items-center lg:w-full lg:flex-row lg:gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "border-input bg-card grid size-5 shrink-0 place-items-center rounded-full border-2",
+                        active &&
+                          (rejected
+                            ? "border-destructive bg-destructive text-card"
+                            : "border-primary bg-primary"),
+                        completed &&
+                          "bg-foreground text-card border-foreground",
+                      )}
+                    >
+                      {completed && <CheckIcon className="size-3" />}
+                      {rejected && <span className="text-xs font-bold">!</span>}
+                    </span>
+                    {index < timeline.length - 1 && (
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "border-input bg-card grid size-5 shrink-0 place-items-center rounded-full border-2",
-                          active &&
-                            (rejected
-                              ? "border-destructive bg-destructive text-card"
-                              : "border-primary bg-primary"),
-                          completed &&
-                            "bg-foreground text-card border-foreground",
+                          "w-px flex-1 lg:h-0.5 lg:w-auto lg:rounded-full",
+                          completed ? "bg-foreground" : "bg-border",
                         )}
-                      >
-                        {completed && <CheckIcon className="size-3" />}
-                        {rejected && (
-                          <span className="text-xs font-bold">!</span>
-                        )}
-                      </span>
-                      {index < timeline.length - 1 && (
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "w-px flex-1",
-                            completed ? "bg-foreground" : "bg-border",
-                          )}
-                        />
+                      />
+                    )}
+                  </div>
+                  <div className="pb-2 lg:pr-3 lg:pb-0">
+                    <p
+                      className={cn(
+                        "text-body-sm text-foreground-secondary",
+                        (active || completed) &&
+                          "text-foreground font-extrabold",
+                        rejected && "text-destructive",
                       )}
-                    </div>
-                    <div className="pb-2">
-                      <p
-                        className={cn(
-                          "text-body-sm text-foreground-secondary",
-                          (active || completed) &&
-                            "text-foreground font-extrabold",
-                          rejected && "text-destructive",
-                        )}
-                      >
-                        {rejected ? "Bukti ditolak" : label}
+                    >
+                      {rejected ? "Bukti ditolak" : label}
+                    </p>
+                    {date && (
+                      <p className="text-caption text-muted-foreground">
+                        {status === "UNPAID" && "Dipesan "}
+                        <time dateTime={date.toISOString()}>
+                          {shortDateTime(date.toISOString())}
+                        </time>
                       </p>
-                      {date && (
-                        <p className="text-caption text-muted-foreground">
-                          {status === "UNPAID" && "Dipesan "}
-                          <time dateTime={date.toISOString()}>
-                            {shortDateTime(date.toISOString())}
-                          </time>
-                        </p>
-                      )}
-                      {active && status === "IN_PRODUCTION" && (
-                        <p className="text-caption text-muted-foreground">
-                          {order.estimatedArrivalDate ? (
-                            <>
-                              Perkiraan sampai ke panitia{" "}
-                              <time
-                                dateTime={order.estimatedArrivalDate.toISOString()}
-                              >
-                                {scheduleDate.format(
-                                  order.estimatedArrivalDate,
-                                )}
-                              </time>
-                            </>
-                          ) : (
-                            "Perkiraan sampai ke panitia belum tersedia."
-                          )}
-                        </p>
-                      )}
-                      {previousRejection && (
-                        <p className="text-caption text-muted-foreground">
-                          Bukti sebelumnya ditolak{" "}
-                          <time dateTime={previousRejection.toISOString()}>
-                            {shortDateTime(previousRejection.toISOString())}
-                          </time>
-                        </p>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </Card>
-        </div>
+                    )}
+                    {active && status === "IN_PRODUCTION" && (
+                      <p className="text-caption text-muted-foreground">
+                        {order.estimatedArrivalDate ? (
+                          <>
+                            Perkiraan sampai ke panitia{" "}
+                            <time
+                              dateTime={order.estimatedArrivalDate.toISOString()}
+                            >
+                              {scheduleDate.format(order.estimatedArrivalDate)}
+                            </time>
+                          </>
+                        ) : (
+                          "Perkiraan sampai ke panitia belum tersedia."
+                        )}
+                      </p>
+                    )}
+                    {previousRejection && (
+                      <p className="text-caption text-muted-foreground">
+                        Bukti sebelumnya ditolak{" "}
+                        <time dateTime={previousRejection.toISOString()}>
+                          {shortDateTime(previousRejection.toISOString())}
+                        </time>
+                      </p>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </Card>
         <OrderSummary
+          className="lg:col-start-1 lg:row-start-2"
           title="Pesanan kamu"
           packages={Array.from(packages.values())}
           standalone={standalone}
           total={order.totalAmount}
         />
-      </BuyerColumns>
+      </div>
     </div>
   );
 }

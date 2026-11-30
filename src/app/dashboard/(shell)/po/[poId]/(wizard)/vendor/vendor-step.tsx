@@ -278,7 +278,12 @@ function VendorForm({
         <span className="text-label text-foreground-secondary font-semibold">
           Contoh barang
         </span>
-        <div className="flex h-12 gap-2">
+        <div
+          role="group"
+          aria-label="Contoh barang"
+          aria-describedby={`sample-${product.id}`}
+          className="flex h-12 gap-2"
+        >
           {(["ACCEPTED", "WAITING"] as const).map((s) => (
             <Button
               key={s}
@@ -296,6 +301,13 @@ function VendorForm({
             </Button>
           ))}
         </div>
+        <p
+          id={`sample-${product.id}`}
+          className="text-caption text-muted-foreground"
+        >
+          Sampel barang dari vendor ini. Pilih <b>Sesuai</b> kalau sudah dicek
+          dan cocok, <b>Menunggu</b> kalau sampelnya belum datang.
+        </p>
       </div>
       <div className="flex gap-2.5 md:col-span-4 md:justify-end">
         <Button

@@ -8,7 +8,7 @@ export default function Loading() {
     <div role="status" className="space-y-4 motion-reduce:[&_*]:animate-none">
       <span className="sr-only">Memuat PO…</span>
       <div className="space-y-3" aria-hidden="true">
-        <BuyerBrand />
+        <BuyerBrand className="lg:hidden" />
         <Skeleton className="h-8 w-2/3 lg:max-w-100" />
         <Skeleton className="h-4 w-1/2 lg:max-w-75" />
         <BuyerColumns>

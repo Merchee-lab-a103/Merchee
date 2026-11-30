@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
   ImagePlusIcon,
@@ -37,7 +37,6 @@ import { useApi } from "@/lib/api/use-api";
 import { rupiah } from "@/lib/format";
 import { isLegacyUpload } from "@/lib/files";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
-import { useClickOutside } from "@/lib/use-click-outside";
 import { cn } from "@/lib/utils";
 
 import { ListSkeleton } from "../../po-context";
@@ -109,18 +108,43 @@ export function ProductsStep() {
   const [open, setOpen] = useState<string | null>(null);
   // Biar barang baru tetap kelihatan selama daftar dimuat ulang.
   const [created, setCreated] = useState<Product | null>(null);
-  const show = (id: string) => setOpen(id);
-  const hide = (id: string) => setOpen((o) => (o === id ? null : o));
+  // Barang yang sudah tersimpan dari kartu baru yang masih terbuka. Kartunya tidak
+  // dipasang ulang (isian & fokus tetap), dan barisnya disembunyikan dari daftar.
+  const [draftId, setDraftId] = useState<string | null>(null);
+  // Saat belum ada barang, kartu baru langsung terbuka, sampai ditutup sekali.
+  const [autoNewClosed, setAutoNewClosed] = useState(false);
+  // Status terbaru kartu baru untuk penyimpanan yang selesai belakangan.
+  const newCardOpen = useRef(false);
+  const show = (id: string) => {
+    setOpen(id);
+    setDraftId(null);
+  };
+  const hide = (id: string) => {
+    setOpen((o) => (o === id ? null : o));
+    if (id !== "new") return;
+    // Langsung, tanpa menunggu render: simpanan yang baru selesai tidak boleh membukanya lagi.
+    newCardOpen.current = false;
+    setDraftId(null);
+    setAutoNewClosed(true);
+  };
+
+  const loaded = data ?? [];
+  const all =
+    created && !loaded.some((p) => p.id === created.id)
+      ? [...loaded, created]
+      : loaded;
+  const products = all.filter((p) => p.id !== draftId);
+  const draftProduct = all.find((p) => p.id === draftId);
+  const newOpen =
+    open === "new" ||
+    (open === null && !autoNewClosed && products.length === 0);
+  useEffect(() => {
+    newCardOpen.current = newOpen;
+  });
 
   if (error)
     return <LoadError error={error} title="PO gagal dimuat" onRetry={reload} />;
   if (!data) return <ListSkeleton />;
-
-  const products =
-    created && !data.some((p) => p.id === created.id)
-      ? [...data, created]
-      : data;
-  const newOpen = open === "new" || products.length === 0;
   const addButton = { onClick: () => show("new") };
 
   return (
@@ -159,15 +183,20 @@ export function ProductsStep() {
         <ProductEditor
           key="new"
           poId={poId}
+          product={draftProduct}
           onSaved={(p) => {
             setCreated(p);
             // Jangan dibuka lagi kalau kartunya sudah ditutup waktu masih menyimpan.
-            setOpen((o) => (o === "new" ? p.id : o));
+            if (newCardOpen.current) setDraftId(p.id);
             reload();
           }}
           onClose={() => hide("new")}
-          // Kalau belum ada barang sama sekali, kartu ini tidak bisa ditutup.
-          onDiscard={products.length > 0 ? () => hide("new") : undefined}
+          onDiscard={() => hide("new")}
+          onDeleted={() => {
+            setCreated(null);
+            hide("new");
+            reload();
+          }}
         />
       )}
 
@@ -217,7 +246,6 @@ function ProductEditor({
   onPackagesStale?: () => void;
   onDeleted?: () => void;
 }) {
-  const card = useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [draft, setDraft] = useState(() => toDraft(product));
@@ -231,16 +259,20 @@ function ProductEditor({
   const [fileTooBig, setFileTooBig] = useState(false);
   const [addingTo, setAddingTo] = useState<number | null>(null);
   const [newVariant, setNewVariant] = useState(false);
+  // Isi form "Jenis varian baru" yang belum di-"Tambah varian"; ikut tersimpan lewat "Simpan".
+  const variantDraft = useRef<VariantDraft>(EMPTY_VARIANT_DRAFT);
+  const [variantIncomplete, setVariantIncomplete] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
   const designInput = useRef<HTMLInputElement>(null);
 
+  /** `true` kalau tersimpan (atau sedang dibuat oleh simpanan sebelumnya). */
   async function save(next: Draft) {
     if (!next.name.trim() || !next.price) {
       setInvalid(true);
-      return;
+      return false;
     }
     setInvalid(false);
-    if (creating.current) return;
+    if (creating.current) return true;
     dirty.current = false;
     const body = { ...next, name: next.name.trim(), price: next.price };
     const id = productId.current;
@@ -251,9 +283,11 @@ function ProductEditor({
         : await createProduct(poId, body);
       productId.current = saved.id;
       onSaved(saved);
+      return true;
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401))
         toastSaveFailed(() => save(latest.current));
+      return false;
     } finally {
       creating.current = false;
     }
@@ -271,23 +305,28 @@ function ProductEditor({
     if (dirty.current) save(latest.current);
   }
 
-  // Klik di luar kartu = simpan lalu tutup. Kalau belum lengkap, kartu tetap terbuka.
-  useClickOutside(card, () => {
-    if (uploading || confirming) return;
-    const d = latest.current;
-    const filled =
-      d.name.trim() ||
-      d.price ||
-      d.variants.length ||
-      d.imageUrl ||
-      d.designFileUrl;
-    if (filled && (!d.name.trim() || !d.price)) {
-      setInvalid(true);
+  // "Simpan": tunggu tersimpan, lalu tutup. Kalau belum lengkap atau gagal, kartu tetap terbuka.
+  // Klik di luar kartu sengaja tidak berbuat apa-apa.
+  async function finish() {
+    const { variant, started } = variantDraft.current;
+    if (started && !variant) {
+      setVariantIncomplete(true);
       return;
     }
-    if (dirty.current) save(d);
+    if (variant) {
+      change({ variants: [...latest.current.variants, variant] }, false);
+      closeNewVariant();
+    }
+    if (dirty.current || !productId.current)
+      if (!(await save(latest.current))) return;
     onClose();
-  });
+  }
+
+  function closeNewVariant() {
+    variantDraft.current = EMPTY_VARIANT_DRAFT;
+    setVariantIncomplete(false);
+    setNewVariant(false);
+  }
 
   async function upload(file: File, kind: "image" | "design") {
     if (kind === "design" && file.size > MAX_DESIGN_BYTES) {
@@ -348,10 +387,7 @@ function ProductEditor({
   }
 
   return (
-    <EditorCard
-      ref={card}
-      className="grid grid-cols-[5.5rem_1fr] items-start gap-x-3 gap-y-4 md:grid-cols-[7.75rem_1fr_16.75rem] md:gap-x-4 md:gap-y-4.5"
-    >
+    <EditorCard className="grid grid-cols-[5.5rem_1fr] items-start gap-x-3 gap-y-4 md:grid-cols-[7.75rem_1fr_16.75rem] md:gap-x-4 md:gap-y-4.5">
       {onDiscard && !product && <DiscardButton onClick={onDiscard} />}
       <button
         type="button"
@@ -451,14 +487,26 @@ function ProductEditor({
         ))}
 
         {newVariant ? (
-          <NewVariant
-            existing={draft.variants}
-            onAdd={(v) => {
-              change({ variants: [...latest.current.variants, v] });
-              setNewVariant(false);
-            }}
-            onCancel={() => setNewVariant(false)}
-          />
+          <>
+            <NewVariant
+              existing={draft.variants}
+              onAdd={(v) => {
+                change({ variants: [...latest.current.variants, v] });
+                closeNewVariant();
+              }}
+              onCancel={closeNewVariant}
+              onDraft={(d) => {
+                variantDraft.current = d;
+                if (!d.started || d.variant) setVariantIncomplete(false);
+              }}
+            />
+            {variantIncomplete && (
+              <FieldError>
+                Lengkapi varian baru (nama jenis dan minimal satu pilihan) atau
+                klik Batal.
+              </FieldError>
+            )}
+          </>
         ) : (
           <Button
             variant="link"
@@ -541,27 +589,34 @@ function ProductEditor({
         />
       </div>
 
-      {product && (
-        <div className="col-span-2 flex justify-end md:col-start-2">
-          <Button
-            variant="destructive"
-            size="md"
-            onClick={() => setConfirming(true)}
-          >
-            <Trash2Icon className="size-4" />
-            Hapus
-          </Button>
-          <ConfirmDialog
-            open={confirming}
-            onOpenChange={setConfirming}
-            title={`Hapus barang ${product.name}?`}
-            description={inPackagesText(product.name, packageNames)}
-            confirmLabel="Hapus"
-            pending={deleting}
-            onConfirm={remove}
-          />
-        </div>
-      )}
+      <div className="col-span-2 flex justify-end gap-2.5 md:col-start-2">
+        {/* Belum tersimpan: Hapus cukup membuang isian. Sudah tersimpan: konfirmasi dulu. */}
+        <Button
+          variant="destructive"
+          size="md"
+          disabled={uploading}
+          onClick={() => (product ? setConfirming(true) : onDiscard?.())}
+        >
+          <Trash2Icon className="size-4" />
+          Hapus
+        </Button>
+        {product && (
+          <>
+            <ConfirmDialog
+              open={confirming}
+              onOpenChange={setConfirming}
+              title={`Hapus barang ${product.name}?`}
+              description={inPackagesText(product.name, packageNames)}
+              confirmLabel="Hapus"
+              pending={deleting}
+              onConfirm={remove}
+            />
+          </>
+        )}
+        <Button size="md" disabled={uploading} onClick={finish}>
+          Simpan
+        </Button>
+      </div>
     </EditorCard>
   );
 }
@@ -569,13 +624,20 @@ function ProductEditor({
 function OptionInput({
   onAdd,
   onBlur,
+  onDraft,
   autoFocus,
 }: {
   onAdd: (option: string) => void;
   onBlur?: () => void;
+  /** Teks yang sedang diketik (belum di-Enter). */
+  onDraft?: (value: string) => void;
   autoFocus?: boolean;
 }) {
-  const [value, setValue] = useState("");
+  const [value, setValueState] = useState("");
+  const setValue = (next: string) => {
+    setValueState(next);
+    onDraft?.(next);
+  };
   return (
     <Input
       autoFocus={autoFocus}
@@ -594,20 +656,55 @@ function OptionInput({
   );
 }
 
+type VariantDraft = {
+  /** Varian lengkap yang siap disimpan, atau `null` kalau belum lengkap. */
+  variant: Variant | null;
+  /** Sudah ada yang diisi di form. */
+  started: boolean;
+};
+const EMPTY_VARIANT_DRAFT: VariantDraft = { variant: null, started: false };
+
 function NewVariant({
   existing,
   onAdd,
   onCancel,
+  onDraft,
 }: {
   existing: Variant[];
   onAdd: (variant: Variant) => void;
   onCancel: () => void;
+  /** Isi form saat ini, supaya "Simpan" di kartu barang ikut menyimpannya. */
+  onDraft: (draft: VariantDraft) => void;
 }) {
   const [typeName, setTypeName] = useState("");
   const [options, setOptions] = useState<string[]>([]);
+  // Pilihan yang masih diketik ikut dihitung, jadi tidak wajib menekan Enter dulu.
+  const [pending, setPending] = useState("");
   const taken = (name: string) => existing.some((v) => same(v.typeName, name));
   const presets = PRESET_TYPES.filter((p) => !taken(p));
-  const valid = typeName.trim() && !taken(typeName) && options.length > 0;
+  const allOptions =
+    pending.trim() && !options.some((o) => same(o, pending))
+      ? [...options, pending.trim()]
+      : options;
+  const valid = typeName.trim() && !taken(typeName) && allOptions.length > 0;
+
+  const report = useRef(onDraft);
+  useEffect(() => {
+    report.current = onDraft;
+  });
+  // Kunci teks supaya efek hanya jalan saat isi pilihan benar-benar berubah.
+  const optionKey = JSON.stringify(allOptions);
+  useEffect(() => {
+    report.current({
+      variant: valid
+        ? {
+            typeName: typeName.trim(),
+            options: JSON.parse(optionKey) as string[],
+          }
+        : null,
+      started: Boolean(typeName.trim()) || optionKey !== "[]",
+    });
+  }, [typeName, optionKey, valid]);
 
   return (
     <fieldset className="border-primary bg-muted md:bg-card flex flex-col gap-3.5 rounded-lg border p-4 md:p-4.5">
@@ -651,18 +748,12 @@ function NewVariant({
             onAdd={(o) =>
               !options.some((x) => same(x, o)) && setOptions([...options, o])
             }
+            onDraft={setPending}
           />
         </div>
       </div>
-      <div className="flex gap-2.5 max-md:flex-row-reverse">
-        <Button
-          size="md"
-          disabled={!valid}
-          className="max-md:flex-1"
-          onClick={() => onAdd({ typeName: typeName.trim(), options })}
-        >
-          Tambah varian
-        </Button>
+      {/* Tambah varian di pojok kanan, Batal di kirinya. */}
+      <div className="flex justify-end gap-2.5">
         <Button
           variant="outline"
           size="md"
@@ -670,6 +761,16 @@ function NewVariant({
           onClick={onCancel}
         >
           Batal
+        </Button>
+        <Button
+          size="md"
+          disabled={!valid}
+          className="max-md:flex-1"
+          onClick={() =>
+            onAdd({ typeName: typeName.trim(), options: allOptions })
+          }
+        >
+          Tambah varian
         </Button>
       </div>
     </fieldset>

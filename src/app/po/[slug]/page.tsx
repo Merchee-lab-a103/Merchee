@@ -29,8 +29,9 @@ export default async function BuyerPage({ params }: PageProps<"/po/[slug]">) {
     return (
       <>
         <BuyerBrand>{catalog.organization.name}</BuyerBrand>
-        <section className="mx-auto flex w-full max-w-115 flex-1 flex-col justify-center gap-4 pb-12 text-center">
-          <div className="bg-card text-primary shadow-card mx-auto grid size-17 place-items-center rounded-2xl">
+        {/* Desktop: isi di dalam kartu lebar seperti hi-fi 15. */}
+        <section className="lg:bg-card lg:shadow-card mx-auto flex w-full max-w-115 flex-1 flex-col justify-center gap-4 pb-12 text-center lg:mt-6 lg:max-w-none lg:flex-none lg:rounded-3xl lg:px-10 lg:py-20">
+          <div className="bg-card text-primary shadow-card mx-auto grid size-17 place-items-center rounded-2xl lg:hidden">
             <Clock3Icon aria-hidden="true" className="size-7" />
           </div>
           <div className="space-y-1">
@@ -44,7 +45,7 @@ export default async function BuyerPage({ params }: PageProps<"/po/[slug]">) {
                 ` · tutup ${shortDateTime(closeDate)}`}
             </p>
           </div>
-          <div className="grid gap-2.5">
+          <div className="grid gap-2.5 lg:mx-auto lg:w-full lg:max-w-125">
             <Button
               size="lg"
               nativeButton={false}
