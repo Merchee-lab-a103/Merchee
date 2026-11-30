@@ -61,7 +61,9 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
-          tags: type=sha,format=long,prefix=migrate-sha-
+          tags: |
+            type=raw,value=migrate-production,enable=${{ github.ref == 'refs/heads/main' }}
+            type=sha,format=long,prefix=migrate-sha-
 
       - name: Build and push migration image
         uses: docker/build-push-action@v7
