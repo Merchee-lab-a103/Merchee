@@ -514,7 +514,8 @@ function DetailPanel({
           <table className="w-full">
             <thead className="bg-muted text-caption text-foreground-secondary text-left font-bold tracking-[0.06em] uppercase">
               <tr>
-                <th className="py-3 pl-5.5 font-bold">Nama</th>
+                {/* Nama diberi lebar tetap supaya tidak terdesak isi paket yang panjang. */}
+                <th className="w-[34%] py-3 pr-3 pl-5.5 font-bold">Nama</th>
                 <th className="py-3 font-bold">Isi paket</th>
                 <th className="py-3 pr-5.5 text-right font-bold">Klaim</th>
               </tr>
@@ -525,7 +526,7 @@ function DetailPanel({
                 const claimed = claims.claimedOf(m);
                 return (
                   <tr key={m.orderId}>
-                    <td className="text-body-sm py-3 pl-5.5 font-bold">
+                    <td className="text-body-sm py-3 pr-3 pl-5.5 font-bold">
                       {m.buyerName}
                     </td>
                     <td className="text-body-sm py-3 pr-3">

@@ -274,7 +274,7 @@ export default function ComponentShowcase() {
           <Card className="bg-secondary text-secondary-foreground border-0">
             <CardHeader>
               <CardDescription className="text-ring">
-                Sisa untuk kas panitia
+                Keuntungan
               </CardDescription>
               <CardTitle className="text-h2">Rp5.034.000</CardTitle>
             </CardHeader>

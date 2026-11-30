@@ -31,7 +31,7 @@ export function BuyerBrand({
       )}
     >
       <Image
-        src="/logo-temp.png"
+        src="/logo.svg"
         alt=""
         width={24}
         height={24}

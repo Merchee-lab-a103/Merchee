@@ -169,7 +169,7 @@ function Totals({ finance }: { finance: Finance }) {
     <div className="grid grid-cols-2 gap-2.5 md:grid-cols-[minmax(0,1.7fr)_1fr_1fr] md:gap-4">
       <div className="max-md:bg-foreground md:bg-primary text-primary-foreground shadow-card-raised col-span-2 flex flex-col gap-1 rounded-2xl p-5 md:col-span-1 md:p-7">
         <span className="text-body-sm font-semibold opacity-90">
-          Sisa untuk kas panitia
+          Keuntungan
         </span>
         <span className="text-[32px] leading-tight font-extrabold tracking-[-0.03em] md:text-[60px]">
           {money(finance.netProfit)}

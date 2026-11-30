@@ -146,7 +146,7 @@ function Brand({
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
       <Image
-        src="/logo-temp.png"
+        src="/logo.svg"
         alt=""
         width={px}
         height={px}

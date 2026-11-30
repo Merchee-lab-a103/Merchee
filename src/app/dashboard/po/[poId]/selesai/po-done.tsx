@@ -95,7 +95,7 @@ export function PoDone() {
         </div>
         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-4">
           <div className="max-md:bg-foreground md:from-primary text-primary-foreground col-span-2 flex flex-col gap-1 rounded-2xl p-5 md:col-span-1 md:bg-linear-135 md:to-[#1f43c4] md:px-5 md:py-4.5">
-            <span className="text-label opacity-90">Sisa untuk kas</span>
+            <span className="text-label opacity-90">Keuntungan</span>
             <span className="text-h2 md:text-h3">
               {finance.netProfit === null ? "–" : rupiah(finance.netProfit)}
             </span>
@@ -153,7 +153,7 @@ export function PoDone() {
       <div className="flex w-full flex-col gap-10 md:max-w-220">
         <header className="flex items-center gap-2.5">
           <Image
-            src="/logo-temp.png"
+            src="/logo.svg"
             alt=""
             width={32}
             height={32}

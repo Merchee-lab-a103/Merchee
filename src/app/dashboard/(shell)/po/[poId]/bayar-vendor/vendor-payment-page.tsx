@@ -213,7 +213,7 @@ function SentResult({
           ))}
           <div className="flex justify-between gap-3">
             <dt className="text-foreground-secondary">Rincian ukuran</dt>
-            <dd className="font-bold">✓ Terunduh</dd>
+            <dd className="font-bold">Terunduh ✓</dd>
           </div>
           <div className="flex justify-between gap-3">
             <dt className="text-foreground-secondary capitalize">{proof}</dt>

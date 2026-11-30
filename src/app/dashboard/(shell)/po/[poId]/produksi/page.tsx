@@ -1,5 +1,5 @@
-import { ProductionPage } from "./production-page";
+import { ProductionPlaceholder } from "./production-placeholder";
 
 export default function ProduksiPage() {
-  return <ProductionPage />;
+  return <ProductionPlaceholder />;
 }
