@@ -15,6 +15,7 @@ import { BottomBar } from "@/components/bottom-bar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FieldError } from "@/components/ui/field";
+import { ImageViewer } from "@/components/image-viewer";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import { fileSize, imageLinkSrc, rupiah, shortDateTime } from "@/lib/format";
 import {
@@ -24,7 +25,7 @@ import {
 } from "@/lib/payment-proof";
 import { cn } from "@/lib/utils";
 
-import { BuyerColumns } from "../buyer-ui";
+import { BuyerColumns, BuyerSteps } from "../buyer-ui";
 
 type Method = {
   id: string;
@@ -162,16 +163,13 @@ export function PaymentForm({
         >
           <ArrowLeftIcon aria-hidden="true" /> Kembali ke pesanan
         </Button>
-        <div
-          aria-label="Langkah 3 dari 3"
-          role="img"
-          className="mb-3 flex gap-1.5 lg:max-w-64"
-        >
-          {[0, 1, 2].map((step) => (
-            <span key={step} className="bg-primary h-1 flex-1 rounded-full" />
-          ))}
+        <div className="lg:hidden">
+          <BuyerSteps current={3} />
         </div>
         <h1 className="text-h1-mobile lg:text-h1">Bayar</h1>
+        <div className="hidden lg:block">
+          <BuyerSteps current={3} />
+        </div>
       </header>
 
       {status === "REJECTED" && rejectionReason && (
@@ -250,14 +248,20 @@ export function PaymentForm({
               {method.providerCode === "QRIS" &&
                 method.qrUrl &&
                 /^https?:\/\/\S+$/.test(method.qrUrl) && (
-                  <Image
-                    src={imageLinkSrc(method.qrUrl)}
-                    alt="Kode QR pembayaran"
-                    width={160}
-                    height={160}
-                    unoptimized
-                    className="bg-card rounded-md p-2"
-                  />
+                  <div className="relative w-fit">
+                    <Image
+                      src={imageLinkSrc(method.qrUrl)}
+                      alt="Kode QR pembayaran"
+                      width={160}
+                      height={160}
+                      unoptimized
+                      className="bg-card rounded-md p-2"
+                    />
+                    <ImageViewer
+                      src={imageLinkSrc(method.qrUrl)}
+                      alt="Kode QR pembayaran"
+                    />
+                  </div>
                 )}
             </div>
           )}
@@ -332,7 +336,8 @@ export function PaymentForm({
             {error && <FieldError>{error}</FieldError>}
           </Card>
 
-          <BottomBar className="flex flex-col gap-2 px-[clamp(1.25rem,4vw,2.5rem)] pb-[max(1rem,env(safe-area-inset-bottom))] md:flex lg:static lg:z-auto lg:rounded-xl lg:border lg:p-4">
+          {/* Desktop: tombol langsung di bawah kartu bukti, tanpa kartu sendiri. */}
+          <BottomBar className="flex flex-col gap-2 px-[clamp(1.25rem,4vw,2.5rem)] pb-[max(1rem,env(safe-area-inset-bottom))] md:flex lg:static lg:z-auto lg:gap-3 lg:border-0 lg:bg-transparent lg:p-0">
             <Button
               type="submit"
               size="lg"
@@ -340,7 +345,7 @@ export function PaymentForm({
             >
               {saving ? "Mengirim…" : "Kirim bukti"}
             </Button>
-            <p className="text-caption text-foreground-secondary text-center">
+            <p className="text-caption text-foreground-secondary text-center lg:text-left">
               Pesanan tidak bisa dibatalkan setelah bukti diterima.
             </p>
           </BottomBar>
