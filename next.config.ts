@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   output: "standalone",
+  serverExternalPackages: ["pdfkit"],
   turbopack: {
     rules: {
       "*.css": {

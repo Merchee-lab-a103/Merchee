@@ -23,6 +23,8 @@ import { checkAccountName, checkAccountNumber } from "@/lib/po-rules";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 
+import { usePo } from "../po-context";
+
 /**
  * Isian PIC sebelum "Kirim" (Sprint 1: rekening diisi manual). Disimpan di halaman
  * dan dikirim bersama request `send`.
@@ -461,6 +463,7 @@ function ProofUpload({
   label: string;
   className?: string;
 }) {
+  const { po } = usePo();
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const proofUrl = withDraft(vo, draft).proofUrl;
@@ -469,7 +472,7 @@ function ProofUpload({
   async function upload(file: File) {
     setUploading(true);
     try {
-      const f = await uploadFile(file);
+      const f = await uploadFile(file, po.id, "VENDOR_PROOF");
       onDraft(vo.id, { proofUrl: f.fileUrl, proofName: f.fileName });
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401))
@@ -484,7 +487,7 @@ function ProofUpload({
       <input
         ref={input}
         type="file"
-        accept="image/*,application/pdf"
+        accept="image/jpeg,image/png,application/pdf"
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0];

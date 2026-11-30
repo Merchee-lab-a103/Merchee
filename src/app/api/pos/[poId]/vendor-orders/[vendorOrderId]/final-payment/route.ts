@@ -1,16 +1,21 @@
-import { NextRequest } from "next/server";
-import { ok, parseBody } from "@/lib/api-stub";
+import type { NextRequest } from "next/server";
+import { parseBody } from "@/lib/api-stub";
+import { requirePoOwner } from "@/lib/auth-session";
+import { requireSameOrigin } from "@/lib/po-workflow";
+import { payVendor } from "@/lib/vendor-orders";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ poId: string; vendorOrderId: string }> },
+  {
+    params,
+  }: RouteContext<"/api/pos/[poId]/vendor-orders/[vendorOrderId]/final-payment">,
 ) {
   const { poId, vendorOrderId } = await params;
-  const body = await parseBody<{ finalProofUrl: string }>(req);
-  return ok({
-    poId,
-    vendorOrderId,
-    paymentStatus: "PAID",
-    finalProofUrl: body.finalProofUrl,
-  });
+  const { session, po, errorResponse } = await requirePoOwner(poId);
+  if (!session || !po) return errorResponse;
+  const forbidden = requireSameOrigin(req);
+  return (
+    forbidden ??
+    payVendor(poId, vendorOrderId, session.user.id, await parseBody(req))
+  );
 }

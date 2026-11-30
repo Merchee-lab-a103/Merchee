@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { BottomBar } from "@/components/bottom-bar";
 import { LoadError } from "@/components/load-failed";
-import { PhaseSteps, phases } from "@/components/phase-steps";
+import { PhaseSteps, phaseHrefs, phases } from "@/components/phase-steps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -21,7 +21,6 @@ import { resumeStep } from "./po/[poId]/(wizard)/wizard-header";
 
 const NEW_PO = "/dashboard/po/baru";
 
-// API belum kasih info fase 3–5, jadi CLOSED sementara dianggap fase 3.
 const phaseOf: Record<PoStatus, number> = {
   DRAFT: 1,
   OPEN: 2,
@@ -168,7 +167,11 @@ function PoCard({ po }: { po: PoListItem }) {
   const [opening, setOpening] = useState(false);
   const draft = po.status === "DRAFT";
   const badge = statusBadge[po.status];
-  const phase = phaseOf[po.status];
+  // `currentStep` dari BE memakai 6 tahap (3 rekap, 4 produksi, 5 pembagian,
+  // 6 keuangan); FE memisahkan Bayar vendor jadi tahap 4, jadi 4–6 bergeser +1.
+  const step = Math.min(6, Math.max(3, po.currentStep));
+  const phase =
+    po.status === "CLOSED" ? (step >= 4 ? step + 1 : step) : phaseOf[po.status];
   const stats = draft
     ? [
         { value: po.stats.productCount, label: "barang" },
@@ -177,9 +180,12 @@ function PoCard({ po }: { po: PoListItem }) {
     : // Jumlah "bukti perlu dicek" belum ada di API.
       [{ value: po.stats.totalOrders, label: "pesanan" }];
   // Klik = tahap yang sedang berjalan. Draf: langkah wizard pertama yang belum
-  // beres. Dibuka: Pesanan & bayar. Ditutup: Rekap & kirim. Selesai: Keuangan.
+  // beres. Dibuka: Pesanan & bayar. Ditutup: tahap sesuai `currentStep`. Selesai: Keuangan.
   const base = `/dashboard/po/${po.id}`;
-  const href = `${base}/${stepPath[po.status]}`;
+  const href =
+    po.status === "CLOSED"
+      ? phaseHrefs(po.id)[phase - 1]!
+      : `${base}/${stepPath[po.status]}`;
 
   async function openDraft(e: MouseEvent) {
     // Buka di tab baru (Ctrl/Cmd/Shift/klik tengah) tetap pakai href biasa.

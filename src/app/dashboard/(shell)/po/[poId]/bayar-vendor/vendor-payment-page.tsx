@@ -54,7 +54,7 @@ export function VendorPaymentPage() {
 
   // PO Selesai: hanya baca (tanpa kirim, upload, dan ubah rekening).
   const readOnly = po.status === "COMPLETED";
-  const vendorOrders = vendors.data ?? [];
+  const vendorOrders = vendors.data?.orders ?? [];
   // Vendor pertama yang belum dikirim tampil terbuka penuh.
   const next = vendorOrders.find(
     (v) => v.sendStatus === "NOT_SENT" && v.paymentScheme !== "ONLINE_STORE",
@@ -70,7 +70,7 @@ export function VendorPaymentPage() {
     const { bankAccount, proofUrl } = withDraft(vo, drafts[vo.id]);
     setSendingId(vo.id);
     try {
-      await sendVendorOrder(po.id, vo.id, {
+      const result = await sendVendorOrder(po.id, vo.id, {
         bankAccount: bankAccount ?? undefined,
         proofUrl: proofUrl!,
       });
@@ -82,7 +82,7 @@ export function VendorPaymentPage() {
       else {
         // Sprint 1: vendor belum punya akun, rincian ukuran dikirim PIC sendiri.
         downloadUrl(vendorSpecUrl(po.id, vo.id));
-        setSent({ vo, at: new Date().toISOString() });
+        setSent({ vo, at: result.sentAt });
       }
       vendors.reload();
     } catch (e) {
@@ -129,6 +129,13 @@ export function VendorPaymentPage() {
           </Button>
         }
       />
+
+      {vendors.data?.missingAssignment && (
+        <p className="bg-warning-tint text-warning text-body-sm rounded-xl p-4 font-bold">
+          Isi vendor dan modal barang di halaman Keuangan sebelum mengirim semua
+          pesanan.
+        </p>
+      )}
 
       {vendors.error ? (
         <LoadError

@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { ok, fail, parseBody } from "@/lib/api-stub";
 import { requirePoOwner } from "@/lib/auth-session";
 import { prisma } from "@/lib/prisma";
+import { verifyAsset } from "@/lib/uploaded-assets";
 import {
   isDraft,
   poNotEditable,
@@ -95,6 +96,25 @@ export async function POST(
   if (!isDraft(po)) return poNotEditable();
   const data = productData(await parseBody<ProductBody>(req));
   if (!data) return fail("Data barang atau varian tidak valid.");
+  if (
+    (data.imageUrl?.startsWith("/api/uploads/") &&
+      !(await verifyAsset(
+        prisma,
+        data.imageUrl,
+        po.picId,
+        poId,
+        "PRODUCT_IMAGE",
+      ))) ||
+    (data.designFileUrl?.startsWith("/api/uploads/") &&
+      !(await verifyAsset(
+        prisma,
+        data.designFileUrl,
+        po.picId,
+        poId,
+        "DESIGN",
+      )))
+  )
+    return fail("Unggahan barang tidak valid.");
   const product = await prisma.product.create({
     data: { poId, ...data, variants: { create: data.variants } },
     include: { variants: true },

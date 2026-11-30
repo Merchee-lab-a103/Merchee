@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { ok } from "@/lib/api-stub";
 import { prisma } from "@/lib/prisma";
 import { requirePoOwner } from "@/lib/auth-session";
+import { paidStatuses } from "@/lib/po-workflow";
 
 export async function GET(
   req: NextRequest,
@@ -24,7 +25,7 @@ export async function GET(
     } else if (statusFilter === "PENDING_VERIFICATION") {
       where.status = "PENDING_VERIFICATION";
     } else if (statusFilter === "PAID") {
-      where.status = "PAID";
+      where.status = { in: paidStatuses };
     } else if (statusFilter === "REJECTED") {
       where.status = "REJECTED";
     }

@@ -195,6 +195,9 @@ model PreOrder {
   publishedAt          DateTime?
   closedAt             DateTime?
   completedAt          DateTime?
+  productionStartedAt  DateTime?
+  estimatedArrivalDate DateTime?
+  picWhatsapp          String?
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
 
@@ -417,6 +420,9 @@ model VendorOrder {
   vendorId             String?
   vendor               Vendor?             @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   vendorName           String
+  vendorKey            String?
+  itemsSnapshot        Json?
+  bankAccountDetails   Json?
   vendorType           VendorOrderType     @default(MAIN_VENDOR)
 
   bankAccount          String?
@@ -440,6 +446,7 @@ model VendorOrder {
   review               VendorReview?
 
   @@index([poId])
+  @@unique([poId, vendorKey])
 }
 
 model VendorReview {
@@ -461,6 +468,21 @@ model ArrivalRecord {
   promisedQty Int
   receivedQty Int
   recordedAt  DateTime @default(now())
+  shortages   Json?
+
+  @@index([poId])
+}
+
+model UploadedAsset {
+  id        String   @id
+  ownerId   String
+  poId      String?
+  kind      String
+  objectKey String   @unique
+  fileName  String
+  fileSize  Int
+  mimeType  String
+  createdAt DateTime @default(now())
 
   @@index([poId])
 }

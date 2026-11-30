@@ -35,6 +35,7 @@ import {
 import type { Product } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
 import { rupiah } from "@/lib/format";
+import { isLegacyUpload } from "@/lib/files";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 
@@ -335,7 +336,11 @@ function ProductEditor({
     setFileTooBig(false);
     setUploading(true);
     try {
-      const f = await uploadFile(file);
+      const f = await uploadFile(
+        file,
+        poId,
+        kind === "image" ? "PRODUCT_IMAGE" : "DESIGN",
+      );
       change(
         kind === "image"
           ? { imageUrl: f.fileUrl }
@@ -392,7 +397,7 @@ function ProductEditor({
         className="md:row-span-4 md:mr-2"
       >
         <ProductThumb
-          src={draft.imageUrl}
+          src={isLegacyUpload(draft.imageUrl) ? null : draft.imageUrl}
           placeholder={
             <ImagePlusIcon className="text-foreground-secondary size-6 md:size-8" />
           }
@@ -402,7 +407,7 @@ function ProductEditor({
       <input
         ref={photoInput}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp,image/gif"
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -412,6 +417,9 @@ function ProductEditor({
       />
 
       <div className="flex flex-col gap-1.5 self-end md:self-start">
+        {isLegacyUpload(draft.imageUrl) && (
+          <p className="text-warning text-label">Unggah ulang foto barang.</p>
+        )}
         <Label htmlFor="product-name" required>
           Nama barang
         </Label>
@@ -512,6 +520,9 @@ function ProductEditor({
 
       <div className="col-span-2 flex flex-col gap-2 border-t border-[#e8eefb] pt-4.25">
         <Label>Desain untuk vendor</Label>
+        {isLegacyUpload(draft.designFileUrl) && (
+          <p className="text-warning text-label">Unggah ulang berkas desain.</p>
+        )}
         {draft.designFileUrl ? (
           <FileRow
             name={draft.designFileName ?? ""}

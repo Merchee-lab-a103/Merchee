@@ -14,7 +14,7 @@ export async function POST(
   const closedAt = new Date();
   const { count } = await prisma.preOrder.updateMany({
     where: { id: poId, picId: session.user.id, status: "OPEN" },
-    data: { status: "CLOSED", closedAt },
+    data: { status: "CLOSED", closedAt, currentStep: 3 },
   });
 
   if (count === 0) {

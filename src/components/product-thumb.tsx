@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
+import { isLegacyUpload } from "@/lib/files";
 
 import { cn } from "@/lib/utils";
 
@@ -20,7 +21,7 @@ export function ProductThumb({
         className,
       )}
     >
-      {src ? (
+      {src && !isLegacyUpload(src) ? (
         <Image src={src} alt="" fill unoptimized className="object-cover" />
       ) : (
         placeholder

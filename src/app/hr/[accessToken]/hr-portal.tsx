@@ -58,8 +58,6 @@ export function HrPortal() {
     getHrSubsection(accessToken),
   );
   const [view, setView] = useState<View | null>(null);
-  // Hasil konfirmasi dari layar ini (dipakai sampai data server ikut berubah).
-  const [received, setReceived] = useState<Shortage[] | null>(null);
 
   if (error)
     return (
@@ -78,8 +76,7 @@ export function HrPortal() {
       </div>
     );
 
-  const isReceived = data.receivedConfirmed || received !== null;
-  const shortages = received ?? data.shortages;
+  const isReceived = data.receivedConfirmed;
   const current = view ?? (isReceived ? "share" : "receive");
 
   if (current === "members")
@@ -102,23 +99,16 @@ export function HrPortal() {
     );
 
   if (current === "share")
-    return (
-      <ShareView
-        data={data}
-        token={accessToken}
-        shortages={shortages}
-        onReload={reload}
-      />
-    );
+    return <ShareView data={data} token={accessToken} onReload={reload} />;
 
   return (
     <ReceiveView
       data={data}
       token={accessToken}
       onMembers={() => setView("members")}
-      onReceived={(list) => {
-        setReceived(list);
+      onReceived={() => {
         setView("share");
+        reload();
       }}
     />
   );
@@ -151,7 +141,7 @@ function ReceiveView({
   data: HrSubsection;
   token: string;
   onMembers: () => void;
-  onReceived: (shortages: Shortage[]) => void;
+  onReceived: () => void;
 }) {
   const [saving, setSaving] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -172,7 +162,7 @@ function ReceiveView({
           type: "success",
         });
       setReporting(false);
-      onReceived(shortages);
+      onReceived();
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401))
         toastSaveFailed(() => confirm(shortages));
@@ -190,24 +180,26 @@ function ReceiveView({
         <p className="text-label opacity-80">Ambil dari PIC</p>
         <p className="text-h2">{data.picName}</p>
         {when && <p className="text-body-sm opacity-80">{when}</p>}
-        <Button
-          variant="outline"
-          size="lg"
-          nativeButton={false}
-          render={
-            <a
-              href={waLink(
-                data.picWhatsapp,
-                `Halo ${data.picName}, saya HR ${data.subsectionName} untuk ${data.poTitle}.`,
-              )}
-              target="_blank"
-              rel="noreferrer"
-            />
-          }
-          className="text-foreground mt-3 rounded-full border-transparent"
-        >
-          Chat {firstName(data.picName)} di WhatsApp
-        </Button>
+        {data.picWhatsapp && (
+          <Button
+            variant="outline"
+            size="lg"
+            nativeButton={false}
+            render={
+              <a
+                href={waLink(
+                  data.picWhatsapp,
+                  `Halo ${data.picName}, saya HR ${data.subsectionName} untuk ${data.poTitle}.`,
+                )}
+                target="_blank"
+                rel="noreferrer"
+              />
+            }
+            className="text-foreground mt-3 rounded-full border-transparent"
+          >
+            Chat {firstName(data.picName)} di WhatsApp
+          </Button>
+        )}
       </section>
 
       <section className="bg-card shadow-card flex flex-col rounded-2xl border px-4">
@@ -219,7 +211,7 @@ function ReceiveView({
         </div>
         <ul className="divide-y">
           {data.products.map((p) => (
-            <li key={p.name} className="flex justify-between py-3">
+            <li key={p.id} className="flex justify-between py-3">
               <span className="text-body">{p.name}</span>
               <span className="text-h6">{p.qty}</span>
             </li>
@@ -236,14 +228,18 @@ function ReceiveView({
       </Button>
 
       <BottomBar className="flex-col md:flex">
-        <Button size="lg" disabled={saving} onClick={() => confirm()}>
+        <Button
+          size="lg"
+          disabled={saving || data.readOnly}
+          onClick={() => confirm()}
+        >
           Konfirmasi sudah diterima
         </Button>
         <Button
           variant="outline"
           size="lg"
-          disabled={saving}
           onClick={() => setReporting(true)}
+          disabled={saving || data.readOnly}
         >
           Ada yang kurang
         </Button>
@@ -285,10 +281,11 @@ function ShortageSheet({
 
   function submit() {
     const shortages = products
-      .filter((p) => missing[p.name])
+      .filter((p) => missing[p.id])
       .map((p, i) => ({
         productName: p.name,
-        missingQty: missing[p.name],
+        productId: p.id,
+        missingQty: missing[p.id],
         // Catatan disimpan sekali, di barang pertama yang kurang.
         ...(i === 0 && note.trim() ? { note: note.trim() } : {}),
       }));
@@ -308,7 +305,7 @@ function ShortageSheet({
           </div>
           <ul className="divide-y rounded-xl border px-3.5">
             {products.map((p) => {
-              const qty = missing[p.name] ?? 0;
+              const qty = missing[p.id] ?? 0;
               return (
                 <li key={p.name} className="flex items-center gap-3 py-3">
                   <div className="min-w-0 flex-1">
@@ -322,7 +319,7 @@ function ShortageSheet({
                     size="icon-sm"
                     aria-label={`Kurangi ${p.name}`}
                     disabled={!qty}
-                    onClick={() => change(p.name, qty - 1, p.qty)}
+                    onClick={() => change(p.id, qty - 1, p.qty)}
                   >
                     <MinusIcon />
                   </Button>
@@ -340,7 +337,7 @@ function ShortageSheet({
                     size="icon-sm"
                     aria-label={`Tambah kekurangan ${p.name}`}
                     disabled={qty >= p.qty}
-                    onClick={() => change(p.name, qty + 1, p.qty)}
+                    onClick={() => change(p.id, qty + 1, p.qty)}
                   >
                     <PlusIcon />
                   </Button>
@@ -372,37 +369,39 @@ type Filter = "all" | "unclaimed" | "claimed";
 function ShareView({
   data,
   token,
-  shortages,
   onReload,
 }: {
   data: HrSubsection;
   token: string;
-  shortages: Shortage[];
   onReload: () => void;
 }) {
-  const claims = useClaimToggle(
+  const toggle = useClaimToggle(
     (orderId, claimed) => hrSetClaim(token, orderId, claimed),
     onReload,
   );
+  const claims = data.readOnly ? { ...toggle, isBusy: () => true } : toggle;
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [claimingAll, setClaimingAll] = useState(false);
 
   const claimed = data.members.filter(claims.claimedOf);
   const unclaimed = data.members.length - claimed.length;
+  const eligible = data.members.filter(
+    (member) => member.claimable && !claims.claimedOf(member),
+  );
   const q = search.trim().toLowerCase();
   const members = data.members.filter(
     (m) =>
       (!q || m.buyerName.toLowerCase().includes(q)) &&
       (filter === "all" || claims.claimedOf(m) === (filter === "claimed")),
   );
-  const missing = shortages.reduce((n, s) => n + s.missingQty, 0);
+  const missing = data.shortageCount;
 
   async function claimAll() {
     setClaimingAll(true);
     try {
       await hrClaimAll(token);
-      claims.markClaimed(data.members.map((m) => m.orderId));
+      claims.markClaimed(eligible.map((m) => m.orderId));
       onReload();
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401))
@@ -496,7 +495,7 @@ function ShareView({
       <BottomBar className="md:flex">
         <Button
           size="lg"
-          disabled={!unclaimed || claimingAll}
+          disabled={!eligible.length || claimingAll || data.readOnly}
           onClick={claimAll}
           className="w-full"
         >

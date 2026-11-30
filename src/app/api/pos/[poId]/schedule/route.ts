@@ -4,6 +4,7 @@ import { ok, fail, parseBody } from "@/lib/api-stub";
 import { requirePoOwner } from "@/lib/auth-session";
 import { prisma } from "@/lib/prisma";
 import { isDraft, poNotEditable, validNonEmptyString } from "@/lib/po-api";
+import { checkWhatsapp } from "@/lib/po-rules";
 
 export async function PATCH(
   req: NextRequest,
@@ -14,6 +15,11 @@ export async function PATCH(
   if (errorResponse || !po) return errorResponse!;
   if (!isDraft(po)) return poNotEditable();
   const body = await parseBody<any>(req);
+  if (
+    body.picWhatsapp != null &&
+    (typeof body.picWhatsapp !== "string" || checkWhatsapp(body.picWhatsapp))
+  )
+    return fail("Nomor WhatsApp PIC tidak valid.");
   if (
     !validNonEmptyString(body.orderDeadline) ||
     !validNonEmptyString(body.sizeChangeDeadline)
@@ -46,6 +52,10 @@ export async function PATCH(
   const updated = await prisma.preOrder.update({
     where: { id: poId },
     data: {
+      picWhatsapp:
+        body.picWhatsapp === undefined
+          ? undefined
+          : body.picWhatsapp?.trim() || null,
       orderDeadline,
       sizeChangeDeadline,
       ...(body.distributionDate !== undefined ? { distributionDate } : {}),
@@ -60,5 +70,6 @@ export async function PATCH(
     sizeChangeDeadline: updated.sizeChangeDeadline,
     distributionDate: updated.distributionDate,
     distributionLocation: updated.distributionLocation,
+    picWhatsapp: updated.picWhatsapp,
   });
 }

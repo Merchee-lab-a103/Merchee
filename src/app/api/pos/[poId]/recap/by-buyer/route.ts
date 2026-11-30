@@ -1,22 +1,15 @@
-import { NextRequest } from "next/server";
 import { ok } from "@/lib/api-stub";
+import { requirePoOwner } from "@/lib/auth-session";
+import { invalidStage, readRecap, summarizeBuyers } from "@/lib/po-workflow";
 
 export async function GET(
-  req: NextRequest,
-  { params }: { params: Promise<{ poId: string }> },
+  _req: Request,
+  { params }: RouteContext<"/api/pos/[poId]/recap/by-buyer">,
 ) {
   const { poId } = await params;
-  const vendorId = req.nextUrl.searchParams.get("vendorId");
-  return ok({
-    poId,
-    vendorFilter: vendorId,
-    buyers: [
-      {
-        orderId: "ord_01",
-        buyerName: "Muhammad Garuda",
-        subsectionName: "IT Development",
-        items: ["Kaos Panitia (L, Pendek)", "Tumbler"],
-      },
-    ],
-  });
+  const { po, errorResponse } = await requirePoOwner(poId);
+  if (!po) return errorResponse;
+  if (po.status !== "CLOSED" && po.status !== "COMPLETED")
+    return invalidStage();
+  return ok({ buyers: summarizeBuyers((await readRecap(poId)).orders) });
 }

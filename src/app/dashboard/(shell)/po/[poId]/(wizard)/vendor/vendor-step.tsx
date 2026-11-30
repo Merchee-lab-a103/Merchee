@@ -23,10 +23,6 @@ import { cn } from "@/lib/utils";
 import { ListSkeleton } from "../../po-context";
 import { useVendors } from "../vendor-context";
 
-/**
- * Sprint 1 masih isi manual ("Cari vendor" nonaktif). API vendor belum menyimpan,
- * jadi isiannya hilang kalau halaman di-refresh.
- */
 export function VendorStep() {
   const { poId } = useParams<{ poId: string }>();
   const { data, error, reload } = useApi(`products:${poId}`, () =>
@@ -58,13 +54,23 @@ export function VendorStep() {
         </div>
 
         <ul className="flex flex-col gap-3 md:gap-0 md:divide-y">
-          {data.map((p) =>
-            open === p.id ? (
+          {data.map((p) => {
+            const stored =
+              p.vendorName && p.vendorSource && p.costPerPiece && p.sampleStatus
+                ? {
+                    vendorName: p.vendorName,
+                    vendorSource: p.vendorSource,
+                    costPerPiece: p.costPerPiece,
+                    sampleStatus: p.sampleStatus,
+                  }
+                : undefined;
+            const vendor = vendors[p.id] ?? stored;
+            return open === p.id ? (
               <li key={p.id} className="md:px-5.75 md:py-3">
                 <VendorForm
                   poId={poId}
                   product={p}
-                  value={vendors[p.id]}
+                  value={vendor}
                   onCancel={() => setOpen(null)}
                   onSaved={(v) => {
                     setVendor(p.id, v);
@@ -76,11 +82,11 @@ export function VendorStep() {
               <VendorRow
                 key={p.id}
                 product={p}
-                vendor={vendors[p.id]}
+                vendor={vendor}
                 onChange={() => setOpen(p.id)}
               />
-            ),
-          )}
+            );
+          })}
         </ul>
       </Card>
     </section>
