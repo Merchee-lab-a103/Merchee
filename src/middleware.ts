@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
+import { isDemoEnabled } from "@/lib/demo";
 
 // Rute halaman & API yang boleh diakses tanpa login
 const PUBLIC_PATHS = [
@@ -36,7 +37,8 @@ export function middleware(req: NextRequest) {
   if (
     (pathname === "/" || pathname === "/login") &&
     sessionCookie &&
-    !isBuyerLogin
+    !isBuyerLogin &&
+    !(pathname === "/login" && isDemoEnabled())
   ) {
     const safeCallback =
       rawCallback &&

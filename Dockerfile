@@ -35,6 +35,7 @@ RUN bunx --no-install --bun prisma generate --config prisma7.config.ts
 RUN bun run build
 RUN bun build --target=bun --outfile=/app/close-expired-pos.js ./scripts/close-expired-pos.ts
 RUN bun build --target=bun --outfile=/app/import-payment-proofs.js ./scripts/import-payment-proofs.ts
+RUN bun build --target=bun --external @prisma/client --outfile=/app/seed-demo.js ./scripts/seed-demo.ts
 
 FROM runtime AS runner
 
@@ -51,6 +52,7 @@ COPY --from=builder --chown=bun:bun /app/.next/standalone ./
 COPY --from=builder --chown=bun:bun /app/.next/static ./.next/static
 COPY --from=builder --chown=bun:bun /app/close-expired-pos.js ./
 COPY --from=builder --chown=bun:bun /app/import-payment-proofs.js ./
+COPY --from=builder --chown=bun:bun /app/seed-demo.js ./
 
 USER bun
 

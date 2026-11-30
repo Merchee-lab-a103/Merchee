@@ -20,6 +20,50 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Demo publik
+
+Buka `/login` dan pilih **Masuk sebagai PIC Demo** untuk melihat PO
+**Merch Staff COMPFEST 18**, atau **Masuk sebagai Pembeli Demo** untuk membuka
+katalog dan checkout. Klik **Keluar** untuk berpindah peran. Semua reviewer
+berbagi PO dan pesanan yang sama. Gunakan nama, kontak, dan bukti simulasi.
+
+### Menyiapkan instance demo
+
+Gunakan proyek Compose `merchee-demo` dengan volume PostgreSQL baru, database
+`merchee_demo`, bucket RustFS khusus demo, dan secret Better Auth tersendiri.
+Mulai dari `.env.production.example`, lalu simpan konfigurasi demo di file
+privat, misalnya `/etc/merchee/demo.env`. Set `MERCHEE_DEMO_ENABLED=true`,
+`POSTGRES_DB=merchee_demo`, `POSTGRES_VOLUME=merchee-demo-postgres`,
+`DATABASE_URL` ke database tersebut,
+`MERCHEE_APP_PORT=3035`, `MERCHEE_IMAGE=merchee-demo`, dan
+`NEXT_PUBLIC_APP_URL` ke origin HTTPS demo. Kosongkan kredensial Google.
+Gunakan nama volume dan kredensial storage yang khusus untuk stack ini.
+
+Bangun image aplikasi dengan origin yang sama dengan konfigurasi instance.
+Arahkan proxy HTTPS ke `127.0.0.1:3035` dan gunakan alamat klien dari proxy
+tepercaya untuk `X-Forwarded-For` agar pembatasan login berlaku per alamat.
+
+```sh
+docker build --target runner --build-arg NEXT_PUBLIC_APP_URL=https://demo.example.com -t merchee-demo:production .
+docker build --target migrator -t merchee-demo:migrate-production .
+docker volume create merchee-demo-postgres
+dc_demo() { docker compose --env-file /etc/merchee/demo.env -p merchee-demo -f compose.production.yml "$@"; }
+dc_demo run --rm seed-demo && dc_demo up -d app
+```
+
+Service `seed-demo` menunggu migrasi dan inisialisasi bucket selesai.
+Perintah di atas memulai app setelah seed berhasil. Di lokal, siapkan
+database `merchee_demo` dan storage privat, jalankan
+`bunx --bun prisma migrate deploy --config prisma7.config.ts`, lalu
+`bun run seed:demo` dengan `MERCHEE_DEMO_ENABLED=true`. Untuk storage lokal,
+set `MERCHEE_PAYMENT_PROOF_DIR` ke direktori absolut khusus demo.
+
+Seed ulang mempertahankan perubahan reviewer. Untuk reset, tutup trafik,
+hentikan app dan worker demo, lalu siapkan volume PostgreSQL dan bucket demo
+baru yang kosong dengan konfigurasi khusus demo. Jalankan kembali migrasi,
+inisialisasi storage, dan seed sebelum membuka trafik. Tenggat pemesanan
+dimulai kembali dari tanggal seed baru.
+
 ## Deploy produksi
 
 Workflow **Build and deploy** menerbitkan tag `production` untuk aplikasi dan
@@ -29,6 +73,7 @@ Set variabel GitHub Environment
 `NEXT_PUBLIC_APP_URL` ke origin HTTPS tanpa garis miring di akhir. Pakai origin
 yang sama pada file env host dan daftarkan
 `https://<host>/api/auth/callback/google` di Google OAuth.
+Isi `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` untuk login produksi.
 
 1. Salin `.env.production.example` ke file host seperti
    `/etc/merchee/production.env` dengan izin baca terbatas. Isi nilai produksi.

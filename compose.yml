@@ -1,15 +1,27 @@
 services:
-  db:
+  # db:
+  #   image: postgres:16-alpine
+  #   container_name: merchee-db
+  #   environment:
+  #     POSTGRES_USER: db
+  #     POSTGRES_PASSWORD: db
+  #     POSTGRES_DB: db
+  #   ports:
+  #     - "5432:5432"
+  #   volumes:
+  #     - merchee-db-local:/var/lib/postgresql/data
+
+  db-demo:
     image: postgres:16-alpine
-    container_name: merchee-db
+    container_name: merchee-db-demo
     environment:
       POSTGRES_USER: db
       POSTGRES_PASSWORD: db
-      POSTGRES_DB: db
+      POSTGRES_DB: merchee_demo
     ports:
       - "5432:5432"
     volumes:
-      - merchee-db-local:/var/lib/postgresql/data
-
+      - merchee-db-demo:/var/lib/postgresql/data
 volumes:
   merchee-db-local:
+  merchee-db-demo:
