@@ -42,6 +42,11 @@ export function serializeProduct(product: any) {
     designFileUrl: product.designFileUrl,
     designFileName: product.designFileName,
     designFileSize: product.designFileSize,
+    vendorId: product.vendorId,
+    vendorName: product.vendorName,
+    vendorSource: product.vendorSource,
+    costPerPiece: product.costPerPiece,
+    sampleStatus: product.sampleStatus,
     variants: product.variants ?? [],
   };
 }

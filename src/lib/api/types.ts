@@ -66,6 +66,7 @@ export type CreatePoBody = {
 } & ({ organizationId: string } | { organizationName: string });
 
 export type Schedule = {
+  picWhatsapp?: string | null;
   orderDeadline: string | null;
   sizeChangeDeadline: string | null;
   distributionDate: string | null;
@@ -102,6 +103,11 @@ export type ProductVariant = {
 
 /** GET/POST/PATCH /api/pos/[poId]/products */
 export type Product = {
+  vendorId?: string | null;
+  vendorName?: string | null;
+  vendorSource?: string | null;
+  costPerPiece?: number;
+  sampleStatus?: ProductVendorBody["sampleStatus"];
   id: string;
   poId: string;
   name: string;
@@ -168,7 +174,7 @@ export type PaymentMethodBody = {
   qrUrl?: string | null;
 };
 
-/** GET /api/payment-providers (stub statis) */
+/** GET /api/payment-providers */
 export type PaymentProvider = {
   code: PaymentProviderCode;
   name: string;
@@ -202,6 +208,7 @@ export type ProductVendorBody = {
 
 /** PATCH /api/pos/[poId]/schedule */
 export type ScheduleBody = {
+  picWhatsapp?: string | null;
   orderDeadline: string;
   sizeChangeDeadline: string;
   distributionDate?: string | null;
@@ -216,7 +223,7 @@ export type PublishResult = {
   publicUrl: string;
 };
 
-/** POST /api/uploads (stub, URL palsu) */
+/** POST /api/uploads */
 export type UploadResult = {
   fileUrl: string;
   fileName: string;
@@ -296,6 +303,7 @@ export type RecapVariant = { typeName: string; options: string[] };
 
 /** Satu barang di rekap: total dan jumlah per kombinasi varian. */
 export type RecapProduct = {
+  vendorId?: string | null;
   productId: string;
   name: string;
   imageUrl: string | null;
@@ -324,6 +332,7 @@ export type RecapBuyer = {
   subsectionName: string;
   status?: OrderStatus;
   items: {
+    productId: string;
     productName: string;
     packageName: string | null;
     quantity: number;
@@ -359,6 +368,30 @@ export type VendorOrder = {
   /** DP_50: 50% dari total; FULL/ONLINE_STORE: total. */
   payNowAmount: number;
   proofUrl: string | null;
+  finalProofUrl?: string | null;
+};
+
+export type ArrivalInput = {
+  productId: string;
+  variantKey: string;
+  receivedQty: number;
+  shortages: { subsectionId: string; missingQty: number; note?: string }[];
+};
+
+export type Production = {
+  productionStartedAt: string | null;
+  estimatedArrivalDate: string | null;
+  allVendorsSent: boolean;
+  vendorOrders: VendorOrder[];
+  arrivalChecklist: Array<
+    Omit<ArrivalInput, "receivedQty"> & {
+      name: string;
+      options: Record<string, string>;
+      promisedQty: number;
+      receivedQty: number | null;
+      subsections: { id: string; name: string; orderedQty: number }[];
+    }
+  >;
 };
 
 /** POST /api/pos/[poId]/vendor-orders/[vendorOrderId]/send */
@@ -371,6 +404,7 @@ export type SendVendorOrderBody = {
 // Pembagian (tahap 5) dan halaman HR bidang.
 
 export type Shortage = {
+  productId?: string;
   productName: string;
   missingQty: number;
   note?: string;
@@ -388,7 +422,7 @@ export type Distribution = {
     name: string;
     hrName: string;
     hrWhatsapp: string;
-    /** Untuk link halaman HR (`/hr/{token}`); bisa kosong selama stub. */
+    /** Untuk link halaman HR (`/hr/{token}`). */
     hrAccessToken: string | null;
     status: DistributionStatus;
     shortageCount: number;
@@ -400,6 +434,7 @@ export type Distribution = {
 export type DistributionSubsection = Distribution["subsections"][number];
 
 export type DistributionMember = {
+  claimable: boolean;
   orderId: string;
   buyerName: string;
   /** Mis. "Kaos L · lengan pendek + tumbler" */
@@ -419,6 +454,8 @@ export type DistributionDetail = {
 
 /** GET /api/hr/subsections/[accessToken] */
 export type HrSubsection = {
+  readOnly: boolean;
+  shortageCount: number;
   organizationName: string | null;
   poTitle: string;
   subsectionName: string;
@@ -430,7 +467,7 @@ export type HrSubsection = {
   shortages: Shortage[];
   packageCount: number;
   /** Jumlah per barang yang harus diterima HR. */
-  products: { name: string; qty: number }[];
+  products: { id: string; name: string; qty: number }[];
   members: DistributionMember[];
 };
 

@@ -7,12 +7,12 @@ Alur pembeli mencakup link PO, Google sign-in, pemilihan merch, checkout, bukti 
 - **PO dan bidang.** Link publik memakai `PreOrder.publicSlug`. Checkout mengambil produk, paket, bidang, metode pembayaran, dan tenggat dari PO yang sama. Satu pembeli memiliki satu pesanan per PO. Pesanan yang sudah tersimpan tetap bisa dibuka lewat link PO setelah PO ditutup.
 - **Verifikasi PIC.** Ambil bukti aktif dari `GET /api/orders/[orderId]/payment-proof` dengan sesi PIC pemilik PO. Saat memproses bukti, cocokkan `Order.proofUploadedAt` dengan bukti yang sedang diperiksa. Simpan `PAID` atau `REJECTED`, alasan penolakan bila perlu, dan baris `OrderStatusHistory` dalam satu transaksi. Bukti disimpan di `MERCHEE_PAYMENT_PROOF_DIR/<orderId>/`. Deployment memerlukan volume privat yang persisten dan bisa dibaca semua instance yang melayani endpoint.
 - **Rekap dan vendor.** Kelompokkan `OrderItem` menurut produk dan kombinasi `selectedOptions`, lalu jumlahkan `quantity` dari barang paket dan satuan. Sertakan pesanan belum bayar. Ambil varian terbaru dari baris yang sama dan waktu perubahan dari `Order.optionsUpdatedAt`. Nilai tagihan pesanan berasal dari `Order.totalAmount`.
-- **Produksi dan distribusi.** Simpan perubahan `Order.status` dan riwayatnya bersamaan. Estimasi ditampilkan jika semua barang pesanan merujuk ke satu `VendorOrder` berstatus `SENT` pada PO yang sama. Jadwal dan lokasi berasal dari `PreOrder`, kontak dari `Subsection` pesanan. Saat klaim, simpan `PICKED_UP`, `claimed`, `claimedAt`, dan riwayat untuk pesanan tersebut.
+- **Produksi dan distribusi.** Pengiriman terakhir membuka tahap Produksi. PIC mencatat waktu mulai dan perkiraan tiba untuk PO, lalu mencatat jumlah aktual dan alokasi kekurangan per varian. PIC dan HR berbagi status klaim dan riwayat pesanan di PostgreSQL. Pesanan belum lunas tetap ikut rekap dan bisa diklaim setelah disetujui PIC.
 
 ## Integrasi yang masih menunggu tim
 
-- Endpoint penutupan PO, antrean dan keputusan verifikasi PIC, rekap dan ekspor, pengiriman vendor, produksi, serta klaim distribusi masih berupa stub pada branch ini. Tes buyer memakai record fixture untuk hasil yang seharusnya ditulis modul-modul tersebut. Ulangi alur dari dashboard PIC dan HR setelah endpoint persisten tersedia.
-- Tabel ukuran memerlukan data produk. Estimasi untuk pesanan multi-vendor dan identitas orang yang benar-benar mengambil memerlukan keputusan sumber data. Halaman saat ini menampilkan HR yang ditugaskan serta waktu klaim yang tercatat.
+- Tahap produksi per vendor dan ulasan vendor dijadwalkan untuk Sprint 2.
+- Tabel ukuran memerlukan data produk. Halaman pelacakan menampilkan HR yang ditugaskan serta waktu klaim yang tercatat.
 - Perubahan ukuran berlaku untuk seluruh unit dalam baris yang dipilih ketika pesanan lunas, PO terbuka, dan tenggat belum lewat. Aturan bila PO ditutup lebih awal perlu disepakati sebelum memperbolehkan edit setelah penutupan.
 
 ## Verifikasi lokal

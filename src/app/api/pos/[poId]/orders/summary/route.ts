@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { ok } from "@/lib/api-stub";
 import { prisma } from "@/lib/prisma";
 import { requirePoOwner } from "@/lib/auth-session";
+import { paidStatuses } from "@/lib/po-workflow";
 
 export async function GET(
   _req: NextRequest,
@@ -15,7 +16,7 @@ export async function GET(
   const [allCount, pendingCount, paidCount, unpaidCount] = await Promise.all([
     prisma.order.count({ where: { poId } }),
     prisma.order.count({ where: { poId, status: "PENDING_VERIFICATION" } }),
-    prisma.order.count({ where: { poId, status: "PAID" } }),
+    prisma.order.count({ where: { poId, status: { in: paidStatuses } } }),
     prisma.order.count({ where: { poId, status: "UNPAID" } }),
   ]);
 

@@ -21,7 +21,6 @@ import { resumeStep } from "./po/[poId]/(wizard)/wizard-header";
 
 const NEW_PO = "/dashboard/po/baru";
 
-// API belum kasih info fase 3–5, jadi CLOSED sementara dianggap fase 3.
 const phaseOf: Record<PoStatus, number> = {
   DRAFT: 1,
   OPEN: 2,
@@ -168,7 +167,10 @@ function PoCard({ po }: { po: PoListItem }) {
   const [opening, setOpening] = useState(false);
   const draft = po.status === "DRAFT";
   const badge = statusBadge[po.status];
-  const phase = phaseOf[po.status];
+  const phase =
+    po.status === "CLOSED"
+      ? Math.min(6, Math.max(3, po.currentStep))
+      : phaseOf[po.status];
   const stats = draft
     ? [
         { value: po.stats.productCount, label: "barang" },
@@ -179,7 +181,8 @@ function PoCard({ po }: { po: PoListItem }) {
   // Klik = tahap yang sedang berjalan. Draf: langkah wizard pertama yang belum
   // beres. Dibuka: Pesanan & bayar. Ditutup: Rekap & kirim. Selesai: Keuangan.
   const base = `/dashboard/po/${po.id}`;
-  const href = `${base}/${stepPath[po.status]}`;
+  const closedPath = ["rekap", "produksi", "pembagian", "keuangan"][phase - 3];
+  const href = `${base}/${po.status === "CLOSED" ? closedPath : stepPath[po.status]}`;
 
   async function openDraft(e: MouseEvent) {
     // Buka di tab baru (Ctrl/Cmd/Shift/klik tengah) tetap pakai href biasa.

@@ -1,28 +1,12 @@
-import { NextRequest } from "next/server";
-import { ok } from "@/lib/api-stub";
+import { requirePoOwner } from "@/lib/auth-session";
+import { readPicDistribution } from "@/lib/distribution";
 
 export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ poId: string }> },
+  _req: Request,
+  { params }: RouteContext<"/api/pos/[poId]/distribution">,
 ) {
   const { poId } = await params;
-  return ok({
-    poId,
-    completedSubsections: 3,
-    totalSubsections: 8,
-    claimedMembers: 98,
-    totalMembers: 164,
-    subsections: [
-      {
-        id: "sub_01",
-        name: "IT Development",
-        hrName: "Hasya Azzahra",
-        hrWhatsapp: "6281234567890",
-        status: "COMPLETED",
-        shortageCount: 0,
-        claimedCount: 12,
-        totalCount: 12,
-      },
-    ],
-  });
+  const { errorResponse } = await requirePoOwner(poId);
+  if (errorResponse) return errorResponse;
+  return readPicDistribution(poId);
 }

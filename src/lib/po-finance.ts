@@ -1,12 +1,5 @@
-import type { OrderStatus, Prisma } from "@prisma/client";
-
-const paidStatuses = new Set<OrderStatus>([
-  "PAID",
-  "SENT_TO_VENDOR",
-  "IN_PRODUCTION",
-  "READY_FOR_PICKUP",
-  "PICKED_UP",
-]);
+import type { Prisma } from "@prisma/client";
+import { paidStatuses, vendorKey } from "@/lib/po-workflow";
 
 export async function getPoFinance(tx: Prisma.TransactionClient, poId: string) {
   const [orders, totalSubsections, vendorOrders] = await Promise.all([
@@ -29,7 +22,7 @@ export async function getPoFinance(tx: Prisma.TransactionClient, poId: string) {
                 vendorId: true,
                 vendorName: true,
                 vendorSource: true,
-                vendor: { select: { name: true } },
+                vendor: { select: { name: true, category: true } },
               },
             },
           },
@@ -43,6 +36,7 @@ export async function getPoFinance(tx: Prisma.TransactionClient, poId: string) {
         id: true,
         vendorId: true,
         vendorName: true,
+        vendorKey: true,
         paymentStatus: true,
         dpProofUrl: true,
         finalProofUrl: true,
@@ -87,7 +81,7 @@ export async function getPoFinance(tx: Prisma.TransactionClient, poId: string) {
   }
 
   for (const order of orders) {
-    const paid = paidStatuses.has(order.status);
+    const paid = paidStatuses.includes(order.status);
     if (paid) totalCashIn += order.totalAmount;
     else if (order.status === "UNPAID") buyerPayments.unpaid++;
     else if (order.status === "PENDING_VERIFICATION")
@@ -113,13 +107,12 @@ export async function getPoFinance(tx: Prisma.TransactionClient, poId: string) {
 
       const vendorName =
         (product.vendor?.name ?? product.vendorName)?.trim() || null;
-      const vendorKey =
-        product.vendorId ??
-        JSON.stringify([
-          vendorName?.toLowerCase(),
-          product.vendorSource?.trim().toLowerCase(),
-        ]);
-      const vendor = vendors.get(vendorKey) ?? {
+      const key = vendorKey(
+        product.vendorId,
+        vendorName,
+        product.vendorSource ?? product.vendor?.category ?? null,
+      );
+      const vendor = vendors.get(key) ?? {
         vendorName,
         vendorId: product.vendorId,
         items: new Map(),
@@ -132,7 +125,7 @@ export async function getPoFinance(tx: Prisma.TransactionClient, poId: string) {
       line.quantity += quantity;
       vendor.items.set(product.id, line);
       vendor.total += product.costPerPiece * quantity;
-      vendors.set(vendorKey, vendor);
+      vendors.set(key, vendor);
     }
     if (paid) {
       // Checkout stores the package charge in the order total and keeps standalone prices on its components.
@@ -145,13 +138,21 @@ export async function getPoFinance(tx: Prisma.TransactionClient, poId: string) {
   }
 
   const missingVendorPayments: string[] = [];
-  const cashOutDetails = Array.from(vendors.values(), (vendor) => {
+  const cashOutDetails = Array.from(vendors, ([key, vendor]) => {
     const matches = vendorOrders.filter((order) =>
-      vendor.vendorId
-        ? order.vendorId === vendor.vendorId
-        : vendor.vendorName !== null &&
-          order.vendorName.trim().toLowerCase() ===
-            vendor.vendorName.toLowerCase(),
+      order.vendorKey
+        ? order.vendorKey === key
+        : vendor.vendorId
+          ? order.vendorId === vendor.vendorId
+          : vendor.vendorName !== null &&
+            order.vendorName.trim().toLowerCase() ===
+              vendor.vendorName.toLowerCase() &&
+            [...vendors.values()].filter(
+              (other) =>
+                !other.vendorId &&
+                other.vendorName?.toLowerCase() ===
+                  vendor.vendorName?.toLowerCase(),
+            ).length === 1,
     );
     const vendorName = vendor.vendorName ?? "Vendor belum diisi";
     if (!matches.length) missingVendorPayments.push(vendorName);

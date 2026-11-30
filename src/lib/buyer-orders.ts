@@ -155,6 +155,7 @@ export async function getBuyerOrderDetails(slug: string, buyerId: string) {
           sizeChangeDeadline: true,
           distributionDate: true,
           distributionLocation: true,
+          estimatedArrivalDate: true,
         },
       },
       subsection: {
@@ -186,8 +187,10 @@ export async function getBuyerOrderDetails(slug: string, buyerId: string) {
   if (!order) return null;
 
   const vendorId = order.items[0]?.product.vendorId;
-  let estimatedArrivalDate: Date | null = null;
+  let estimatedArrivalDate =
+    order.status === "IN_PRODUCTION" ? order.po.estimatedArrivalDate : null;
   if (
+    !estimatedArrivalDate &&
     order.status === "IN_PRODUCTION" &&
     vendorId &&
     order.items.every(({ product }) => product.vendorId === vendorId)

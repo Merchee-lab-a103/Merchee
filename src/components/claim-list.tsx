@@ -144,7 +144,7 @@ export function useClaimToggle(
     toggle,
     claimedOf: (m: DistributionMember) =>
       busy[m.orderId] ?? saved[m.orderId] ?? m.claimed,
-    isBusy: (m: DistributionMember) => m.orderId in busy,
+    isBusy: (m: DistributionMember) => !m.claimable || m.orderId in busy,
     /** Setelah "Tandai semua sudah klaim". */
     markClaimed: (ids: string[]) =>
       setSaved((s) => ({
@@ -185,7 +185,7 @@ export function MemberList({
               </div>
               {claims && withLabel && (
                 <span className="text-label font-bold">
-                  {claimed ? "Sudah" : "Belum"}
+                  {claimed ? "Sudah" : m.claimable ? "Belum" : "Belum lunas"}
                 </span>
               )}
               {claims && (

@@ -14,7 +14,7 @@ const VendorContext = createContext<VendorContextValue | null>(null);
 
 /**
  * Data vendor per barang, dipakai langkah Vendor dan tombol "Buka PO".
- * API vendor belum menyimpan, jadi datanya hanya ada selama halaman tidak di-refresh.
+ * Menyimpan perubahan terbaru sampai katalog dimuat ulang.
  */
 export function VendorProvider({ children }: { children: ReactNode }) {
   const [vendors, setVendors] = useState<Vendors>({});

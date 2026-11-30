@@ -1,24 +1,14 @@
-// file: src/app/api/hr/subsections/[accessToken]/confirm-receipt/route.ts
-import { NextRequest } from "next/server";
-import { ok, parseBody } from "@/lib/api-stub";
+import type { NextRequest } from "next/server";
+import { parseBody } from "@/lib/api-stub";
+import { requireSameOrigin } from "@/lib/po-workflow";
+import { recordReceipt } from "@/lib/distribution";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ accessToken: string }> },
+  { params }: RouteContext<"/api/hr/subsections/[accessToken]/confirm-receipt">,
 ) {
   const { accessToken } = await params;
-  const body = await parseBody<{
-    status: "RECEIVED" | "SHORTAGE";
-    shortages?: Array<{
-      productName: string;
-      missingQty: number;
-      note?: string;
-    }>;
-  }>(req);
-
-  return ok({
-    accessToken,
-    receiptStatus: body.status ?? "RECEIVED",
-    shortages: body.shortages ?? [],
-  });
+  const forbidden = requireSameOrigin(req);
+  if (forbidden) return forbidden;
+  return recordReceipt({ token: accessToken }, await parseBody(req));
 }

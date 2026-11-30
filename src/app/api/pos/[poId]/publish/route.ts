@@ -44,7 +44,7 @@ export async function POST(
     );
   const updated = await prisma.preOrder.update({
     where: { id: poId },
-    data: { status: "OPEN", publishedAt: new Date() },
+    data: { status: "OPEN", publishedAt: new Date(), currentStep: 2 },
   });
   return ok({
     id: updated.id,

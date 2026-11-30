@@ -1,10 +1,14 @@
 import { ok } from "@/lib/api-stub";
+import { requirePic } from "@/lib/auth-session";
+import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  return ok([
-    { id: "vnd_01", name: "Konveksi Sinar Jaya", category: "Konveksi" },
-    { id: "vnd_02", name: "Lanyard Print ID", category: "Percetakan" },
-    { id: "vnd_03", name: "Stickerin", category: "Toko Online" },
-    { id: "vnd_04", name: "Tumblr.co", category: "Toko Online" },
-  ]);
+  const { errorResponse } = await requirePic();
+  if (errorResponse) return errorResponse;
+  return ok(
+    await prisma.vendor.findMany({
+      select: { id: true, name: true, category: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    }),
+  );
 }

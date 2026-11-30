@@ -38,6 +38,7 @@ export async function GET(
       sizeChangeDeadline: po.sizeChangeDeadline,
       distributionDate: po.distributionDate,
       distributionLocation: po.distributionLocation,
+      picWhatsapp: po.picWhatsapp,
     },
     catalogSummary: {
       productCount: po._count.products,

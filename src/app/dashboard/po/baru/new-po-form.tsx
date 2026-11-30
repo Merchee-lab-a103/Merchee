@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
-import { createPo, getPo } from "@/lib/api/endpoints";
+import { createPo, duplicatePo, getPo } from "@/lib/api/endpoints";
 import { useApi } from "@/lib/api/use-api";
 import { useMe } from "@/lib/api/use-me";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
@@ -27,8 +27,6 @@ export function NewPoForm() {
   const router = useRouter();
   const { data: me } = useMe();
   // `?dari={poId}` = "Buat PO baru dari yang ini": isian awal dari PO itu.
-  // SEMENTARA: endpoint duplicate masih stub (tidak menyimpan), jadi PO dibuat biasa dan
-  // isinya belum ikut tersalin. Begitu asli, ganti createPo jadi duplicatePo(sourceId, body).
   const sourceId = useSearchParams().get("dari");
   const { data: source } = useApi(sourceId && `po:${sourceId}`, () =>
     getPo(sourceId!),
@@ -56,8 +54,10 @@ export function NewPoForm() {
           ? { organizationId: existing.id }
           : { organizationName: org }),
       };
-      const po = await createPo(body);
-      router.push(`/dashboard/po/${po.id}/barang`);
+      const id = sourceId
+        ? (await duplicatePo(sourceId, body)).newPoId
+        : (await createPo(body)).id;
+      router.push(`/dashboard/po/${id}/barang`);
       // Halaman ini tidak di-unmount (cacheComponents), jadi kosongkan form untuk kunjungan berikutnya.
       setSaving(false);
       setTitleInput(null);
@@ -89,10 +89,8 @@ export function NewPoForm() {
         <h1 className="text-h1-mobile md:text-h1">Buat PO baru</h1>
         {sourceId && (
           <p className="bg-warning-tint text-warning text-body-sm rounded-lg px-3.5 py-3">
-            <b>Fitur salin PO masih menunggu.</b> Nama dan organisasi diisi dari{" "}
-            {source ? <b>{source.title}</b> : "PO sebelumnya"}, tapi barang,
-            paket, bidang, dan metode pembayarannya belum ikut tersalin. Isi
-            ulang setelah PO dibuat.
+            Barang, paket, bidang, dan metode pembayaran akan disalin dari{" "}
+            {source ? <b>{source.title}</b> : "PO sebelumnya"}.
           </p>
         )}
 

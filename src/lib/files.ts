@@ -2,6 +2,9 @@
 export const isImageFile = (name: string) =>
   /\.(jpe?g|png|webp|gif|heic)$/i.test(name);
 
+export const isLegacyUpload = (url: string | null | undefined) =>
+  Boolean(url?.startsWith("https://storage.merchee.id/uploads/"));
+
 /** Unduh lewat link supaya nama file dari Content-Disposition terpakai. */
 export function downloadUrl(url: string) {
   const a = document.createElement("a");

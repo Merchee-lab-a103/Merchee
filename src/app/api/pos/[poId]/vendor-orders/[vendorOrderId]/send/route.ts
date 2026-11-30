@@ -1,23 +1,21 @@
-import { NextRequest } from "next/server";
-import { ok, parseBody } from "@/lib/api-stub";
+import type { NextRequest } from "next/server";
+import { parseBody } from "@/lib/api-stub";
+import { requirePoOwner } from "@/lib/auth-session";
+import { requireSameOrigin } from "@/lib/po-workflow";
+import { sendVendor } from "@/lib/vendor-orders";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ poId: string; vendorOrderId: string }> },
+  {
+    params,
+  }: RouteContext<"/api/pos/[poId]/vendor-orders/[vendorOrderId]/send">,
 ) {
   const { poId, vendorOrderId } = await params;
-  const body = await parseBody<{
-    bankAccount: string;
-    dpProofUrl: string;
-    paymentScheme: "DP_50" | "FULL" | "ONLINE_STORE";
-  }>(req);
-
-  return ok({
-    poId,
-    vendorOrderId,
-    sendStatus: "SENT",
-    sentAt: new Date().toISOString(),
-    allVendorsSent: true,
-    ...body,
-  });
+  const { session, po, errorResponse } = await requirePoOwner(poId);
+  if (!session || !po) return errorResponse;
+  const forbidden = requireSameOrigin(req);
+  return (
+    forbidden ??
+    sendVendor(poId, vendorOrderId, session.user.id, await parseBody(req))
+  );
 }

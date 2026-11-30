@@ -52,6 +52,7 @@ const trackingVendorId = `m3-vendor-${tag}`;
 const recapVendorId = `recap-vendor-${tag}`;
 const poIds = [];
 const proofOrderIds = new Set();
+const workflowAssetIds = new Set();
 
 async function makePo(mode) {
   const po = await prisma.preOrder.create({
@@ -553,6 +554,277 @@ function proofFixture(format) {
   })
     .toFormat(format)
     .toBuffer();
+}
+
+async function verifySprintOne(owner, outsider, paidBuyer, lateBuyer) {
+  const po = await makePo("workflow");
+  const path = `/api/pos/${po.id}`;
+  const subsection = po.subsections[0];
+  const other = await prisma.subsection.create({
+    data: {
+      poId: po.id,
+      name: "Bidang kedua",
+      hrName: "HR kedua",
+      hrWhatsapp: "628000000001",
+    },
+  });
+  const hr = `/api/hr/subsections/${subsection.hrAccessToken}`;
+  const product = await prisma.product.create({
+    data: {
+      poId: po.id,
+      name: "Kaos Sprint 1",
+      price: 40000,
+      costPerPiece: 20000,
+      vendorName: "Vendor Sprint 1",
+      vendorSource: "Konveksi",
+    },
+  });
+  const pkg = await prisma.package.create({
+    data: {
+      poId: po.id,
+      name: "Paket Sprint 1",
+      packagePrice: 30000,
+      items: { create: { productId: product.id, quantity: 1 } },
+    },
+  });
+  const createOrder = (buyer, field, status, packageId) =>
+    prisma.order.create({
+      data: {
+        poId: po.id,
+        buyerId: buyer,
+        subsectionId: field,
+        status,
+        totalAmount: packageId ? 30000 : 40000,
+        fullName: status,
+        items: {
+          create: {
+            productId: product.id,
+            packageId,
+            quantity: 1,
+            unitPriceSnapshot: 40000,
+            selectedOptions: {},
+          },
+        },
+      },
+    });
+  const paid = await createOrder(ids.api, subsection.id, "PAID", pkg.id);
+  const late = await createOrder(
+    ids.browser,
+    other.id,
+    "PENDING_VERIFICATION",
+    null,
+  );
+  const load = (suffix) => api(path + suffix, owner);
+  const write = (suffix, body, method) =>
+    api(path + suffix, owner, body, method);
+  const status = async (order) =>
+    (await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status;
+  const binary = (suffix, options = {}) =>
+    fetch(base + path + suffix, { headers: owner.headers, ...options });
+
+  assert.equal((await write("/close", {})).status, 200);
+  assert.equal((await api(hr, null)).status, 404);
+  assert.equal((await api(path + "/vendor-orders", outsider)).status, 403);
+  assert.equal((await load("/recap/by-buyer")).json.data.buyers.length, 2);
+  assert.equal(
+    (await load("/recap/by-subsection")).json.data.subsections.reduce(
+      (sum, s) => sum + s.products[0].totalQty,
+      0,
+    ),
+    2,
+  );
+  const xlsx = await binary("/recap/export");
+  assert.equal(xlsx.status, 200);
+  const { default: ExcelJS } = await import("exceljs");
+  const book = await new ExcelJS.Workbook().xlsx.load(await xlsx.arrayBuffer());
+  assert.equal(book.worksheets.length, 3);
+  assert.equal(book.worksheets[0].getCell("D2").value, 2);
+
+  const form = new FormData();
+  form.set("poId", po.id);
+  form.set("kind", "VENDOR_PROOF");
+  form.set(
+    "file",
+    new File([await proofFixture("png")], "bukti.png", { type: "image/png" }),
+  );
+  const uploaded = await fetch(base + "/api/uploads", {
+    method: "POST",
+    body: form,
+    headers: owner.headers,
+  });
+  const proof = (await uploaded.json()).data?.fileUrl;
+  assert.equal(uploaded.status, 201);
+  workflowAssetIds.add(proof.split("/").at(-1));
+  assert.equal(
+    (await fetch(base + proof, { headers: outsider.headers })).status,
+    404,
+  );
+  assert.equal(
+    (await fetch(base + proof, { headers: owner.headers })).status,
+    200,
+  );
+
+  const [vendor] = (await load("/vendor-orders")).json.data.orders;
+  const body = {
+    proofUrl: proof,
+    bankAccount: {
+      providerCode: "BCA",
+      accountNumber: "1111111111",
+      accountName: "Vendor",
+    },
+  };
+  const sent = await Promise.all([
+    write(`/vendor-orders/${vendor.id}/send`, body),
+    write(`/vendor-orders/${vendor.id}/send`, body),
+  ]);
+  assert.ok(sent.every((result) => result.json.data.allVendorsSent));
+  assert.equal(await status(paid), "SENT_TO_VENDOR");
+  assert.equal(await status(late), "PENDING_VERIFICATION");
+  const spec = await binary(`/vendor-orders/${vendor.id}/export-spec`);
+  assert.equal(spec.status, 200);
+  assert.match(
+    Buffer.from(await spec.arrayBuffer()).toString("ascii"),
+    /^%PDF-/,
+  );
+
+  assert.equal(
+    (await write("/production", { estimatedArrivalDate: "2027-01-12" })).status,
+    200,
+  );
+  assert.equal(await status(paid), "IN_PRODUCTION");
+  assert.equal(
+    (
+      await write(`/vendor-orders/${vendor.id}/final-payment`, {
+        finalProofUrl: proof,
+      })
+    ).status,
+    200,
+  );
+  const [row] = (await load("/production")).json.data.arrivalChecklist;
+  assert.equal(row.promisedQty, 2);
+  const arrival = {
+    productId: product.id,
+    variantKey: row.variantKey,
+    receivedQty: 1,
+    shortages: [{ subsectionId: subsection.id, missingQty: 1 }],
+  };
+  assert.equal(
+    (await write("/arrivals", { items: [arrival] })).json.data.allArrived,
+    true,
+  );
+  assert.equal((await write("/arrivals", { items: [arrival] })).status, 200);
+  assert.equal(await prisma.arrivalRecord.count({ where: { poId: po.id } }), 1);
+  assert.equal(await status(paid), "READY_FOR_PICKUP");
+  assert.equal(
+    (await write(`/orders/${late.id}/claim`, { claimed: true }, "PATCH"))
+      .status,
+    409,
+  );
+  assert.equal(
+    (await api(hr + "/confirm-receipt", null, { status: "RECEIVED" })).status,
+    200,
+  );
+  const distribution = (await load("/distribution")).json.data;
+  const shortage = distribution.subsections.find(
+    ({ id }) => id === subsection.id,
+  );
+  assert.equal(shortage.status, "COMPLETED");
+  assert.equal(shortage.shortageCount, 1);
+  assert.equal((await api(hr, null)).json.data.shortageCount, 1);
+  assert.equal(
+    (
+      await api(
+        hr + `/members/${late.id}/claim`,
+        null,
+        { claimed: true },
+        "PATCH",
+      )
+    ).status,
+    404,
+  );
+  assert.equal(
+    (await api(hr + "/claim-all", null, {})).json.data.updatedCount,
+    1,
+  );
+  assert.equal(await status(paid), "PICKED_UP");
+  assert.equal(
+    (await write(`/orders/${paid.id}/claim`, { claimed: false }, "PATCH"))
+      .status,
+    200,
+  );
+  assert.equal(await status(paid), "READY_FOR_PICKUP");
+  assert.equal(
+    (
+      await api(
+        hr + `/members/${paid.id}/claim`,
+        null,
+        { claimed: true },
+        "PATCH",
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await write(`/orders/${late.id}/verify`, { action: "APPROVE" }, "PATCH"))
+      .json.data.status,
+    "READY_FOR_PICKUP",
+  );
+
+  assert.equal(
+    (await api(apiPath(po) + "/my-order", paidBuyer)).json.data.order.status,
+    "PICKED_UP",
+  );
+  assert.equal(
+    (await api(apiPath(po) + "/my-order", lateBuyer)).json.data.order.status,
+    "READY_FOR_PICKUP",
+  );
+  const financeHeaders = new Headers(owner.headers);
+  financeHeaders.set("Content-Type", "application/json");
+  financeHeaders.set("Origin", base);
+  const finance = await binary("/finance/export", {
+    method: "POST",
+    headers: financeHeaders,
+    body: JSON.stringify({
+      format: "PDF",
+      sections: ["SUMMARY", "VENDOR_PAYMENTS"],
+    }),
+  });
+  assert.equal(finance.status, 200);
+  assert.match(
+    Buffer.from(await finance.arrayBuffer()).toString("ascii"),
+    /^%PDF-/,
+  );
+  assert.equal((await write("/complete", {})).status, 200);
+  assert.equal((await api(hr + "/claim-all", null, {})).status, 409);
+  const copy = await write("/duplicate", {
+    title: "Salinan Sprint 1",
+    targetType: "STAFF",
+    organizationId,
+  });
+  assert.equal(copy.status, 201);
+  poIds.push(copy.json.data.newPoId);
+  const cloned = await prisma.preOrder.findUniqueOrThrow({
+    where: { id: copy.json.data.newPoId },
+    include: {
+      products: true,
+      packages: { include: { items: true } },
+      subsections: true,
+      orders: true,
+      vendorOrders: true,
+    },
+  });
+  assert.equal(cloned.status, "DRAFT");
+  assert.equal(cloned.orderDeadline, null);
+  assert.equal(cloned.orders.length, 0);
+  assert.equal(cloned.vendorOrders.length, 0);
+  assert.notEqual(
+    cloned.subsections[0].hrAccessToken,
+    subsection.hrAccessToken,
+  );
+  assert.equal(cloned.packages[0].items[0].productId, cloned.products[0].id);
+  console.log(
+    "Sprint 1 recap, vendor, production, HR, finance export and duplication passed.",
+  );
 }
 
 async function verifySizeChanges(order, po, shirtId, first, second, owner) {
@@ -1733,6 +2005,7 @@ try {
     const outsider = await test.login({ userId: ids.outsider });
     await verifyPoCompletion(open, owner, outsider, first, second);
     await verifyPoClosureAndRecap(expired, open, owner, outsider);
+    if (proofDirectory) await verifySprintOne(owner, outsider, first, second);
 
     const [a, b] = await Promise.all([post(order), post(order)]);
     assert.deepEqual([a.status, b.status].sort(), [200, 201]);
@@ -1848,6 +2121,16 @@ try {
   }
 } finally {
   if (!fixtureOnly) {
+    const assets = await prisma.uploadedAsset.findMany({
+      where: { id: { in: [...workflowAssetIds] } },
+    });
+    for (const asset of assets)
+      await unlink(join(proofDirectory, asset.objectKey)).catch((error) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+    await prisma.uploadedAsset.deleteMany({
+      where: { id: { in: [...workflowAssetIds] } },
+    });
     for (const orderId of proofOrderIds) {
       const folder = join(proofDirectory, orderId);
       const files = await readdir(folder).catch((error) => {
