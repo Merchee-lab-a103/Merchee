@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon, Trash2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
 
@@ -13,6 +13,7 @@ import { ApiError, apiFetch } from "@/lib/api/client";
 import type { BuyerCatalog, BuyerProduct } from "@/lib/buyer-orders";
 import { variantSelectionKey } from "@/lib/buyer-variants";
 import { rupiah, shortDateTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 import {
   BuyerBrand,
@@ -392,6 +393,7 @@ export function Checkout({
       </header>
       <BuyerColumns>
         <div className="min-w-0 space-y-4 lg:space-y-6">
+          <h2 className="text-title">Beli Bundle</h2>
           {catalog.packages.map((pkg) => (
             <Card key={pkg.id} className="gap-3 p-3 lg:gap-5 lg:p-7">
               <ProductThumb
@@ -435,16 +437,28 @@ export function Checkout({
                         }
                       />
                     ))}
+                  {/* "Hapus paket" sengaja dibuat beda dari tombol varian (teks merah + ikon). */}
                   <Button
                     size="md"
-                    variant="outline"
+                    variant={pkg.id === packageId ? "ghost" : "outline"}
                     disabled={!pkg.selectable}
                     onClick={() => {
                       setPackageId(pkg.id === packageId ? null : pkg.id);
                       setPackageOptions({});
                     }}
+                    className={cn(
+                      pkg.id === packageId &&
+                        "text-destructive hover:bg-destructive-tint self-center",
+                    )}
                   >
-                    {pkg.id === packageId ? "Hapus paket" : "Pilih paket"}
+                    {pkg.id === packageId ? (
+                      <>
+                        <Trash2Icon />
+                        Hapus paket
+                      </>
+                    ) : (
+                      "Pilih paket"
+                    )}
                   </Button>
                   {!pkg.selectable && (
                     <p className="text-body-sm text-muted-foreground">
@@ -556,17 +570,28 @@ export function Checkout({
         </div>
         <aside className="lg:sticky lg:top-8">
           <TotalBar total={total} summary={summary("Pesanan kamu", true)}>
-            <Button
-              size="lg"
-              className="min-w-0 flex-1 lg:h-12 lg:flex-none lg:py-0"
-              disabled={!canContinue || isOwner}
-              title={
-                isOwner ? "PIC tidak bisa memesan dari PO sendiri" : undefined
-              }
-              onClick={() => goToDetails(true)}
-            >
-              Lanjut
-            </Button>
+            <div className="flex min-w-0 flex-1 flex-col gap-1 lg:flex-none">
+              <Button
+                size="lg"
+                className="w-full lg:h-12 lg:py-0"
+                disabled={!canContinue || isOwner}
+                title={
+                  isOwner ? "PIC tidak bisa memesan dari PO sendiri" : undefined
+                }
+                onClick={() => goToDetails(true)}
+              >
+                Lanjut
+              </Button>
+              {/* Sudah ada merch dipilih tapi variannya belum lengkap. */}
+              {total > 0 && !canContinue && !isOwner && (
+                <p
+                  role="status"
+                  className="text-caption text-warning text-center font-semibold"
+                >
+                  Pilih varian dulu
+                </p>
+              )}
+            </div>
           </TotalBar>
         </aside>
       </BuyerColumns>
