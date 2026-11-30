@@ -9,7 +9,7 @@ import { BottomBar } from "@/components/bottom-bar";
 import { ExportReportDialog } from "@/components/export-report-dialog";
 import { ImageViewer } from "@/components/image-viewer";
 import { LoadError } from "@/components/load-failed";
-import { PhaseSteps } from "@/components/phase-steps";
+import { PhaseSteps, phaseHrefs } from "@/components/phase-steps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getDistribution, getFinance } from "@/lib/api/endpoints";
@@ -41,14 +41,7 @@ export function FinancePage() {
     else if (po.status === "OPEN") router.replace(`${base}/pesanan`);
   }, [po.status, base, router]);
 
-  const steps = [
-    "",
-    "pesanan",
-    "rekap",
-    "produksi",
-    "pembagian",
-    "keuangan",
-  ].map((path) => (path ? `${base}/${path}` : undefined));
+  const steps = phaseHrefs(po.id);
   const picked = distribution.data && (
     <span>
       {distribution.data.claimedMembers} / {distribution.data.totalMembers}{" "}
@@ -118,9 +111,9 @@ export function FinancePage() {
             {actions("md:h-12")}
           </div>
         </div>
-        <PhaseSteps current={6} hrefs={steps} className="md:hidden" />
+        <PhaseSteps current={7} hrefs={steps} className="md:hidden" />
         <PhaseSteps
-          current={6}
+          current={7}
           large
           hrefs={steps}
           className="hidden md:flex"

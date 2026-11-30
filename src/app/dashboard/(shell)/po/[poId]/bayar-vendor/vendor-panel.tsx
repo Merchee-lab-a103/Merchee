@@ -64,7 +64,7 @@ type PanelProps = {
   onSend: (vo: VendorOrder) => void;
 };
 
-/** Panel "Kirim ke" (hi-fi 30). */
+/** Daftar vendor di tahap Bayar vendor: kartu tiap vendor dan toko online. */
 export function VendorPanel(props: PanelProps) {
   const { vendorOrders, nextId } = props;
   const [detail, setDetail] = useState<VendorOrder | null>(null);
@@ -83,56 +83,59 @@ export function VendorPanel(props: PanelProps) {
           Vendor.
         </p>
       )}
-      {vendors.map((vo) =>
-        vo.id === nextId ? (
-          <div
-            key={vo.id}
-            className="bg-card border-primary shadow-card flex flex-col gap-3.5 rounded-xl border-2 p-4.5"
-          >
-            <VendorHeader vo={vo} />
-            <VendorForm vo={vo} {...props} />
-          </div>
-        ) : (
-          <div
-            key={vo.id}
-            className="bg-card shadow-card flex flex-col gap-3 rounded-xl border p-4.5"
-          >
-            <VendorHeader vo={vo} withSource />
-            {vo.sendStatus === "NOT_SENT" && !props.readOnly && (
-              <>
-                <PayLine vo={vo} />
-                <Button variant="outline" onClick={() => setDetail(vo)}>
-                  Buka detail &amp; kirim
-                </Button>
-              </>
-            )}
-          </div>
-        ),
-      )}
-      {stores.length > 0 && (
-        <div className="bg-card shadow-card flex flex-col gap-3 rounded-xl border p-4.5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-body-lg font-extrabold">
-                Toko online · {stores.length} toko
-              </p>
-              <p className="text-label text-foreground-secondary">
-                {stores.map(itemsLine).join(" · ")}
-              </p>
+      <div className="flex flex-col gap-3.5 md:grid md:grid-cols-2 md:items-start xl:grid-cols-3">
+        {vendors.map((vo) =>
+          vo.id === nextId ? (
+            <div
+              key={vo.id}
+              className="bg-card border-primary shadow-card flex flex-col gap-3.5 rounded-xl border-2 p-4.5"
+            >
+              <VendorHeader vo={vo} />
+              <VendorForm vo={vo} {...props} />
+              <SendButton vo={vo} {...props} />
             </div>
-            {stores.every((s) => s.sendStatus === "SENT") ? (
-              <Badge variant="info">Dicatat</Badge>
-            ) : (
-              <Badge variant="outline">Belum dicatat</Badge>
+          ) : (
+            <div
+              key={vo.id}
+              className="bg-card shadow-card flex flex-col gap-3 rounded-xl border p-4.5"
+            >
+              <VendorHeader vo={vo} withSource />
+              {vo.sendStatus === "NOT_SENT" && !props.readOnly && (
+                <>
+                  <PayLine vo={vo} />
+                  <Button variant="outline" onClick={() => setDetail(vo)}>
+                    Buka detail &amp; kirim
+                  </Button>
+                </>
+              )}
+            </div>
+          ),
+        )}
+        {stores.length > 0 && (
+          <div className="bg-card shadow-card flex flex-col gap-3 rounded-xl border p-4.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-body-lg font-extrabold">
+                  Toko online · {stores.length} toko
+                </p>
+                <p className="text-label text-foreground-secondary">
+                  {stores.map(itemsLine).join(" · ")}
+                </p>
+              </div>
+              {stores.every((s) => s.sendStatus === "SENT") ? (
+                <Badge variant="info">Dicatat</Badge>
+              ) : (
+                <Badge variant="outline">Belum dicatat</Badge>
+              )}
+            </div>
+            {!props.readOnly && (
+              <Button variant="outline" onClick={() => setStoresOpen(true)}>
+                Catat pembelian
+              </Button>
             )}
           </div>
-          {!props.readOnly && (
-            <Button variant="outline" onClick={() => setStoresOpen(true)}>
-              Catat pembelian
-            </Button>
-          )}
-        </div>
-      )}
+        )}
+      </div>
 
       <ResponsiveSheet
         open={!!detail}
@@ -143,19 +146,14 @@ export function VendorPanel(props: PanelProps) {
         {detail && (
           <>
             <VendorForm vo={detail} {...props} />
-            <Button
-              size="lg"
-              disabled={
-                !isReady(detail, props.drafts[detail.id]) ||
-                props.sendingId === detail.id
-              }
-              onClick={() => {
-                props.onSend(detail);
+            <SendButton
+              vo={detail}
+              {...props}
+              onSend={(vo) => {
+                props.onSend(vo);
                 setDetail(null);
               }}
-            >
-              Kirim pesanan ke {detail.vendorName}
-            </Button>
+            />
           </>
         )}
       </ResponsiveSheet>
@@ -210,6 +208,28 @@ export function VendorPanel(props: PanelProps) {
         </ul>
       </ResponsiveSheet>
     </section>
+  );
+}
+
+/** Tombol kirim di bawah form tiap vendor; aktif setelah rekening dan bukti lengkap. */
+function SendButton({
+  vo,
+  drafts,
+  sendingId,
+  onSend,
+}: { vo: VendorOrder } & PanelProps) {
+  const ready = isReady(vo, drafts[vo.id]);
+  return (
+    <Button
+      size="lg"
+      disabled={!ready || !!sendingId}
+      title={
+        ready ? undefined : `Isi rekening dan upload ${proofLabel(vo)} dulu`
+      }
+      onClick={() => onSend(vo)}
+    >
+      {sendingId === vo.id ? "Mengirim…" : "Kirim bukti & pesanan"}
+    </Button>
   );
 }
 

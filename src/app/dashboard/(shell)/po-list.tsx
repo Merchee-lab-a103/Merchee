@@ -26,7 +26,7 @@ const phaseOf: Record<PoStatus, number> = {
   DRAFT: 1,
   OPEN: 2,
   CLOSED: 3,
-  COMPLETED: 6,
+  COMPLETED: 7,
 };
 
 const statusBadge: Record<

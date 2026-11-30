@@ -5,26 +5,21 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FactoryIcon } from "lucide-react";
 
-import { PhaseSteps } from "@/components/phase-steps";
+import { PhaseSteps, phaseHrefs } from "@/components/phase-steps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 import { usePo } from "../po-context";
 
 /**
- * Tahap 4 "Produksi": baru tempatnya. Isi (pembayaran per vendor, barang datang,
+ * Tahap 5 "Produksi": baru tempatnya. Isi (pembayaran per vendor, barang datang,
  * tahap produksi) menyusul di Sprint 2.
  */
 export function ProductionPlaceholder() {
   const { po } = usePo();
   const router = useRouter();
   const base = `/dashboard/po/${po.id}`;
-  const steps = [
-    undefined,
-    `${base}/pesanan`,
-    `${base}/rekap`,
-    `${base}/produksi`,
-  ];
+  const steps = phaseHrefs(po.id);
 
   useEffect(() => {
     if (po.status === "DRAFT") router.replace(`${base}/barang`);
@@ -50,9 +45,9 @@ export function ProductionPlaceholder() {
             </Badge>
           </p>
         </div>
-        <PhaseSteps current={4} hrefs={steps} className="md:hidden" />
+        <PhaseSteps current={5} hrefs={steps} className="md:hidden" />
         <PhaseSteps
-          current={4}
+          current={5}
           large
           hrefs={steps}
           className="hidden md:flex"
@@ -76,9 +71,9 @@ export function ProductionPlaceholder() {
           <Button
             variant="outline"
             nativeButton={false}
-            render={<Link href={`${base}/rekap`} />}
+            render={<Link href={`${base}/bayar-vendor`} />}
           >
-            Kembali ke rekap &amp; kirim
+            Kembali ke bayar vendor
           </Button>
           {/* Sprint 1: produksi belum dipantau di sini, jadi pembagian langsung bisa dibuka. */}
           <Button
