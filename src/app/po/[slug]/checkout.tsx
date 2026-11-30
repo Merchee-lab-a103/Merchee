@@ -391,9 +391,9 @@ export function Checkout({
           </span>
         </p>
       </header>
+      <h2 className="text-title">Beli Bundle</h2>
       <BuyerColumns>
-        <div className="min-w-0 space-y-4 lg:space-y-6">
-          <h2 className="text-title">Beli Bundle</h2>
+        <div className="min-w-0 space-y-4 lg:space-y-5">
           {catalog.packages.map((pkg) => (
             <Card key={pkg.id} className="gap-3 p-3 lg:gap-5 lg:p-7">
               <ProductThumb

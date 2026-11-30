@@ -1,17 +1,25 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CheckIcon, EllipsisIcon, MailIcon, SearchIcon } from "lucide-react";
 
 import { BottomBar } from "@/components/bottom-bar";
+import { ImageViewer } from "@/components/image-viewer";
 import { LoadError } from "@/components/load-failed";
 import { PhaseSteps, phaseHrefs } from "@/components/phase-steps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/client";
@@ -20,6 +28,7 @@ import {
   getUnpaidReminder,
   listOrders,
   listProofsToReview,
+  paymentProofSrc,
 } from "@/lib/api/endpoints";
 import type {
   OrdersSummary,
@@ -172,9 +181,14 @@ export function OrdersDashboard() {
               <OrdersTable
                 orders={filterOrders(orders.data, status, subsection, search)}
                 total={orders.data.length}
-                chips={summary.data.subsectionChips}
+                subsections={subsectionStats(
+                  summary.data.subsectionChips,
+                  orders.data,
+                )}
                 subsection={subsection}
                 onSubsection={setSubsection}
+                status={status}
+                onStatus={setStatus}
                 search={search}
                 onSearch={setSearch}
                 unpaid={reminder.data?.unpaidCount ?? unpaid}
@@ -252,6 +266,45 @@ export function OrdersDashboard() {
   );
 }
 
+/** Lunas = sudah disetujui, termasuk tahap sesudahnya (dikirim ke vendor, dst.). */
+const isPaid = (s: OrderStatus) =>
+  s !== "UNPAID" && s !== "PENDING_VERIFICATION" && s !== "REJECTED";
+
+type SubsectionStat = {
+  name: string;
+  total: number;
+  /** Belum bayar atau buktinya ditolak. */
+  unpaid: number;
+  pending: number;
+};
+
+/**
+ * Hitungan per bidang dari daftar pesanan. Bukti yang belum dicek tidak dianggap
+ * lunas (angka `unpaidCount` dari ringkasan BE hanya menghitung yang belum bayar).
+ */
+function subsectionStats(chips: Chip[], orders: PicOrder[]): SubsectionStat[] {
+  return chips.map(({ name }) => {
+    const mine = orders.filter((o) => o.subsectionName === name);
+    return {
+      name,
+      total: mine.length,
+      unpaid: mine.filter(
+        (o) => o.status === "UNPAID" || o.status === "REJECTED",
+      ).length,
+      pending: mine.filter((o) => o.status === "PENDING_VERIFICATION").length,
+    };
+  });
+}
+
+function statText(s: SubsectionStat) {
+  if (!s.total) return "belum ada pesanan";
+  const parts = [
+    s.unpaid > 0 && `${s.unpaid} belum lunas`,
+    s.pending > 0 && `${s.pending} perlu dicek`,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : "lunas semua";
+}
+
 // Filter dikerjakan di sini dari satu kali ambil data supaya langsung terasa.
 // Bidang dicocokkan lewat nama karena item pesanan belum punya subsectionId.
 function filterOrders(
@@ -263,7 +316,8 @@ function filterOrders(
   const q = search.trim().toLowerCase();
   return orders.filter(
     (o) =>
-      (status === "ALL" || o.status === status) &&
+      (status === "ALL" ||
+        (status === "PAID" ? isPaid(o.status) : o.status === status)) &&
       (!subsection || o.subsectionName === subsection) &&
       (!q || o.buyerName.toLowerCase().includes(q)),
   );
@@ -491,9 +545,11 @@ function StatusCards({
 function OrdersTable({
   orders,
   total,
-  chips,
+  subsections,
   subsection,
   onSubsection,
+  status,
+  onStatus,
   search,
   onSearch,
   unpaid,
@@ -505,9 +561,11 @@ function OrdersTable({
 }: {
   orders: PicOrder[];
   total: number;
-  chips: Chip[];
+  subsections: SubsectionStat[];
   subsection: string | null;
   onSubsection: (name: string | null) => void;
+  status: StatusFilter;
+  onStatus: (status: StatusFilter) => void;
   search: string;
   onSearch: (value: string) => void;
   unpaid: number;
@@ -518,15 +576,15 @@ function OrdersTable({
   /** PO Selesai: tanpa cek bukti dan pengingat. */
   readOnly?: boolean;
 }) {
-  const action = (o: PicOrder) =>
-    !readOnly && (
-      <OrderAction
-        order={o}
-        canRemind={canRemind}
-        onRemind={() => onRemind(false)}
-        onReview={() => onReview(o.id)}
-      />
-    );
+  const action = (o: PicOrder) => (
+    <OrderAction
+      order={o}
+      readOnly={readOnly}
+      canRemind={canRemind}
+      onRemind={() => onRemind(false)}
+      onReview={() => onReview(o.id)}
+    />
+  );
 
   return (
     <section className="md:bg-card md:shadow-card flex min-w-0 flex-col gap-3 md:gap-0 md:overflow-hidden md:rounded-xl md:border">
@@ -545,47 +603,82 @@ function OrdersTable({
               Email pengingat ke {unpaid} orang
             </Button>
           )}
-          <div className="relative md:w-84">
-            <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2" />
-            <Input
-              type="search"
-              value={search}
-              placeholder="Cari nama"
-              aria-label="Cari nama"
-              onChange={(e) => onSearch(e.target.value)}
-              className="rounded-full pl-10.5 md:h-11"
-            />
+          <div className="flex flex-col gap-2 md:flex-row md:items-center">
+            <div className="relative md:w-72">
+              <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2" />
+              <Input
+                type="search"
+                value={search}
+                placeholder="Cari nama"
+                aria-label="Cari nama"
+                onChange={(e) => onSearch(e.target.value)}
+                className="rounded-full pl-10.5 md:h-11"
+              />
+            </div>
+            <div className="flex gap-2">
+              <Select
+                items={[
+                  { value: null, label: "Semua bidang" },
+                  ...subsections.map((s) => ({ value: s.name, label: s.name })),
+                ]}
+                value={subsection}
+                onValueChange={onSubsection}
+              >
+                <SelectTrigger
+                  size="sm"
+                  aria-label="Filter bidang"
+                  className="text-body-sm min-w-0 flex-1 rounded-full md:w-48 md:flex-none"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={null}>Semua bidang</SelectItem>
+                  {subsections.map((s) => (
+                    <SelectItem key={s.name} value={s.name}>
+                      <span className="flex flex-1 items-center justify-between gap-4">
+                        {s.name}
+                        <span
+                          className={cn(
+                            "text-caption font-bold",
+                            s.unpaid > 0
+                              ? "text-destructive"
+                              : s.pending > 0
+                                ? "text-warning"
+                                : "text-accent-foreground",
+                          )}
+                        >
+                          {statText(s)}
+                        </span>
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                items={cards.map(({ key, label }) => ({
+                  value: key,
+                  label: key === "ALL" ? "Semua status" : label,
+                }))}
+                value={status}
+                onValueChange={(next) => next && onStatus(next)}
+              >
+                <SelectTrigger
+                  size="sm"
+                  aria-label="Filter status"
+                  className="text-body-sm min-w-0 flex-1 rounded-full md:w-44 md:flex-none"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {cards.map(({ key, label }) => (
+                    <SelectItem key={key} value={key}>
+                      {key === "ALL" ? "Semua status" : label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-        </div>
-
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
-          <ChipButton
-            active={subsection === null}
-            onClick={() => onSubsection(null)}
-            className="bg-card md:bg-muted"
-          >
-            Semua bidang
-          </ChipButton>
-          {chips.map((chip) => (
-            <ChipButton
-              key={chip.subsectionId}
-              active={subsection === chip.name}
-              onClick={() => onSubsection(chip.name)}
-              className={chipColor[chip.badge]}
-            >
-              {chip.name}
-              <span className="inline-flex items-center gap-0.5 font-semibold">
-                {chip.badge === "ALL_PAID" ? (
-                  <>
-                    <CheckIcon className="size-3.5" strokeWidth={3} />
-                    lunas semua
-                  </>
-                ) : (
-                  `${chip.unpaidCount} belum`
-                )}
-              </span>
-            </ChipButton>
-          ))}
         </div>
       </div>
 
@@ -626,7 +719,7 @@ function OrdersTable({
                       </p>
                     </td>
                     <td className="text-body-sm py-3.5 pr-4">
-                      <p>{first}</p>
+                      <p className="font-bold">{first}</p>
                       {rest.length > 0 && (
                         <p className="text-label text-foreground-secondary">
                           + {rest.join(" + ")}
@@ -687,38 +780,6 @@ function OrdersTable({
   );
 }
 
-const chipColor: Record<Chip["badge"], string> = {
-  ALL_PAID: "bg-accent text-accent-foreground",
-  WARNING: "bg-warning-tint text-warning",
-  DANGER: "bg-destructive-tint text-destructive",
-};
-
-function ChipButton({
-  active,
-  onClick,
-  className,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "text-body-sm focus-visible:ring-ring inline-flex h-9.5 shrink-0 items-center gap-1.5 rounded-full px-3.5 font-bold whitespace-nowrap outline-none focus-visible:ring-4",
-        active ? "bg-foreground text-primary-foreground" : className,
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
 function StatusBadge({ status }: { status: OrderStatus }) {
   if (status === "UNPAID") return <Badge variant="outline">Belum bayar</Badge>;
   if (status === "PENDING_VERIFICATION")
@@ -736,15 +797,31 @@ function StatusBadge({ status }: { status: OrderStatus }) {
 
 function OrderAction({
   order,
+  readOnly,
   canRemind,
   onRemind,
   onReview,
 }: {
   order: PicOrder;
+  readOnly?: boolean;
   canRemind: boolean;
   onRemind: () => void;
   onReview: () => void;
 }) {
+  // Bukti yang sudah dicek (disetujui/ditolak) tetap bisa dilihat, juga saat PO selesai.
+  if (
+    order.proofImageUrl &&
+    (readOnly ||
+      (order.status !== "PENDING_VERIFICATION" && order.status !== "UNPAID"))
+  )
+    return (
+      <ImageViewer
+        src={paymentProofSrc(order.id)}
+        alt={`Bukti transfer ${order.buyerName}`}
+        label="Lihat bukti"
+      />
+    );
+  if (readOnly) return null;
   if (order.status === "PENDING_VERIFICATION")
     return (
       <Button
