@@ -271,7 +271,7 @@ function CashIn({ finance }: { finance: Finance }) {
 }
 
 function VendorPayments({ finance }: { finance: Finance }) {
-  const grid = "md:grid-cols-[minmax(0,1fr)_8rem_6rem_3.5rem]";
+  const grid = "md:grid-cols-[minmax(0,1fr)_8rem_8rem_3.5rem]";
   return (
     <TableCard
       title="Bayar vendor"
