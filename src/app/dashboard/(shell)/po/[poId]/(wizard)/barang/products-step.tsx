@@ -386,6 +386,26 @@ function ProductEditor({
     change({ variants });
   }
 
+  // Pilihan terakhir dihapus = jenis variannya ikut dihapus.
+  function removeOption(index: number, option: string) {
+    const variants = latest.current.variants
+      .map((v, i) =>
+        i === index
+          ? { ...v, options: v.options.filter((o) => o !== option) }
+          : v,
+      )
+      .filter((v) => v.options.length > 0);
+    if (variants.length < latest.current.variants.length) setAddingTo(null);
+    change({ variants });
+  }
+
+  function removeVariant(index: number) {
+    setAddingTo(null);
+    change({
+      variants: latest.current.variants.filter((_, i) => i !== index),
+    });
+  }
+
   return (
     <EditorCard className="grid grid-cols-[5.5rem_1fr] items-start gap-x-3 gap-y-4 md:grid-cols-[7.75rem_1fr_16.75rem] md:gap-x-4 md:gap-y-4.5">
       {onDiscard && !product && <DiscardButton onClick={onDiscard} />}
@@ -463,7 +483,9 @@ function ProductEditor({
             </span>
             <div className="flex flex-wrap items-center gap-2">
               {v.options.map((o) => (
-                <Tag key={o}>{o}</Tag>
+                <Tag key={o} onRemove={() => removeOption(i, o)}>
+                  {o}
+                </Tag>
               ))}
               {addingTo === i ? (
                 <OptionInput
@@ -482,6 +504,16 @@ function ProductEditor({
                   <PlusIcon className="size-4" />
                 </Button>
               )}
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Hapus jenis ${v.typeName}`}
+                title={`Hapus jenis ${v.typeName}`}
+                onClick={() => removeVariant(i)}
+                className="text-foreground-secondary hover:text-destructive"
+              >
+                <Trash2Icon className="size-4" />
+              </Button>
             </div>
           </div>
         ))}
@@ -638,18 +670,25 @@ function OptionInput({
     setValueState(next);
     onDraft?.(next);
   };
+  const commit = () => {
+    if (value.trim()) onAdd(value.trim());
+    setValue("");
+  };
   return (
     <Input
       autoFocus={autoFocus}
       value={value}
       placeholder="Ketik pilihan, Enter"
       onChange={(e) => setValue(e.target.value)}
-      onBlur={onBlur}
+      // Klik di luar kolom juga menyimpan pilihan, tidak wajib Enter.
+      onBlur={() => {
+        commit();
+        onBlur?.();
+      }}
       onKeyDown={(e) => {
         if (e.key !== "Enter") return;
         e.preventDefault();
-        if (value.trim()) onAdd(value.trim());
-        setValue("");
+        commit();
       }}
       className="text-body-sm h-11 w-full rounded-full px-4 font-medium md:w-42.5"
     />
@@ -676,7 +715,10 @@ function NewVariant({
   /** Isi form saat ini, supaya "Simpan" di kartu barang ikut menyimpannya. */
   onDraft: (draft: VariantDraft) => void;
 }) {
-  const [typeName, setTypeName] = useState("");
+  // Jenis dipilih dari tombol preset ATAU diketik di "Lainnya", tidak keduanya.
+  const [preset, setPreset] = useState<string | null>(null);
+  const [custom, setCustom] = useState("");
+  const typeName = preset ?? custom;
   const [options, setOptions] = useState<string[]>([]);
   // Pilihan yang masih diketik ikut dihitung, jadi tidak wajib menekan Enter dulu.
   const [pending, setPending] = useState("");
@@ -712,29 +754,35 @@ function NewVariant({
         Jenis varian baru
       </legend>
       <div className="flex flex-wrap items-center gap-2">
-        <Input
-          value={typeName}
-          placeholder="Contoh: Bahan"
-          aria-label="Nama jenis varian"
-          onChange={(e) => setTypeName(e.target.value)}
-          className="text-body-sm h-11 w-full md:w-37.5"
-        />
-        <span className="text-label text-muted-foreground">atau pilih:</span>
         {presets.map((p) => (
           <Button
             key={p}
             variant="outline"
             size="md"
-            aria-pressed={same(p, typeName)}
-            onClick={() => setTypeName(p)}
+            aria-pressed={preset === p}
+            onClick={() => {
+              setPreset(p);
+              setCustom("");
+            }}
             className="aria-pressed:border-primary aria-pressed:bg-accent"
           >
             {p}
           </Button>
         ))}
+        <span className="text-label text-muted-foreground">Lainnya:</span>
+        <Input
+          value={custom}
+          placeholder="Contoh: Bahan"
+          aria-label="Nama jenis varian"
+          onChange={(e) => {
+            setCustom(e.target.value);
+            setPreset(null);
+          }}
+          className="text-body-sm h-11 w-full md:w-37.5"
+        />
       </div>
       <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
-        <span className="text-body-sm font-bold md:mr-5">Pilihan</span>
+        <span className="text-body-sm font-bold">Pilihan</span>
         <div className="flex flex-wrap items-center gap-2">
           {options.map((o) => (
             <Tag
