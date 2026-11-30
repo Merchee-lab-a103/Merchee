@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { CheckIcon, Trash2Icon } from "lucide-react";
 
@@ -28,7 +28,6 @@ import type { Package, Product } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
 import { rupiah } from "@/lib/format";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
-import { useClickOutside } from "@/lib/use-click-outside";
 import { cn } from "@/lib/utils";
 
 import { ListSkeleton } from "../../po-context";
@@ -42,8 +41,38 @@ export function PackagesStep() {
   // Cuma satu kartu yang terbuka. "new" = kartu paket baru.
   const [open, setOpen] = useState<string | null>(null);
   const [created, setCreated] = useState<Package | null>(null);
-  const show = (id: string) => setOpen(id);
-  const hide = (id: string) => setOpen((o) => (o === id ? null : o));
+  // Paket yang sudah tersimpan dari kartu baru yang masih terbuka. Kartunya tidak
+  // dipasang ulang (isian & fokus tetap), dan barisnya disembunyikan dari daftar.
+  const [draftId, setDraftId] = useState<string | null>(null);
+  // Saat belum ada paket, kartu baru langsung terbuka, sampai ditutup sekali.
+  const [autoNewClosed, setAutoNewClosed] = useState(false);
+  // Status terbaru kartu baru untuk penyimpanan yang selesai belakangan.
+  const newCardOpen = useRef(false);
+  const show = (id: string) => {
+    setOpen(id);
+    setDraftId(null);
+  };
+  const hide = (id: string) => {
+    setOpen((o) => (o === id ? null : o));
+    if (id !== "new") return;
+    // Langsung, tanpa menunggu render: simpanan yang baru selesai tidak boleh membukanya lagi.
+    newCardOpen.current = false;
+    setDraftId(null);
+    setAutoNewClosed(true);
+  };
+
+  const loaded = packages.data ?? [];
+  const all =
+    created && !loaded.some((p) => p.id === created.id)
+      ? [...loaded, created]
+      : loaded;
+  const list = all.filter((p) => p.id !== draftId);
+  const draftPackage = all.find((p) => p.id === draftId);
+  const newOpen =
+    open === "new" || (open === null && !autoNewClosed && list.length === 0);
+  useEffect(() => {
+    newCardOpen.current = newOpen;
+  });
 
   const error = packages.error ?? products.error;
   if (error)
@@ -59,12 +88,6 @@ export function PackagesStep() {
     );
   if (!packages.data || !products.data) return <ListSkeleton />;
   const productList = products.data;
-
-  const list =
-    created && !packages.data.some((p) => p.id === created.id)
-      ? [...packages.data, created]
-      : packages.data;
-  const newOpen = open === "new" || list.length === 0;
   const addButton = { onClick: () => show("new") };
 
   return (
@@ -109,16 +132,21 @@ export function PackagesStep() {
         <PackageEditor
           key="new"
           poId={poId}
+          pkg={draftPackage}
           products={productList}
           onSaved={(pkg) => {
             setCreated(pkg);
             // Jangan dibuka lagi kalau kartunya sudah ditutup waktu masih menyimpan.
-            setOpen((o) => (o === "new" ? pkg.id : o));
+            if (newCardOpen.current) setDraftId(pkg.id);
             packages.reload();
           }}
           onClose={() => hide("new")}
-          // Kalau belum ada paket sama sekali, kartu ini tidak bisa ditutup.
-          onDiscard={list.length > 0 ? () => hide("new") : undefined}
+          onDeleted={() => {
+            setCreated(null);
+            hide("new");
+            packages.reload();
+          }}
+          onDiscard={() => hide("new")}
         />
       )}
 
@@ -158,7 +186,6 @@ function PackageEditor({
   onDiscard?: () => void;
   onDeleted?: () => void;
 }) {
-  const card = useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [draft, setDraft] = useState<Draft>(() => ({
@@ -177,13 +204,14 @@ function PackageEditor({
     .reduce((total, p) => total + p.price, 0);
   const savings = draft.price ? originalPrice - draft.price : 0;
 
+  /** `true` kalau tersimpan (atau sedang dibuat oleh simpanan sebelumnya). */
   async function save(next: Draft) {
     // Nama wajib, tapi belum ada pesan error-nya; cukup tunda simpan.
     if (!next.name.trim() || !next.price || !next.productIds.length) {
       setChecked(true);
-      return;
+      return false;
     }
-    if (creating.current) return;
+    if (creating.current) return true;
     dirty.current = false;
     // Belum ada input jumlah, jadi tiap barang dihitung 1.
     const body = {
@@ -199,9 +227,11 @@ function PackageEditor({
         : await createPackage(poId, body);
       packageId.current = saved.id;
       onSaved(saved);
+      return true;
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401))
         toastSaveFailed(() => save(latest.current));
+      return false;
     } finally {
       creating.current = false;
     }
@@ -226,18 +256,13 @@ function PackageEditor({
 
   const blur = () => dirty.current && save(latest.current);
 
-  // Klik di luar kartu = simpan lalu tutup. Kalau belum lengkap, kartu tetap terbuka.
-  useClickOutside(card, () => {
-    if (confirming) return;
-    const d = latest.current;
-    const filled = d.name.trim() || d.price || d.productIds.length;
-    if (filled && (!d.name.trim() || !d.price || !d.productIds.length)) {
-      setChecked(true);
-      return;
-    }
-    if (dirty.current) save(d);
+  // "Simpan": tunggu tersimpan, lalu tutup. Kalau belum lengkap atau gagal, kartu tetap terbuka.
+  // Klik di luar kartu sengaja tidak berbuat apa-apa.
+  async function finish() {
+    if (dirty.current || !packageId.current)
+      if (!(await save(latest.current))) return;
     onClose();
-  });
+  }
 
   async function remove() {
     const id = packageId.current;
@@ -254,7 +279,7 @@ function PackageEditor({
   }
 
   return (
-    <EditorCard ref={card} className="flex flex-col gap-4 md:gap-5">
+    <EditorCard className="flex flex-col gap-4 md:gap-5">
       {onDiscard && !pkg && <DiscardButton onClick={onDiscard} />}
       <div className="flex flex-col gap-4 md:flex-row">
         <div className="flex flex-1 flex-col gap-1.5">
@@ -360,26 +385,32 @@ function PackageEditor({
         )}
       </div>
 
-      {pkg && (
-        <div className="flex justify-end">
-          <Button
-            variant="destructive"
-            size="md"
-            onClick={() => setConfirming(true)}
-          >
-            <Trash2Icon className="size-4" />
-            Hapus
-          </Button>
-          <ConfirmDialog
-            open={confirming}
-            onOpenChange={setConfirming}
-            title={`Hapus ${pkg.name}?`}
-            confirmLabel="Hapus"
-            pending={deleting}
-            onConfirm={remove}
-          />
-        </div>
-      )}
+      <div className="flex justify-end gap-2.5">
+        {/* Belum tersimpan: Hapus cukup membuang isian. Sudah tersimpan: konfirmasi dulu. */}
+        <Button
+          variant="destructive"
+          size="md"
+          onClick={() => (pkg ? setConfirming(true) : onDiscard?.())}
+        >
+          <Trash2Icon className="size-4" />
+          Hapus
+        </Button>
+        {pkg && (
+          <>
+            <ConfirmDialog
+              open={confirming}
+              onOpenChange={setConfirming}
+              title={`Hapus ${pkg.name}?`}
+              confirmLabel="Hapus"
+              pending={deleting}
+              onConfirm={remove}
+            />
+          </>
+        )}
+        <Button size="md" onClick={finish}>
+          Simpan
+        </Button>
+      </div>
     </EditorCard>
   );
 }
