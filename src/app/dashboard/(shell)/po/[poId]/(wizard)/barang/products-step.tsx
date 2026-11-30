@@ -258,6 +258,9 @@ function ProductEditor({
   const [fileTooBig, setFileTooBig] = useState(false);
   const [addingTo, setAddingTo] = useState<number | null>(null);
   const [newVariant, setNewVariant] = useState(false);
+  // Isi form "Jenis varian baru" yang belum di-"Tambah varian"; ikut tersimpan lewat "Simpan".
+  const variantDraft = useRef<VariantDraft>(EMPTY_VARIANT_DRAFT);
+  const [variantIncomplete, setVariantIncomplete] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
   const designInput = useRef<HTMLInputElement>(null);
 
@@ -304,9 +307,24 @@ function ProductEditor({
   // "Simpan": tunggu tersimpan, lalu tutup. Kalau belum lengkap atau gagal, kartu tetap terbuka.
   // Klik di luar kartu sengaja tidak berbuat apa-apa.
   async function finish() {
+    const { variant, started } = variantDraft.current;
+    if (started && !variant) {
+      setVariantIncomplete(true);
+      return;
+    }
+    if (variant) {
+      change({ variants: [...latest.current.variants, variant] }, false);
+      closeNewVariant();
+    }
     if (dirty.current || !productId.current)
       if (!(await save(latest.current))) return;
     onClose();
+  }
+
+  function closeNewVariant() {
+    variantDraft.current = EMPTY_VARIANT_DRAFT;
+    setVariantIncomplete(false);
+    setNewVariant(false);
   }
 
   async function upload(file: File, kind: "image" | "design") {
@@ -461,14 +479,26 @@ function ProductEditor({
         ))}
 
         {newVariant ? (
-          <NewVariant
-            existing={draft.variants}
-            onAdd={(v) => {
-              change({ variants: [...latest.current.variants, v] });
-              setNewVariant(false);
-            }}
-            onCancel={() => setNewVariant(false)}
-          />
+          <>
+            <NewVariant
+              existing={draft.variants}
+              onAdd={(v) => {
+                change({ variants: [...latest.current.variants, v] });
+                closeNewVariant();
+              }}
+              onCancel={closeNewVariant}
+              onDraft={(d) => {
+                variantDraft.current = d;
+                if (!d.started || d.variant) setVariantIncomplete(false);
+              }}
+            />
+            {variantIncomplete && (
+              <FieldError>
+                Lengkapi varian baru (nama jenis dan minimal satu pilihan) atau
+                klik Batal.
+              </FieldError>
+            )}
+          </>
         ) : (
           <Button
             variant="link"
@@ -615,14 +645,25 @@ function OptionInput({
   );
 }
 
+type VariantDraft = {
+  /** Varian lengkap yang siap disimpan, atau `null` kalau belum lengkap. */
+  variant: Variant | null;
+  /** Sudah ada yang diisi di form. */
+  started: boolean;
+};
+const EMPTY_VARIANT_DRAFT: VariantDraft = { variant: null, started: false };
+
 function NewVariant({
   existing,
   onAdd,
   onCancel,
+  onDraft,
 }: {
   existing: Variant[];
   onAdd: (variant: Variant) => void;
   onCancel: () => void;
+  /** Isi form saat ini, supaya "Simpan" di kartu barang ikut menyimpannya. */
+  onDraft: (draft: VariantDraft) => void;
 }) {
   const [typeName, setTypeName] = useState("");
   const [options, setOptions] = useState<string[]>([]);
@@ -635,6 +676,24 @@ function NewVariant({
       ? [...options, pending.trim()]
       : options;
   const valid = typeName.trim() && !taken(typeName) && allOptions.length > 0;
+
+  const report = useRef(onDraft);
+  useEffect(() => {
+    report.current = onDraft;
+  });
+  // Kunci teks supaya efek hanya jalan saat isi pilihan benar-benar berubah.
+  const optionKey = JSON.stringify(allOptions);
+  useEffect(() => {
+    report.current({
+      variant: valid
+        ? {
+            typeName: typeName.trim(),
+            options: JSON.parse(optionKey) as string[],
+          }
+        : null,
+      started: Boolean(typeName.trim()) || optionKey !== "[]",
+    });
+  }, [typeName, optionKey, valid]);
 
   return (
     <fieldset className="border-primary bg-muted md:bg-card flex flex-col gap-3.5 rounded-lg border p-4 md:p-4.5">
