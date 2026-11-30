@@ -155,6 +155,9 @@ Untuk menguji worker lewat suite integrasi pembeli, set
 Aktifkan worker produksi bersama rilis yang menyediakan halaman `/rekap`.
 Dashboard PIC mengalihkan PO yang sudah ditutup ke halaman tersebut.
 
+## AI Assistance
+Codex (OpenAI) was used in the ideation of this apps architecture, and also in the full development cycle of this app.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
