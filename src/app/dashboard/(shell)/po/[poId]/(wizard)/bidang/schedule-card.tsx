@@ -135,9 +135,10 @@ export function ScheduleCard() {
           </FieldError>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      {/* Garis pemisah: tanggal pemesanan di atas, pembagian di bawah. */}
+      <div className="grid grid-cols-2 gap-3 border-t pt-3.5 md:pt-4">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="distribution-date">Pembagian</Label>
+          <Label htmlFor="distribution-date">Tanggal pembagian</Label>
           <DateField
             id="distribution-date"
             title="Pembagian"
