@@ -15,7 +15,7 @@ export function PublicShell({
         <div className="flex flex-row items-center justify-center gap-2.5">
           <Image
             alt="logo"
-            src="/logo-temp.png"
+            src="/logo.svg"
             width={40}
             height={40}
             className="size-10 rounded-md"

@@ -8,7 +8,7 @@ export function TopBar({ label }: { label?: string }) {
     <header className="mb-10 hidden items-center justify-between gap-6 lg:flex">
       <div className="flex items-center gap-2.5">
         <Image
-          src="/logo-temp.png"
+          src="/logo.svg"
           alt=""
           width={32}
           height={32}

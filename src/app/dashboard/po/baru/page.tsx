@@ -10,7 +10,7 @@ export default function BuatPoPage() {
       <header className="bg-card flex items-center justify-between border-b px-4 py-3 md:w-full md:max-w-280 md:border-0 md:bg-transparent md:p-0">
         <div className="flex items-center gap-2.5">
           <Image
-            src="/logo-temp.png"
+            src="/logo.svg"
             alt=""
             width={34}
             height={34}

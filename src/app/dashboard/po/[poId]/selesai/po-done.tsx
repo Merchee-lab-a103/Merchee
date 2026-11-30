@@ -153,7 +153,7 @@ export function PoDone() {
       <div className="flex w-full flex-col gap-10 md:max-w-220">
         <header className="flex items-center gap-2.5">
           <Image
-            src="/logo-temp.png"
+            src="/logo.svg"
             alt=""
             width={32}
             height={32}

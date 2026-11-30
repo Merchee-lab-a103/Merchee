@@ -118,7 +118,7 @@ function Brand({ data }: { data: HrSubsection }) {
   return (
     <div className="text-label text-accent-foreground flex items-center gap-1.5 font-extrabold">
       <Image
-        src="/logo-temp.png"
+        src="/logo.svg"
         alt=""
         width={24}
         height={24}
