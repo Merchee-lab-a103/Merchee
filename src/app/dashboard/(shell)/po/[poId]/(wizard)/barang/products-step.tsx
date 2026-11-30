@@ -583,13 +583,20 @@ function ProductEditor({
 function OptionInput({
   onAdd,
   onBlur,
+  onDraft,
   autoFocus,
 }: {
   onAdd: (option: string) => void;
   onBlur?: () => void;
+  /** Teks yang sedang diketik (belum di-Enter). */
+  onDraft?: (value: string) => void;
   autoFocus?: boolean;
 }) {
-  const [value, setValue] = useState("");
+  const [value, setValueState] = useState("");
+  const setValue = (next: string) => {
+    setValueState(next);
+    onDraft?.(next);
+  };
   return (
     <Input
       autoFocus={autoFocus}
@@ -619,9 +626,15 @@ function NewVariant({
 }) {
   const [typeName, setTypeName] = useState("");
   const [options, setOptions] = useState<string[]>([]);
+  // Pilihan yang masih diketik ikut dihitung, jadi tidak wajib menekan Enter dulu.
+  const [pending, setPending] = useState("");
   const taken = (name: string) => existing.some((v) => same(v.typeName, name));
   const presets = PRESET_TYPES.filter((p) => !taken(p));
-  const valid = typeName.trim() && !taken(typeName) && options.length > 0;
+  const allOptions =
+    pending.trim() && !options.some((o) => same(o, pending))
+      ? [...options, pending.trim()]
+      : options;
+  const valid = typeName.trim() && !taken(typeName) && allOptions.length > 0;
 
   return (
     <fieldset className="border-primary bg-muted md:bg-card flex flex-col gap-3.5 rounded-lg border p-4 md:p-4.5">
@@ -665,18 +678,12 @@ function NewVariant({
             onAdd={(o) =>
               !options.some((x) => same(x, o)) && setOptions([...options, o])
             }
+            onDraft={setPending}
           />
         </div>
       </div>
-      <div className="flex gap-2.5 max-md:flex-row-reverse">
-        <Button
-          size="md"
-          disabled={!valid}
-          className="max-md:flex-1"
-          onClick={() => onAdd({ typeName: typeName.trim(), options })}
-        >
-          Tambah varian
-        </Button>
+      {/* Tambah varian di pojok kanan, Batal di kirinya. */}
+      <div className="flex justify-end gap-2.5">
         <Button
           variant="outline"
           size="md"
@@ -684,6 +691,16 @@ function NewVariant({
           onClick={onCancel}
         >
           Batal
+        </Button>
+        <Button
+          size="md"
+          disabled={!valid}
+          className="max-md:flex-1"
+          onClick={() =>
+            onAdd({ typeName: typeName.trim(), options: allOptions })
+          }
+        >
+          Tambah varian
         </Button>
       </div>
     </fieldset>
