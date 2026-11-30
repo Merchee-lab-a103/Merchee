@@ -233,10 +233,10 @@ export function OrdersDashboard() {
           <Button
             size="lg"
             nativeButton={false}
-            render={<Link href={`${base}/rekap`} />}
+            render={<Link href={`${base}/bayar-vendor`} />}
             className="w-full"
           >
-            Lanjut ke rekap →
+            Lanjut ke bayar vendor →
           </Button>
         </BottomBar>
       ) : (
@@ -383,10 +383,10 @@ function Header({
             <Button
               size="lg"
               nativeButton={false}
-              render={<Link href={`${base}/rekap`} />}
+              render={<Link href={`${base}/bayar-vendor`} />}
               className="md:h-12"
             >
-              Lanjut ke rekap →
+              Lanjut ke bayar vendor →
             </Button>
           ) : empty ? (
             // belum ada pesanan, tombol lanjut belum bisa dipakai.
