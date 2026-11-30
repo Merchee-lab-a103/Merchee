@@ -105,7 +105,12 @@ function Rows({
           : await createSubsection(poId, body);
         patch(row.key, { ...stored, editing: false, dirty: false });
       }
-      setRows((all) => all.map((r) => (r.id ? { ...r, editing: false } : r)));
+      // Baris baru yang dibiarkan kosong tidak ikut disimpan, jadi dibuang dari layar.
+      setRows((all) =>
+        all
+          .filter((r) => !isBlank(r))
+          .map((r) => (r.id ? { ...r, editing: false } : r)),
+      );
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401))
         toastSaveFailed(saveAll);
@@ -141,7 +146,7 @@ function Rows({
         </Button>
       </div>
 
-      <div className="bg-muted text-caption text-foreground-secondary hidden grid-cols-[9.5rem_1fr_10.5rem_5.5rem] gap-3 px-5.75 py-3 font-bold tracking-[0.06em] uppercase md:grid">
+      <div className="bg-muted text-caption text-foreground-secondary hidden grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9.5rem_5.5rem] gap-3 px-5.75 py-3 font-bold tracking-[0.06em] whitespace-nowrap uppercase md:grid">
         <span>
           Bidang
           <RequiredMark />
@@ -225,7 +230,7 @@ function Rows({
           return (
             <li key={row.key} className="py-2.5 md:px-5.75 md:py-2.5">
               {/* Desktop: tabel dengan input */}
-              <div className="hidden grid-cols-[9.5rem_1fr_10.5rem_5.5rem] items-center gap-3 md:grid">
+              <div className="hidden grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9.5rem_5.5rem] items-center gap-3 md:grid">
                 {row.id ? (
                   <span className="text-body font-extrabold">{row.name}</span>
                 ) : (
@@ -308,11 +313,11 @@ function Rows({
   );
 }
 
+/** Baris baru yang belum diisi sama sekali. */
+const isBlank = (r: Row) =>
+  !r.id && !r.name.trim() && !r.hrName.trim() && !r.hrWhatsapp.trim();
+
 /** Baris yang perlu disimpan. Baris baru yang masih kosong semua diabaikan. */
 function unsaved(rows: Row[]) {
-  return rows.filter(
-    (r) =>
-      (r.id ? r.dirty : true) &&
-      (r.id || r.name.trim() || r.hrName.trim() || r.hrWhatsapp.trim()),
-  );
+  return rows.filter((r) => (r.id ? r.dirty : !isBlank(r)));
 }

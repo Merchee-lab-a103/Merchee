@@ -13,9 +13,9 @@ export default function BidangPage() {
     ) : null;
 
   return (
-    <div className="flex flex-col gap-3.5 md:flex-row md:items-start md:gap-5.5">
+    <div className="flex flex-col gap-3.5 md:gap-5.5 xl:flex-row xl:items-start">
       <SubsectionsCard />
-      <div className="flex flex-col gap-3.5 md:w-115 md:shrink-0 md:gap-5.5">
+      <div className="flex flex-col gap-3.5 md:gap-5.5 xl:w-100 xl:shrink-0">
         <ScheduleCard />
         <PaymentCard />
       </div>
