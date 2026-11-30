@@ -83,15 +83,31 @@ services:
     image: &app-image "${MERCHEE_IMAGE:?Set the registry repository}:production"
     restart: unless-stopped
     ports:
-      - "127.0.0.1:3034:3000"
+      - "127.0.0.1:${MERCHEE_APP_PORT:-3034}:3000"
     environment:
       <<: [*database, *app-storage]
       BETTER_AUTH_URL: ${NEXT_PUBLIC_APP_URL:?Set the HTTPS app origin}
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?Set the HTTPS app origin}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set the Better Auth secret}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set the Google OAuth client ID}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Set the Google OAuth client secret}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      MERCHEE_DEMO_ENABLED: ${MERCHEE_DEMO_ENABLED:-false}
     networks: [backend, egress]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      storage-init:
+        condition: service_completed_successfully
+
+  seed-demo:
+    image: *app-image
+    profiles: [demo]
+    restart: "no"
+    command: ["bun", "/app/seed-demo.js"]
+    environment:
+      <<: [*database, *app-storage]
+      MERCHEE_DEMO_ENABLED: ${MERCHEE_DEMO_ENABLED:-false}
+    networks: [backend]
     depends_on:
       migrate:
         condition: service_completed_successfully

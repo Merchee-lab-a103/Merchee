@@ -4,7 +4,10 @@ import {
   GoogleSignInPlaceholder,
 } from "@/components/google-sign-in-button";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { CountUp } from "@/components/count-up";
+import { DemoLogin } from "@/components/demo-login";
+import { isDemoEnabled } from "@/lib/demo";
 
 const stats = [
   { label: "Kaos · ukuran M", value: 52, suffix: "pcs" },
@@ -15,6 +18,16 @@ const stats = [
 // Muncul pelan dari bawah saat halaman dibuka (kelas dari tw-animate-css)
 const enter =
   "motion-safe:animate-in fade-in slide-in-from-bottom-4 duration-700 ease-out fill-mode-both";
+
+async function SignInOptions() {
+  await connection();
+  if (isDemoEnabled()) return <DemoLogin />;
+  return (
+    <Suspense fallback={<GoogleSignInPlaceholder />}>
+      <GoogleSignInButton />
+    </Suspense>
+  );
+}
 
 export default function HomePage() {
   return (
@@ -66,8 +79,8 @@ export default function HomePage() {
               Dapat link PO dari panitia? Masuk dulu.
             </p>
           </div>
-          <Suspense fallback={<GoogleSignInPlaceholder />}>
-            <GoogleSignInButton />
+          <Suspense fallback={<div aria-hidden="true" className="h-14" />}>
+            <SignInOptions />
           </Suspense>
         </section>
       </main>

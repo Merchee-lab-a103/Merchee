@@ -1,8 +1,16 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 
+import { DemoSignOut } from "@/components/demo-login";
+import { isDemoEnabled } from "@/lib/demo";
 import { BuyerTopBar, TopBar } from "./buyer-top-bar";
 
 export const instant = false;
+
+async function BuyerDemoControls() {
+  await connection();
+  return isDemoEnabled() ? <DemoSignOut /> : null;
+}
 
 export default function BuyerLayout({
   children,
@@ -14,6 +22,9 @@ export default function BuyerLayout({
         {/* Nama PO diambil saat request, jadi header-nya di dalam Suspense. */}
         <Suspense fallback={<TopBar />}>
           <BuyerTopBar params={params} />
+        </Suspense>
+        <Suspense>
+          <BuyerDemoControls />
         </Suspense>
         {children}
       </main>

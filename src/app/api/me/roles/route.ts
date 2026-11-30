@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { fail, ok, parseBody } from "@/lib/api-stub";
 import { requireAuth } from "@/lib/auth-session";
+import { demoAccounts, isDemoEnabled } from "@/lib/demo";
 import { prisma } from "@/lib/prisma";
 
 const SELF_ASSIGNABLE_ROLES = ["PIC", "BUYER"] as const;
@@ -23,6 +24,17 @@ export async function POST(req: NextRequest) {
   }
 
   const role = body.role;
+  if (
+    isDemoEnabled() &&
+    session.user.id === demoAccounts.BUYER.id &&
+    role === "PIC"
+  ) {
+    return fail(
+      "Akun pembeli demo hanya dapat memilih peran Pembeli.",
+      403,
+      "FORBIDDEN",
+    );
+  }
   const updateResult = await prisma.user.updateMany({
     where: {
       id: session.user.id,
