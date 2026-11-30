@@ -3,6 +3,7 @@
 import { useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { CopyIcon } from "lucide-react";
 
 import { BottomBar } from "@/components/bottom-bar";
 import { LoadError } from "@/components/load-failed";
@@ -200,52 +201,66 @@ function PoCard({ po }: { po: PoListItem }) {
     }
   }
 
+  // Seluruh kartu bisa diklik lewat link judul yang direntangkan (after:inset-0),
+  // supaya tombol lain di kartu (Duplikat) tidak berada di dalam link.
   return (
-    <Link
-      href={href}
-      onClick={draft ? openDraft : undefined}
-      aria-busy={opening || undefined}
+    <Card
       className={cn(
-        "group/po focus-visible:ring-ring rounded-xl outline-none focus-visible:ring-4",
+        "group/po has-[[data-card-link]:focus-visible]:ring-ring hover:border-primary hover:shadow-card-raised relative h-full gap-3.5 p-4.75 transition-[border-color,box-shadow] has-[[data-card-link]:focus-visible]:ring-4 md:gap-4.5 md:p-5.75",
         opening && "cursor-progress",
       )}
     >
-      <Card className="group-hover/po:border-primary group-hover/po:shadow-card-raised h-full gap-3.5 p-4.75 transition-[border-color,box-shadow] md:gap-4.5 md:p-5.75">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="text-[18px] leading-[1.2] font-extrabold tracking-[-0.02em] md:text-[20px]">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-[18px] leading-[1.2] font-extrabold tracking-[-0.02em] md:text-[20px]">
+          <Link
+            href={href}
+            data-card-link
+            onClick={draft ? openDraft : undefined}
+            aria-busy={opening || undefined}
+            className="outline-none after:absolute after:inset-0 after:rounded-xl"
+          >
             {po.title}
-          </h2>
-          <Badge variant={badge.variant}>{badge.label}</Badge>
-        </div>
+          </Link>
+        </h2>
+        <Badge variant={badge.variant}>{badge.label}</Badge>
+      </div>
 
-        <dl className="flex gap-5.5 md:gap-6">
-          {stats.map((s) => (
-            <div key={s.label} className="flex flex-col-reverse md:gap-0.5">
-              <dt className="text-label text-muted-foreground">{s.label}</dt>
-              <dd className="text-[26px] font-extrabold tracking-[-0.02em] md:text-[30px]">
-                {s.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-
-        <div className="flex flex-col gap-2 border-t border-[#e8eefb] pt-3.75 md:gap-2.5 md:pt-4.25">
-          <div className="text-label flex justify-between gap-3 font-bold">
-            <span>{phases[phase - 1]}</span>
-            {draft ? (
-              <span className="text-foreground-secondary md:text-accent-foreground">
-                Lanjutkan →
-              </span>
-            ) : po.status === "OPEN" && po.orderDeadline ? (
-              <span className="text-foreground-secondary md:text-foreground">
-                Tutup {shortDate.format(new Date(po.orderDeadline))}
-              </span>
-            ) : null}
+      <dl className="flex gap-5.5 md:gap-6">
+        {stats.map((s) => (
+          <div key={s.label} className="flex flex-col-reverse md:gap-0.5">
+            <dt className="text-label text-muted-foreground">{s.label}</dt>
+            <dd className="text-[26px] font-extrabold tracking-[-0.02em] md:text-[30px]">
+              {s.value}
+            </dd>
           </div>
-          <PhaseSteps current={phase} compact className="md:hidden" />
-          <PhaseSteps current={phase} className="hidden md:flex" />
+        ))}
+      </dl>
+
+      <div className="flex flex-col gap-2 border-t border-[#e8eefb] pt-3.75 md:gap-2.5 md:pt-4.25">
+        <div className="text-label flex justify-between gap-3 font-bold">
+          <span>{phases[phase - 1]}</span>
+          {draft ? (
+            <span className="text-foreground-secondary md:text-accent-foreground">
+              Lanjutkan →
+            </span>
+          ) : po.status === "OPEN" && po.orderDeadline ? (
+            <span className="text-foreground-secondary md:text-foreground">
+              Tutup {shortDate.format(new Date(po.orderDeadline))}
+            </span>
+          ) : po.status === "COMPLETED" ? (
+            // Di atas link kartu (z-10): buka form PO baru yang terisi dari PO ini.
+            <Link
+              href={`/dashboard/po/baru?dari=${po.id}`}
+              className="text-accent-foreground focus-visible:ring-ring relative z-10 inline-flex items-center gap-1 rounded-sm outline-none hover:underline focus-visible:ring-4"
+            >
+              <CopyIcon className="size-3.5" />
+              Duplikat PO
+            </Link>
+          ) : null}
         </div>
-      </Card>
-    </Link>
+        <PhaseSteps current={phase} compact className="md:hidden" />
+        <PhaseSteps current={phase} className="hidden md:flex" />
+      </div>
+    </Card>
   );
 }
