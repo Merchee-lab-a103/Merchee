@@ -212,6 +212,7 @@ export async function moveOrders(
     await tx.orderStatusHistory.createMany({
       data: orders.map(({ id }) => ({ orderId: id, status, createdAt: at })),
     });
+  return orders.map(({ id }) => id);
 }
 
 export function originAllowed(req: Request) {

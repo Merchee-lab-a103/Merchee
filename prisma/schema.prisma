@@ -449,6 +449,84 @@ model VendorOrder {
   @@unique([poId, vendorKey])
 }
 
+model PortalVendorProfile {
+  userId        String @id
+  name          String
+  city          String
+  whatsapp      String
+  provider      String
+  accountNumber String
+  accountName   String
+  capacity      Int    @default(0)
+  closedDates   Json   @default("[]")
+  products      Json   @default("[]")
+}
+
+model PortalVendorInvitation {
+  tokenHash  String    @id
+  email      String
+  expiresAt  DateTime
+  redeemedBy String?
+  orderId    String    @unique
+}
+
+model PortalVendorOrder {
+  id                  String @id @default(cuid())
+  ownerId             String?
+  poRef               String
+  title               String
+  requester           String
+  dueDate             String
+  startDate           String
+  items               Json
+  state               String @default("NEW")
+  dpAmount            Int
+  finalAmount         Int
+  dpProofKey          String?
+  finalProofKey       String?
+  shortages           Json   @default("[]")
+  history             Json   @default("[]")
+  replacementSentAt   DateTime?
+  shippedAt           DateTime?
+
+  @@index([ownerId, state])
+}
+
+model PortalVendorAsset {
+  id String @id
+  fileName String
+  mimeType String
+  bytes Bytes
+}
+
+model PortalVendorQuote {
+  id          String @id @default(cuid())
+  ownerId     String
+  title       String
+  dueDate     String
+  items       Json
+  state       String @default("OPEN")
+  offer       Json?
+
+  @@index([ownerId, state])
+}
+
+model BuyerEmail {
+  key           String    @id
+  orderId       String
+  kind          String
+  payload       Json
+  state         String    @default("QUEUED")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  leaseUntil    DateTime?
+  sentAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([state, nextAttemptAt])
+  @@index([orderId, kind])
+}
+
 model VendorReview {
   id            String      @id @default(cuid())
   vendorOrderId String      @unique

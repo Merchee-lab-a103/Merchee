@@ -30,14 +30,18 @@ export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const sessionCookie = getSessionCookie(req);
   const rawCallback = req.nextUrl.searchParams.get("callbackUrl");
-  // A cookie alone cannot prove that a buyer session still exists.
-  const isBuyerLogin = pathname === "/login" && rawCallback?.startsWith("/po/");
+  // Buyer and vendor entry pages validate the session before showing private data.
+  const isPortalLogin =
+    pathname === "/login" &&
+    (rawCallback?.startsWith("/po/") ||
+      rawCallback === "/vendor" ||
+      rawCallback?.startsWith("/vendor/"));
 
   // 1. Jika sudah login dan membuka / atau /login -> arahkan ke callbackUrl atau /pilih-peran
   if (
     (pathname === "/" || pathname === "/login") &&
     sessionCookie &&
-    !isBuyerLogin &&
+    !isPortalLogin &&
     !(pathname === "/login" && isDemoEnabled())
   ) {
     const safeCallback =

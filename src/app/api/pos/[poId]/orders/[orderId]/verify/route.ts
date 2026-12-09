@@ -5,6 +5,7 @@ import { requirePoOwner } from "@/lib/auth-session";
 import { lockPo, poCompleted } from "@/lib/po-lifecycle";
 import { requireSameOrigin } from "@/lib/po-workflow";
 import type { OrderStatus } from "@prisma/client";
+import { queueBuyerStatus } from "@/lib/buyer-notifications";
 
 export async function PATCH(
   req: NextRequest,
@@ -73,6 +74,12 @@ export async function PATCH(
         note: rejectionReason,
       })),
     });
+    const notification = body.action === "APPROVE" ? "APPROVED" : "REJECTED";
+    await queueBuyerStatus(
+      tx,
+      [orderId],
+      status === "READY_FOR_PICKUP" ? [notification, "PICKUP"] : [notification],
+    );
     return ok({ poId, orderId, status, rejectionReason });
   });
 }

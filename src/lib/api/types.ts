@@ -290,11 +290,13 @@ export type VerifyOrderBody =
 /** GET /api/pos/[poId]/orders/unpaid-reminder */
 export type UnpaidReminder = {
   unpaidCount: number;
-  unpaidBuyers: { id: string; name: string; subsectionName: string }[];
-  /** Pesan untuk satu orang. */
-  reminderTemplate: string;
-  /** Pesan yang sama + daftar nama yang belum bayar. */
-  bulkReminderTemplate: string;
+  unpaidBuyers: {
+    id: string;
+    name: string;
+    subsectionName: string;
+    sentAt: string | null;
+    state: string | null;
+  }[];
 };
 
 // Rekap & kirim (tahap 3).

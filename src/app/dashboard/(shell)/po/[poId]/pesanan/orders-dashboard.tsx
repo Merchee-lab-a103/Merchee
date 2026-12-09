@@ -25,7 +25,6 @@ import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/client";
 import {
   getOrdersSummary,
-  getUnpaidReminder,
   listOrders,
   listProofsToReview,
   paymentProofSrc,
@@ -44,6 +43,8 @@ import { cn } from "@/lib/utils";
 import { ListSkeleton, usePo } from "../po-context";
 import { ClosePoDialog } from "./close-po-dialog";
 import { ProofReview } from "./proof-review";
+import { usePaymentReminders } from "../use-payment-reminders";
+import type { UnpaidReminder } from "@/lib/api/types";
 
 type StatusFilter = keyof OrdersSummary["counts"];
 type Chip = OrdersSummary["subsectionChips"][number];
@@ -60,9 +61,7 @@ export function OrdersDashboard() {
   );
   const orders = useApi(`orders:${po.id}`, () => listOrders(po.id));
   const unpaid = summary.data?.counts.UNPAID ?? 0;
-  const reminder = useApi(unpaid > 0 ? `unpaid-reminder:${po.id}` : null, () =>
-    getUnpaidReminder(po.id),
-  );
+  const reminder = usePaymentReminders(po.id, unpaid);
 
   const [status, setStatus] = useState<StatusFilter>("ALL");
   const [subsection, setSubsection] = useState<string | null>(null);
@@ -127,16 +126,6 @@ export function OrdersDashboard() {
     });
   }
 
-  function remind(bulk: boolean) {
-    if (!reminder.data) return;
-    copyText(
-      bulk
-        ? reminder.data.bulkReminderTemplate
-        : reminder.data.reminderTemplate,
-      "Pesan disalin",
-    );
-  }
-
   const error = summary.error ?? orders.error;
   const counts = summary.data?.counts;
   const empty = counts?.ALL === 0;
@@ -192,9 +181,10 @@ export function OrdersDashboard() {
                 search={search}
                 onSearch={setSearch}
                 unpaid={reminder.data?.unpaidCount ?? unpaid}
-                canRemind={!!reminder.data}
+                canRemind={reminder.canRemind}
+                reminders={reminder.data?.unpaidBuyers ?? []}
                 readOnly={readOnly}
-                onRemind={remind}
+                onRemind={reminder.remind}
                 reviewingId={current?.id}
                 onReview={openReview}
               />
@@ -554,6 +544,7 @@ function OrdersTable({
   onSearch,
   unpaid,
   canRemind,
+  reminders,
   onRemind,
   reviewingId,
   onReview,
@@ -570,7 +561,8 @@ function OrdersTable({
   onSearch: (value: string) => void;
   unpaid: number;
   canRemind: boolean;
-  onRemind: (bulk: boolean) => void;
+  reminders: UnpaidReminder["unpaidBuyers"];
+  onRemind: (orderId?: string) => void;
   reviewingId?: string;
   onReview: (orderId: string) => void;
   /** PO Selesai: tanpa cek bukti dan pengingat. */
@@ -581,7 +573,8 @@ function OrdersTable({
       order={o}
       readOnly={readOnly}
       canRemind={canRemind}
-      onRemind={() => onRemind(false)}
+      reminder={reminders.find(({ id }) => id === o.id)}
+      onRemind={() => onRemind(o.id)}
       onReview={() => onReview(o.id)}
     />
   );
@@ -590,13 +583,12 @@ function OrdersTable({
     <section className="md:bg-card md:shadow-card flex min-w-0 flex-col gap-3 md:gap-0 md:overflow-hidden md:rounded-xl md:border">
       <div className="flex flex-col gap-3 md:p-4.5">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          {/* Sprint 1 belum kirim email: tombol ini menyalin pesan pengingat. */}
           {!readOnly && (
             <Button
               variant="outline"
               size="lg"
               disabled={!canRemind || unpaid === 0}
-              onClick={() => onRemind(true)}
+              onClick={() => onRemind()}
               className="md:order-last md:h-11 md:rounded-full"
             >
               <MailIcon className="hidden md:block" />
@@ -799,12 +791,14 @@ function OrderAction({
   order,
   readOnly,
   canRemind,
+  reminder,
   onRemind,
   onReview,
 }: {
   order: PicOrder;
   readOnly?: boolean;
   canRemind: boolean;
+  reminder?: UnpaidReminder["unpaidBuyers"][number];
   onRemind: () => void;
   onReview: () => void;
 }) {
@@ -832,7 +826,20 @@ function OrderAction({
         Cek bukti
       </Button>
     );
-  if (order.status === "UNPAID")
+  if (order.status === "UNPAID") {
+    if (reminder?.sentAt) {
+      const time = new Intl.DateTimeFormat("id-ID", {
+        timeStyle: "short",
+        timeZone: "Asia/Jakarta",
+      });
+      return (
+        <span>
+          Diingatkan pukul {time.format(new Date(reminder.sentAt))} WIB
+        </span>
+      );
+    }
+    if (reminder?.state === "QUEUED" || reminder?.state === "SENDING")
+      return <span>Dalam antrean</span>;
     return (
       <Button
         variant="outline"
@@ -841,9 +848,10 @@ function OrderAction({
         onClick={onRemind}
       >
         <MailIcon className="hidden md:block" />
-        Ingatkan
+        {reminder?.state === "FAILED" ? "Gagal · Coba lagi" : "Ingatkan"}
       </Button>
     );
+  }
   // Aksi untuk pesanan ditolak belum ditentukan, sementara tanpa tombol.
   return null;
 }

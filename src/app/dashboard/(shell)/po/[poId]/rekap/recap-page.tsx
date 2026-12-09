@@ -15,12 +15,11 @@ import {
   getRecapByBuyer,
   getRecapByProduct,
   getRecapBySubsection,
-  getUnpaidReminder,
   recapExportUrl,
 } from "@/lib/api/endpoints";
 import type { RecapBuyer, RecapProduct } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
-import { copyText } from "@/lib/copy-text";
+import { usePaymentReminders } from "../use-payment-reminders";
 import { cn } from "@/lib/utils";
 
 import { ClosedHeader } from "../closed-header";
@@ -46,9 +45,7 @@ export function RecapPage() {
   );
   const unpaid = summary.data?.counts.UNPAID ?? 0;
   const pending = summary.data?.counts.PENDING_VERIFICATION ?? 0;
-  const reminder = useApi(unpaid > 0 ? `unpaid-reminder:${po.id}` : null, () =>
-    getUnpaidReminder(po.id),
-  );
+  const reminder = usePaymentReminders(po.id, unpaid);
   const byProduct = useApi(`recap-product:${po.id}`, () =>
     getRecapByProduct(po.id),
   );
@@ -125,11 +122,9 @@ export function RecapPage() {
         <Banner
           unpaid={unpaid}
           pending={pending}
-          canRemind={!!reminder.data}
-          onRemind={() =>
-            reminder.data &&
-            copyText(reminder.data.bulkReminderTemplate, "Pesan disalin")
-          }
+          canRemind={reminder.canRemind}
+          onRemind={() => void reminder.remind()}
+          deliverySummary={reminder.deliverySummary}
         />
       )}
 
@@ -229,11 +224,13 @@ function Banner({
   pending,
   canRemind,
   onRemind,
+  deliverySummary,
 }: {
   unpaid: number;
   pending: number;
   canRemind: boolean;
   onRemind: () => void;
+  deliverySummary: string;
 }) {
   const { po } = usePo();
   const parts = [
@@ -245,6 +242,11 @@ function Banner({
       <div>
         <p className="text-body font-extrabold">{parts.join(" · ")}</p>
         <p className="text-label">Pesanan mereka tetap ikut direkap.</p>
+        {deliverySummary && (
+          <p role="status" className="text-label">
+            {deliverySummary}
+          </p>
+        )}
       </div>
       <div className="flex gap-2">
         {pending > 0 && (
@@ -259,7 +261,6 @@ function Banner({
           </Button>
         )}
         {unpaid > 0 && (
-          // Sprint 1 belum kirim email: tombol ini menyalin pesan pengingat.
           <Button
             size="md"
             disabled={!canRemind}

@@ -1,27 +1,33 @@
 services:
-  # db:
-  #   image: postgres:16-alpine
-  #   container_name: merchee-db
-  #   environment:
-  #     POSTGRES_USER: db
-  #     POSTGRES_PASSWORD: db
-  #     POSTGRES_DB: db
-  #   ports:
-  #     - "5432:5432"
-  #   volumes:
-  #     - merchee-db-local:/var/lib/postgresql/data
-
-  db-demo:
+  db:
     image: postgres:16-alpine
-    container_name: merchee-db-demo
+    container_name: merchee-db
     environment:
       POSTGRES_USER: db
       POSTGRES_PASSWORD: db
-      POSTGRES_DB: merchee_demo
+      POSTGRES_DB: db
     ports:
       - "5432:5432"
     volumes:
-      - merchee-db-demo:/var/lib/postgresql/data
+      - merchee-db-local:/var/lib/postgresql/data
+
+  # db-demo:
+  #   image: postgres:16-alpine
+  #   container_name: merchee-db-demo
+  #   environment:
+  #     POSTGRES_USER: db
+  #     POSTGRES_PASSWORD: db
+  #     POSTGRES_DB: merchee_demo
+  #   ports:
+  #     - "5432:5432"
+  #   volumes:
+  #     - merchee-db-demo:/var/lib/postgresql/data
+
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    ports:
+      - "127.0.0.1:${MERCHEE_MAILPIT_PORT:-1025}:1025"
+      - "127.0.0.1:${MERCHEE_MAILPIT_UI_PORT:-8025}:8025"
 volumes:
   merchee-db-local:
   merchee-db-demo:
