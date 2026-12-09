@@ -25,7 +25,11 @@ export async function POST(req: NextRequest) {
 
   const role = body.role;
   if (isDemoEnabled() && session.user.id === demoAccounts.VENDOR.id) {
-    return fail("Akun vendor demo hanya dapat memilih peran Vendor.", 403, "FORBIDDEN");
+    return fail(
+      "Akun vendor demo hanya dapat memilih peran Vendor.",
+      403,
+      "FORBIDDEN",
+    );
   }
   if (
     isDemoEnabled() &&

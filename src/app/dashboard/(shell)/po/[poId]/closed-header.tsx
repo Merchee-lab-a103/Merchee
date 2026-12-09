@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { EllipsisIcon } from "lucide-react";
 
-import { PhaseSteps, phaseHrefs } from "@/components/phase-steps";
+import { PhaseSteps } from "@/components/phase-steps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
@@ -28,7 +28,6 @@ export function ClosedHeader({
 }) {
   const { po } = usePo();
   const [menuOpen, setMenuOpen] = useState(false);
-  const steps = phaseHrefs(po.id);
 
   return (
     <header className="flex flex-col gap-3 md:gap-5">
@@ -71,13 +70,8 @@ export function ClosedHeader({
           </DrawerContent>
         </Drawer>
       </div>
-      <PhaseSteps current={phase} hrefs={steps} className="md:hidden" />
-      <PhaseSteps
-        current={phase}
-        large
-        hrefs={steps}
-        className="hidden md:flex"
-      />
+      <PhaseSteps current={phase} po={po} className="md:hidden" />
+      <PhaseSteps current={phase} large po={po} className="hidden md:flex" />
     </header>
   );
 }

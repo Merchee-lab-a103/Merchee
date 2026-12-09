@@ -30,12 +30,14 @@ import { rupiah } from "@/lib/format";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 
-import { ListSkeleton } from "../../po-context";
+import { ListSkeleton, usePo } from "../../po-context";
 
 type Draft = { name: string; price: number | null; productIds: string[] };
 
 export function PackagesStep() {
   const { poId } = useParams<{ poId: string }>();
+  // Setelah PO dibuka, paket hanya bisa dilihat.
+  const readOnly = usePo().po.status !== "DRAFT";
   const packages = useApi(`packages:${poId}`, () => listPackages(poId));
   const products = useApi(`products:${poId}`, () => listProducts(poId));
   // Cuma satu kartu yang terbuka. "new" = kartu paket baru.
@@ -69,7 +71,8 @@ export function PackagesStep() {
   const list = all.filter((p) => p.id !== draftId);
   const draftPackage = all.find((p) => p.id === draftId);
   const newOpen =
-    open === "new" || (open === null && !autoNewClosed && list.length === 0);
+    !readOnly &&
+    (open === "new" || (open === null && !autoNewClosed && list.length === 0));
   useEffect(() => {
     newCardOpen.current = newOpen;
   });
@@ -88,7 +91,7 @@ export function PackagesStep() {
     );
   if (!packages.data || !products.data) return <ListSkeleton />;
   const productList = products.data;
-  const addButton = { onClick: () => show("new") };
+  const addButton = { onClick: () => show("new"), disabled: readOnly };
 
   return (
     <section className="flex flex-col gap-3.5 md:max-w-235">
@@ -125,7 +128,12 @@ export function PackagesStep() {
             }}
           />
         ) : (
-          <PackageRow key={pkg.id} pkg={pkg} onEdit={() => show(pkg.id)} />
+          <PackageRow
+            key={pkg.id}
+            pkg={pkg}
+            onEdit={() => show(pkg.id)}
+            disabled={readOnly}
+          />
         ),
       )}
       {newOpen && (
@@ -157,13 +165,22 @@ export function PackagesStep() {
   );
 }
 
-function PackageRow({ pkg, onEdit }: { pkg: Package; onEdit: () => void }) {
+function PackageRow({
+  pkg,
+  onEdit,
+  disabled,
+}: {
+  pkg: Package;
+  onEdit: () => void;
+  disabled?: boolean;
+}) {
   return (
     <ItemRow
       title={pkg.name}
       subtitle={pkg.items.map((i) => i.product.name).join(", ")}
       value={rupiah(pkg.packagePrice)}
       onEdit={onEdit}
+      disabled={disabled}
     />
   );
 }

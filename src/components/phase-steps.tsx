@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { CheckIcon } from "lucide-react";
 
+import type { PoStatus } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
 export const phases = [
@@ -14,9 +15,9 @@ export const phases = [
   "Keuangan",
 ] as const;
 
-/** Halaman tiap fase setelah PO dibuka; fase 1 (wizard) tidak bisa dibuka lagi. */
+/** Halaman tiap fase. Fase 1 membuka langkah pertama wizard. */
 const phasePaths = [
-  null,
+  "barang",
   "pesanan",
   "rekap",
   "bayar-vendor",
@@ -24,31 +25,70 @@ const phasePaths = [
   "pembagian",
   "keuangan",
 ];
-export const phaseHrefs = (poId: string) =>
-  phasePaths.map((path) =>
-    path ? `/dashboard/po/${poId}/${path}` : undefined,
-  );
+
+/** Data PO yang menentukan fase: status dan `currentStep` dari BE. */
+type PoStage = { id: string; status: PoStatus; currentStep: number };
+
+export const phasePath = (poId: string, phase: number) =>
+  `/dashboard/po/${poId}/${phasePaths[phase - 1]}`;
 
 /**
- * Stepper fase PO 1–7; fase aktif tampil sebagai pil berlabel.
- * `compact` = titik saja (kartu PO di HP), `large` = ukuran header wizard desktop.
- * `hrefs[i]` = halaman tahap ke-(i+1); hanya dipakai kalau tahapnya sudah terbuka.
- * Isi hanya untuk halaman yang sudah ada, dan jangan dipakai di dalam link lain.
+ * Fase yang sedang berjalan (1–7). `currentStep` BE memakai 6 tahap
+ * (3 rekap, 4 produksi, 5 pembagian, 6 keuangan); FE menyisipkan Bayar vendor
+ * sebagai fase 4, jadi tahap BE 4–6 bergeser +1.
+ */
+export function poPhase({ status, currentStep }: Omit<PoStage, "id">) {
+  if (status === "DRAFT") return 1;
+  if (status === "OPEN") return 2;
+  if (status === "COMPLETED") return 7;
+  const step = Math.min(6, Math.max(3, currentStep));
+  return step >= 4 ? step + 1 : step;
+}
+
+/**
+ * Fase yang halamannya boleh dibuka. Fase 1 selalu bisa dilihat (setelah PO
+ * dibuka hanya baca), lalu sisanya terbuka per kelompok:
+ * - Dibuka: 1–2.
+ * - Ditutup: 3 Rekap + 4 Bayar vendor bersamaan;
+ *   5 Produksi setelah semua vendor terkirim (BE: `currentStep` ≥ 4);
+ *   6 Pembagian + 7 Keuangan setelah barang ditandai datang (BE: `currentStep` ≥ 5).
+ * - Selesai: semua, hanya baca.
+ */
+export function canOpenPhase(po: Omit<PoStage, "id">, phase: number) {
+  if (phase === 1) return true;
+  if (po.status === "DRAFT") return false;
+  if (po.status === "OPEN") return phase === 2;
+  if (po.status === "COMPLETED") return true;
+  if (phase <= 4) return true;
+  return po.currentStep >= (phase === 5 ? 4 : 5);
+}
+
+/**
+ * Stepper fase PO 1–7. `current` = fase halaman ini (pil berlabel).
+ * Dengan `po`: fase yang sudah dilewati diberi centang, dan fase yang boleh dibuka
+ * jadi link. Tanpa `po` (kartu daftar PO, sudah di dalam link) hanya tampilan.
+ * `compact` = titik saja (kartu PO di HP), `large` = ukuran header desktop.
  */
 export function PhaseSteps({
   current,
+  po,
   compact = false,
   large = false,
-  hrefs,
   className,
 }: {
   /** 1-based */
   current: number;
+  po?: PoStage;
   compact?: boolean;
   large?: boolean;
-  hrefs?: (string | undefined)[];
   className?: string;
 }) {
+  // Sampai mana PO berjalan; PO selesai berarti semua fase beres.
+  const reached = po
+    ? po.status === "COMPLETED"
+      ? phases.length + 1
+      : poPhase(po)
+    : current;
   return (
     <ol
       className={cn(
@@ -59,8 +99,12 @@ export function PhaseSteps({
     >
       {phases.map((label, i) => {
         const step = i + 1;
-        const done = step < current;
+        const done = step < reached && step !== current;
         const active = step === current;
+        const href =
+          po && !active && canOpenPhase(po, step)
+            ? phasePath(po.id, step)
+            : undefined;
         const last = step === phases.length;
         const dot = large ? "size-7 text-label" : undefined;
         return (
@@ -72,10 +116,7 @@ export function PhaseSteps({
               !last && !large && "flex-1",
             )}
           >
-            <StepLink
-              href={step <= current ? hrefs?.[i] : undefined}
-              label={label}
-            >
+            <StepLink href={href} label={label}>
               {active && !compact ? (
                 <span
                   className={cn(
@@ -115,7 +156,11 @@ export function PhaseSteps({
                 className={cn(
                   "h-0.5 rounded-full",
                   large ? "w-6" : "flex-1",
-                  done ? "bg-foreground" : compact ? "bg-border" : "bg-input",
+                  step < reached
+                    ? "bg-foreground"
+                    : compact
+                      ? "bg-border"
+                      : "bg-input",
                 )}
               />
             )}

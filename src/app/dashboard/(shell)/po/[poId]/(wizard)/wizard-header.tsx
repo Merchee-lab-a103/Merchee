@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeftIcon, CheckIcon } from "lucide-react";
@@ -141,32 +141,15 @@ export function WizardHeader() {
   const step = steps[index];
   const prev = steps[index - 1];
   const next = steps[index + 1];
-  const managingOpenSubsections =
-    po.status === "OPEN" && pathname.endsWith("/bidang");
-
-  useEffect(() => {
-    if (po.status !== "DRAFT" && !managingOpenSubsections)
-      router.replace(`${base}/dibuka`);
-  }, [po.status, managingOpenSubsections, base, router]);
-
-  if (po.status !== "DRAFT") {
-    return managingOpenSubsections ? (
-      <header className="space-y-2">
-        <Link
-          href={`${base}/dibuka`}
-          className="text-body-sm text-primary font-bold hover:underline"
-        >
-          Kembali ke PO
-        </Link>
-        <h1 className="text-h1-mobile">{po.title}</h1>
-      </header>
-    ) : null;
-  }
+  // Setelah PO dibuka, wizard hanya untuk dilihat. Header tetap sama; di langkah
+  // terakhir "Buka PO" diganti tombol ke halaman Pesanan.
+  const readOnly = po.status !== "DRAFT";
 
   // Boleh maju kalau langkah sebelumnya sudah beres. Mundur selalu boleh.
   async function go(target: number) {
     const href = `${base}/${steps[target].slug}`;
-    if (target <= index) return router.push(href);
+    // PO yang sudah dibuka tidak dicek lagi (mis. tanggal yang sudah lewat).
+    if (readOnly || target <= index) return router.push(href);
     setChecking(true);
     try {
       const incomplete = await firstIncomplete(index, target, po.id);
@@ -206,6 +189,14 @@ export function WizardHeader() {
     >
       {step.next}
     </Button>
+  ) : readOnly ? (
+    <Button
+      nativeButton={false}
+      render={<Link href={`${base}/pesanan`} />}
+      className="h-13 flex-1 px-6 md:h-12 md:flex-none"
+    >
+      Lanjut ke pesanan →
+    </Button>
   ) : (
     <PublishButton />
   );
@@ -224,9 +215,20 @@ export function WizardHeader() {
             <h1 className="md:text-h1 text-[22px] leading-[1.15] font-extrabold tracking-[-0.03em]">
               {po.title}
             </h1>
-            <Badge variant="outline" className="h-6.5 px-3.25">
-              Draf
-            </Badge>
+            <p>
+              {/* Sama dengan header halaman PO lainnya. */}
+              {po.status === "DRAFT" ? (
+                <Badge variant="outline" className="h-6.5 px-3.25">
+                  Draf
+                </Badge>
+              ) : po.status === "OPEN" ? (
+                <Badge>Dibuka</Badge>
+              ) : (
+                <Badge className="bg-foreground text-primary-foreground">
+                  {po.status === "COMPLETED" ? "Selesai" : "Ditutup"}
+                </Badge>
+              )}
+            </p>
           </div>
           <div className="hidden gap-2.5 md:flex">
             {back}
@@ -234,18 +236,8 @@ export function WizardHeader() {
           </div>
         </div>
 
-        {/* Tahap 2 dst. belum punya halaman, jadi baru tahap 1 yang bisa diklik. */}
-        <PhaseSteps
-          current={1}
-          hrefs={[`${base}/barang`]}
-          className="md:hidden"
-        />
-        <PhaseSteps
-          current={1}
-          large
-          hrefs={[`${base}/barang`]}
-          className="hidden md:flex"
-        />
+        <PhaseSteps current={1} po={po} className="md:hidden" />
+        <PhaseSteps current={1} large po={po} className="hidden md:flex" />
 
         <nav className="bg-card flex w-full rounded-full border p-1.25 md:w-fit">
           {steps.map((s, i) => (
@@ -275,6 +267,13 @@ export function WizardHeader() {
             </Link>
           ))}
         </nav>
+        {readOnly && (
+          <p className="text-body-sm text-foreground-secondary">
+            {po.status === "OPEN"
+              ? "PO sudah dimulai, jadi barang, paket, dan vendor hanya bisa dilihat. Bidang baru masih bisa ditambah."
+              : "PO sudah dimulai, jadi barang, paket, bidang, dan vendor hanya bisa dilihat."}
+          </p>
+        )}
       </header>
 
       <BottomBar>
