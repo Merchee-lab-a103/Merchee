@@ -100,17 +100,29 @@ async function run() {
     return true;
   }
 
-  do {
-    while (await sendNext()) {
-      /* drain eligible messages */
+  for (;;) {
+    try {
+      while (await sendNext()) {
+        /* drain eligible messages */
+      }
+    } catch (error) {
+      console.error(
+        "Buyer email queue unavailable",
+        error instanceof Error ? error.name : "UNKNOWN",
+      );
     }
-    if (process.argv.includes("--once")) break;
-    await delay(2000);
-  } while (true);
+    await delay(2000, undefined, { ref: false });
+  }
 }
 
-try {
-  await run();
-} finally {
-  await prisma.$disconnect();
+const workerState = globalThis as typeof globalThis & {
+  mercheeBuyerEmailWorker?: Promise<void>;
+};
+
+export function startBuyerEmailWorker() {
+  if (!mailEnabled() || workerState.mercheeBuyerEmailWorker) return;
+  workerState.mercheeBuyerEmailWorker = run().catch((error) => {
+    console.error("Buyer email worker could not start", error);
+    delete workerState.mercheeBuyerEmailWorker;
+  });
 }

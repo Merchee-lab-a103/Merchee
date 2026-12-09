@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { signOut } from "@/lib/auth-client";
+import type { demoAccounts } from "@/lib/demo";
 
 export function DemoLogin() {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  async function login(role: "PIC" | "BUYER") {
+  async function login(role: keyof typeof demoAccounts) {
     setPending(true);
     setFailed(false);
     try {
@@ -42,6 +43,14 @@ export function DemoLogin() {
         onClick={() => login("BUYER")}
       >
         Masuk sebagai Pembeli Demo
+      </Button>
+      <Button
+        size="lg"
+        variant="secondary"
+        disabled={pending}
+        onClick={() => login("VENDOR")}
+      >
+        Masuk sebagai Vendor Demo
       </Button>
     </div>
   );

@@ -1,8 +1,10 @@
+import type { Prisma } from "@prisma/client";
 import { getBuyerCatalog, validateBuyerOrder } from "@/lib/buyer-orders";
 import { demoAccounts, demoPoSlug, isDemoEnabled } from "@/lib/demo";
 import { readObject, writeObject } from "@/lib/object-storage";
 import { proofObjectKey } from "@/lib/payment-proof-reference";
 import { prisma } from "@/lib/prisma";
+import { jakartaDay } from "@/modules/vendor/model";
 
 const organizationId = "merchee-demo-org";
 const poId = "merchee-demo-po";
@@ -120,6 +122,115 @@ async function storeProof(orderId: string, png: Buffer<ArrayBuffer>) {
     throw new Error(`Demo proof conflict: ${key}`);
 }
 
+async function seedVendorDemo(tx: Prisma.TransactionClient) {
+  const account = demoAccounts.VENDOR;
+  const user = await tx.user.upsert({
+    where: { id: account.id },
+    create: { ...account, name: "Vendor Demo", roles: ["VENDOR"] },
+    update: {},
+  });
+  if (user.email !== account.email || !user.roles.includes("VENDOR"))
+    throw new Error("The Vendor demo account ID is already in use.");
+
+  const ownerId = user.id;
+  await tx.portalVendorProfile.upsert({
+    where: { userId: ownerId },
+    update: {},
+    create: {
+      userId: ownerId,
+      name: "Konveksi Sinar Jaya · Demo",
+      city: "Bandung",
+      whatsapp: "0000000000",
+      provider: "BCA",
+      accountNumber: "0000000000",
+      accountName: "SIMULASI DEMO",
+      capacity: 500,
+      products: [
+        { name: "Kaos", enabled: true, minimum: 48, price: 70_000, days: 14 },
+        {
+          name: "Crewneck",
+          enabled: true,
+          minimum: 24,
+          price: 120_000,
+          days: 14,
+        },
+      ],
+    },
+  });
+
+  const designKey = "merchee-demo-portal-design";
+  const dpProofKey = "merchee-demo-portal-dp";
+  const finalProofKey = "merchee-demo-portal-final";
+  await tx.portalVendorAsset.createMany({
+    skipDuplicates: true,
+    data: [
+      { id: designKey, fileName: "desain-simulasi.png" },
+      { id: dpProofKey, fileName: "bukti-dp-simulasi.png" },
+      { id: finalProofKey, fileName: "bukti-pelunasan-simulasi.png" },
+    ].map((asset) => ({ ...asset, mimeType: "image/png", bytes: proofPng })),
+  });
+
+  const now = new Date();
+  const dueDate = jakartaDay(new Date(+now + 10 * 86_400_000));
+  const startDate = jakartaDay(now);
+  const items = [
+    { name: "Kaos", variant: "M / Pendek", qty: 72, designKey },
+    { name: "Kaos", variant: "L / Panjang", qty: 48, designKey },
+  ];
+  const order = {
+    ownerId,
+    requester: "Dina (PIC simulasi)",
+    dueDate,
+    startDate,
+    items,
+    dpAmount: 4_200_000,
+    finalAmount: 4_200_000,
+    dpProofKey,
+    finalProofKey,
+  };
+  await tx.portalVendorOrder.createMany({
+    skipDuplicates: true,
+    data: [
+      {
+        ...order,
+        id: "merchee-demo-portal-incoming",
+        poRef: "simulasi-kaos-masuk",
+        title: "Merch Panitia · Pesanan baru",
+        history: [{ action: "Pesanan masuk", at: now.toISOString() }],
+      },
+      {
+        ...order,
+        id: "merchee-demo-portal-shipped",
+        poRef: "simulasi-kaos-dikirim",
+        title: "Merch Panitia · Dikirim",
+        state: "SHIPPED",
+        shippedAt: now,
+        shortages: [{ name: "Kaos", variant: "L / Panjang", qty: 1 }],
+        history: [{ action: "Dikirim", at: now.toISOString() }],
+      },
+    ],
+  });
+  await tx.portalVendorQuote.createMany({
+    skipDuplicates: true,
+    data: [
+      {
+        id: "merchee-demo-portal-quote-shirts",
+        ownerId,
+        title: "Kaos Angkatan · Demo",
+        dueDate,
+        items,
+      },
+      {
+        id: "merchee-demo-portal-quote-crewneck",
+        ownerId,
+        title: "Crewneck Panitia · Demo",
+        dueDate,
+        items: [{ name: "Crewneck", variant: "M", qty: 48, designKey }],
+      },
+    ],
+  });
+}
+
 async function seedDemo() {
   if (!isDemoEnabled()) {
     throw new Error(
@@ -131,6 +242,7 @@ async function seedDemo() {
     async (tx) => {
       // Serialize seed runs without holding a lock on unrelated application rows.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(28110418)`;
+      await seedVendorDemo(tx);
       const existing = await tx.preOrder.findUnique({
         where: { publicSlug: demoPoSlug },
       });
@@ -329,7 +441,9 @@ async function seedDemo() {
 try {
   const created = await seedDemo();
   console.info(
-    created ? "Demo fixture created." : "Demo fixture already exists.",
+    created
+      ? "Demo fixtures created."
+      : "Demo fixtures checked and missing fixtures seeded.",
   );
 } finally {
   await prisma.$disconnect();
