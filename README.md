@@ -23,9 +23,10 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 ## Demo publik
 
 Buka `/login` dan pilih **Masuk sebagai PIC Demo** untuk melihat PO
-**Merch Staff COMPFEST 18**, atau **Masuk sebagai Pembeli Demo** untuk membuka
-katalog dan checkout. Klik **Keluar** untuk berpindah peran. Semua reviewer
-berbagi PO dan pesanan yang sama. Gunakan nama, kontak, dan bukti simulasi.
+**Merch Staff COMPFEST 18**, **Masuk sebagai Pembeli Demo** untuk membuka
+katalog dan checkout, atau **Masuk sebagai Vendor Demo** untuk mencoba pesanan,
+penawaran, dan ketersediaan. Klik **Keluar** untuk berpindah peran. Semua reviewer
+berbagi data simulasi. Pesanan portal Vendor mempunyai fixture tersendiri.
 
 ### Menyiapkan instance demo
 
@@ -58,11 +59,14 @@ database `merchee_demo` dan storage privat, jalankan
 `bun run seed:demo` dengan `MERCHEE_DEMO_ENABLED=true`. Untuk storage lokal,
 set `MERCHEE_PAYMENT_PROOF_DIR` ke direktori absolut khusus demo.
 
-Seed ulang mempertahankan perubahan reviewer. Untuk reset, tutup trafik,
-hentikan app dan worker demo, lalu siapkan volume PostgreSQL dan bucket demo
-baru yang kosong dengan konfigurasi khusus demo. Jalankan kembali migrasi,
-inisialisasi storage, dan seed sebelum membuka trafik. Tenggat pemesanan
-dimulai kembali dari tanggal seed baru.
+Seed ulang mempertahankan perubahan reviewer dan menambahkan fixture Vendor
+yang belum ada. Untuk reset ketiga peran, tutup trafik dan jalankan
+`bun run reset:demo /etc/merchee/demo.env` dari repo dengan file env demo aktif.
+Gunakan file env baru yang dicetak untuk perintah Compose berikutnya. Reset
+menyimpan volume dan bucket sebelumnya. Untuk rollback, hentikan app demo,
+aktifkan kembali database dengan file env sebelumnya, jalankan ulang
+`storage-init` dengan file tersebut, lalu mulai kembali app dan worker demo
+yang sebelumnya aktif. Tenggat dimulai kembali dari tanggal seed baru.
 
 ## Deploy produksi
 
@@ -165,14 +169,13 @@ Gunakan ID serta email akun uji yang sedang masuk. Jalankan
 dan buka tautan undangan yang dicetak. Skrip mengisi tabel simulasi Vendor.
 
 Untuk memeriksa email, jalankan `docker compose up -d mailpit`. Set
-`MERCHEE_MAILPIT_ENABLED=true` pada app dan worker, jalankan
-`bun scripts/send-buyer-notifications.ts`, lalu buka inbox Mailpit di
-`http://127.0.0.1:8025`. Untuk mengosongkan antrean yang siap dalam satu kali
-jalan, tambahkan `--once`. Mailpit menyimpan email sebagai pesan pengujian.
+`MERCHEE_MAILPIT_ENABLED=true` dan mulai ulang app. App memproses antrean
+email di latar belakang. Buka inbox Mailpit di `http://127.0.0.1:8025`.
+Jika proses worker email lama masih berjalan, hentikan saat beralih ke rilis ini.
 Jika port lokal sedang dipakai, atur `MERCHEE_MAILPIT_PORT` dan
-`MERCHEE_MAILPIT_UI_PORT` untuk Compose, serta port SMTP yang sama untuk worker.
-Set `MERCHEE_MAILPIT_HOST=mailpit` bila worker berada di jaringan privat
-Compose yang sama.
+`MERCHEE_MAILPIT_UI_PORT` untuk Compose, serta port SMTP yang sama untuk app.
+Set `MERCHEE_MAILPIT_HOST=mailpit` bila app berada di jaringan privat yang
+sama dengan Mailpit. Konfigurasi Compose produksi menonaktifkan email secara default.
 
 ## AI Assistance
 

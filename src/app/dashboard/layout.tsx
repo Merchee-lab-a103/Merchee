@@ -13,6 +13,8 @@ async function DashboardAccess({ children }: { children: ReactNode }) {
     if (!session) redirect("/login");
     if (session.user.id === demoAccounts.BUYER.id)
       redirect(`/po/${demoPoSlug}`);
+    if (session.user.id === demoAccounts.VENDOR.id)
+      redirect("/vendor/pesanan");
   }
   return children;
 }

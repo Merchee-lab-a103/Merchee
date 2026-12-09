@@ -24,10 +24,19 @@ export const demoAuth = {
       }
 
       const role: unknown = ctx.body?.role;
-      if (role !== "PIC" && role !== "BUYER") throw new APIError("BAD_REQUEST");
+      if (role !== "PIC" && role !== "BUYER" && role !== "VENDOR")
+        throw new APIError("BAD_REQUEST");
 
       const user = await prisma.user.findUnique({ where: demoAccounts[role] });
       if (!user?.roles.includes(role))
+        throw new APIError("SERVICE_UNAVAILABLE");
+      if (
+        role === "VENDOR" &&
+        !(await prisma.portalVendorProfile.findUnique({
+          where: { userId: user.id },
+          select: { userId: true },
+        }))
+      )
         throw new APIError("SERVICE_UNAVAILABLE");
 
       const session = await ctx.context.internalAdapter.createSession(user.id);
@@ -36,7 +45,11 @@ export const demoAuth = {
 
       ctx.setHeader("Cache-Control", "no-store");
       return ctx.json({
-        redirectTo: role === "PIC" ? "/dashboard" : `/po/${demoPoSlug}`,
+        redirectTo: {
+          PIC: "/dashboard",
+          BUYER: `/po/${demoPoSlug}`,
+          VENDOR: "/vendor/pesanan",
+        }[role],
       });
     }),
   },
