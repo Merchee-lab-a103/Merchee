@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Logo Merchee" clip-path="url(#clip0_0_13)">
+<path id="Vector" d="M24.96 0H7.04C3.15192 0 0 3.15192 0 7.04V24.96C0 28.8481 3.15192 32 7.04 32H24.96C28.8481 32 32 28.8481 32 24.96V7.04C32 3.15192 28.8481 0 24.96 0Z" fill="#2F6BEA"/>
+<path id="Vector_2" d="M11.52 5.76L4.16 9.6L6.72 15.68L9.6 14.08V25.92H22.4V14.08L25.28 15.68L27.84 9.6L20.48 5.76C17.4933 8.53333 14.5067 8.53333 11.52 5.76Z" fill="white" stroke-width="4" stroke-linejoin="round" stroke="white"/>
+<path id="Vector_3" d="M12.16 22.4V15.04L16 19.2L19.84 15.04V22.4" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" stroke="#2F6BEA"/>
+</g>
+<defs>
+<clipPath id="clip0_0_13">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>
