@@ -21,7 +21,7 @@ import {
   useMemberPreview,
 } from "@/components/claim-list";
 import { LoadError } from "@/components/load-failed";
-import { PhaseSteps, phaseHrefs } from "@/components/phase-steps";
+import { PhaseSteps } from "@/components/phase-steps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
@@ -177,7 +177,6 @@ function Header() {
   const { po } = usePo();
   const [menuOpen, setMenuOpen] = useState(false);
   const base = `/dashboard/po/${po.id}`;
-  const steps = phaseHrefs(po.id);
   const when = [
     po.distributionDate && shortDate(po.distributionDate),
     po.distributionLocation,
@@ -247,8 +246,8 @@ function Header() {
           </DrawerContent>
         </Drawer>
       </div>
-      <PhaseSteps current={6} hrefs={steps} className="md:hidden" />
-      <PhaseSteps current={6} large hrefs={steps} className="hidden md:flex" />
+      <PhaseSteps current={6} po={po} className="md:hidden" />
+      <PhaseSteps current={6} large po={po} className="hidden md:flex" />
     </header>
   );
 }

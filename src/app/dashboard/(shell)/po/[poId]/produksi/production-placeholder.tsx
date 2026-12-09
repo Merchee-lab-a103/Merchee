@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FactoryIcon } from "lucide-react";
 
-import { PhaseSteps, phaseHrefs } from "@/components/phase-steps";
+import { PhaseSteps } from "@/components/phase-steps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -27,7 +27,6 @@ export function ProductionPlaceholder() {
   const { po, reload } = usePo();
   const router = useRouter();
   const base = `/dashboard/po/${po.id}`;
-  const steps = phaseHrefs(po.id);
   const [marking, setMarking] = useState(false);
 
   useEffect(() => {
@@ -94,13 +93,8 @@ export function ProductionPlaceholder() {
             </Badge>
           </p>
         </div>
-        <PhaseSteps current={5} hrefs={steps} className="md:hidden" />
-        <PhaseSteps
-          current={5}
-          large
-          hrefs={steps}
-          className="hidden md:flex"
-        />
+        <PhaseSteps current={5} po={po} className="md:hidden" />
+        <PhaseSteps current={5} large po={po} className="hidden md:flex" />
       </header>
 
       <section className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed px-6 py-14 text-center">

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { LoadError } from "@/components/load-failed";
-import { PhaseSteps, phaseHrefs } from "@/components/phase-steps";
+import { PhaseSteps } from "@/components/phase-steps";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -70,7 +70,7 @@ export function ProductionPage() {
   return (
     <div className="flex flex-col gap-5 pb-10">
       <h1 className="text-h2">{po.title}</h1>
-      <PhaseSteps current={5} hrefs={phaseHrefs(po.id)} />
+      <PhaseSteps current={5} po={po} />
       {error && (
         <p role="alert" className="text-destructive">
           {error}

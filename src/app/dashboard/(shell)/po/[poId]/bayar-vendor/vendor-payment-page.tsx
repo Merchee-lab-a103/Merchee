@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { CheckIcon } from "lucide-react";
 
 import { BottomBar } from "@/components/bottom-bar";
+import { canOpenPhase } from "@/components/phase-steps";
 import { LoadError } from "@/components/load-failed";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -33,7 +34,7 @@ import {
 
 /** Tahap 4 "Bayar vendor": bayar DP/lunas tiap vendor lalu kirim pesanannya. */
 export function VendorPaymentPage() {
-  const { po } = usePo();
+  const { po, reload } = usePo();
   const router = useRouter();
   const base = `/dashboard/po/${po.id}`;
 
@@ -85,6 +86,8 @@ export function VendorPaymentPage() {
         setSent({ vo, at: result.sentAt });
       }
       vendors.reload();
+      // Tahap PO bisa naik (semua vendor terkirim) dan membuka Produksi di stepper.
+      reload();
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return;
       if (e instanceof ApiError && e.code === "VENDOR_ORDER_INCOMPLETE")
@@ -98,16 +101,30 @@ export function VendorPaymentPage() {
     }
   }
 
-  const nextButton = (className?: string) => (
-    <Button
-      size="lg"
-      nativeButton={false}
-      render={<Link href={`${base}/produksi`} />}
-      className={className}
-    >
-      Lanjut ke pantau produksi →
-    </Button>
-  );
+  // Produksi terbuka setelah semua vendor terkirim (sama dengan aturan stepper).
+  const productionOpen =
+    canOpenPhase(po, 5) ||
+    (vendorOrders.length > 0 && sentCount === vendorOrders.length);
+  const nextButton = (className?: string) =>
+    productionOpen ? (
+      <Button
+        size="lg"
+        nativeButton={false}
+        render={<Link href={`${base}/produksi`} />}
+        className={className}
+      >
+        Lanjut ke pantau produksi →
+      </Button>
+    ) : (
+      <Button
+        size="lg"
+        disabled
+        title="Kirim pesanan ke semua vendor dulu"
+        className={className}
+      >
+        Lanjut ke pantau produksi →
+      </Button>
+    );
 
   return (
     <div className="flex flex-1 flex-col gap-3.5 pb-24 md:gap-5 md:pb-0">

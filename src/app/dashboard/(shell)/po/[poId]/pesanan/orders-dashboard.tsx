@@ -8,7 +8,7 @@ import { CheckIcon, EllipsisIcon, MailIcon, SearchIcon } from "lucide-react";
 import { BottomBar } from "@/components/bottom-bar";
 import { ImageViewer } from "@/components/image-viewer";
 import { LoadError } from "@/components/load-failed";
-import { PhaseSteps, phaseHrefs } from "@/components/phase-steps";
+import { PhaseSteps } from "@/components/phase-steps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
@@ -331,7 +331,6 @@ function Header({
     ? Math.ceil((new Date(po.orderDeadline).getTime() - now) / DAY)
     : null;
   const copyLink = () => copyText(url, "Link berhasil disalin");
-  const steps = phaseHrefs(po.id);
 
   return (
     <header className="flex flex-col gap-3 md:gap-5">
@@ -437,17 +436,8 @@ function Header({
       </div>
 
       {/* Tahap 1 sudah lewat dan wizard tidak bisa dibuka lagi setelah PO dibuka. */}
-      <PhaseSteps
-        current={closed ? 3 : 2}
-        hrefs={steps}
-        className="md:hidden"
-      />
-      <PhaseSteps
-        current={closed ? 3 : 2}
-        large
-        hrefs={steps}
-        className="hidden md:flex"
-      />
+      <PhaseSteps current={2} po={po} className="md:hidden" />
+      <PhaseSteps current={2} large po={po} className="hidden md:flex" />
     </header>
   );
 }
