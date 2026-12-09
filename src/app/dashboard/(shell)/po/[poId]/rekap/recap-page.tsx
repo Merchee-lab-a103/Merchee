@@ -9,12 +9,10 @@ import { BottomBar } from "@/components/bottom-bar";
 import { LoadError } from "@/components/load-failed";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api/client";
 import {
   getOrdersSummary,
   getRecapByBuyer,
   getRecapByProduct,
-  getRecapBySubsection,
   recapExportUrl,
 } from "@/lib/api/endpoints";
 import type { RecapBuyer, RecapProduct } from "@/lib/api/types";
@@ -24,6 +22,12 @@ import { cn } from "@/lib/utils";
 
 import { ClosedHeader } from "../closed-header";
 import { ListSkeleton, usePo } from "../po-context";
+import {
+  PackageRecapList,
+  productSources,
+  recapFromLines,
+  summarizePackages,
+} from "./package-recap";
 import { ProductRecapList } from "./product-recap";
 
 type Tab = "product" | "subsection" | "buyer";
@@ -49,6 +53,8 @@ export function RecapPage() {
   const byProduct = useApi(`recap-product:${po.id}`, () =>
     getRecapByProduct(po.id),
   );
+  // Data per orang dipakai di ketiga tab: rekap paket, asal barang, dan per bidang.
+  const byBuyer = useApi(`recap-buyer:${po.id}`, () => getRecapByBuyer(po.id));
   const [tab, setTab] = useState<Tab>("product");
   const [vendor, setVendor] = useState<string | null>(null);
 
@@ -88,6 +94,8 @@ export function RecapPage() {
   const matchingProductIds = vendor
     ? new Set(filter(products).map((p) => p.productId))
     : null;
+  const loadError = byProduct.error ?? byBuyer.error;
+  const packages = byBuyer.data ? summarizePackages(byBuyer.data) : [];
 
   return (
     <div className="flex flex-1 flex-col gap-3.5 pb-24 md:gap-5 md:pb-0">
@@ -170,21 +178,44 @@ export function RecapPage() {
       </div>
 
       <div className="min-w-0">
-        {tab === "product" &&
-          (byProduct.error ? (
-            <LoadError
-              error={byProduct.error}
-              title="Rekap gagal dimuat"
-              onRetry={byProduct.reload}
-            />
-          ) : !byProduct.data ? (
-            <ListSkeleton />
-          ) : (
-            <ProductRecapList products={filter(products)} />
-          ))}
-        {tab === "subsection" && <SubsectionTab filter={filter} />}
-        {tab === "buyer" && (
-          <BuyerTab matchingProductIds={matchingProductIds} />
+        {loadError ? (
+          <LoadError
+            error={loadError}
+            title="Rekap gagal dimuat"
+            onRetry={() => {
+              byProduct.reload();
+              byBuyer.reload();
+            }}
+          />
+        ) : !byProduct.data || !byBuyer.data ? (
+          <ListSkeleton />
+        ) : tab === "product" ? (
+          <div className="flex flex-col gap-5">
+            <Group title="Paket" hidden={!packages.length}>
+              <PackageRecapList packages={packages} />
+            </Group>
+            <Group
+              title="Total barang untuk vendor"
+              note="Sudah termasuk barang di dalam paket."
+              hidden={!packages.length}
+            >
+              <ProductRecapList
+                products={filter(products)}
+                sources={productSources(byBuyer.data)}
+              />
+            </Group>
+          </div>
+        ) : tab === "subsection" ? (
+          <SubsectionTab
+            buyers={byBuyer.data}
+            catalog={products}
+            filter={filter}
+          />
+        ) : (
+          <BuyerTab
+            buyers={byBuyer.data}
+            matchingProductIds={matchingProductIds}
+          />
         )}
       </div>
 
@@ -303,59 +334,100 @@ function VendorChip({
   );
 }
 
-/** Tab Per bidang: tiap bidang memakai daftar barang yang sama dengan Per barang. */
+/** Judul bagian di dalam tab; tanpa judul kalau `hidden` (hanya satu bagian). */
+function Group({
+  title,
+  note,
+  hidden = false,
+  children,
+}: {
+  title: string;
+  note?: string;
+  hidden?: boolean;
+  children: ReactNode;
+}) {
+  if (hidden) return children;
+  return (
+    <section className="flex flex-col gap-2.5">
+      <div>
+        <h3 className="text-h6">{title}</h3>
+        {note && <p className="text-label text-foreground-secondary">{note}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const NO_SUBSECTION = "Tanpa bidang";
+
+/**
+ * Tab Per bidang: tiap bidang menampilkan jumlah bungkus paket dan barang yang
+ * dibeli satuan, jadi saat membagi jelas mana yang sudah terbungkus.
+ */
 function SubsectionTab({
+  buyers,
+  catalog,
   filter,
 }: {
+  buyers: RecapBuyer[];
+  catalog: RecapProduct[];
   filter: (list: RecapProduct[]) => RecapProduct[];
 }) {
-  const { po } = usePo();
-  const { data, error, reload } = useApi(`recap-subsection:${po.id}`, () =>
-    getRecapBySubsection(po.id),
+  const groups = new Map<string, RecapBuyer[]>();
+  for (const b of buyers)
+    groups.set(b.subsectionName, [...(groups.get(b.subsectionName) ?? []), b]);
+  const names = [...groups.keys()].sort((a, b) =>
+    a === NO_SUBSECTION
+      ? 1
+      : b === NO_SUBSECTION
+        ? -1
+        : a.localeCompare(b, "id"),
   );
-  // Endpoint ini baru ada di kontrak; selama belum dibuat BE, request-nya 404.
-  if (
-    error instanceof ApiError &&
-    (error.status === 404 || error.status === 405)
-  )
-    return (
-      <p className="text-body-sm text-foreground-secondary bg-card rounded-xl border p-6 text-center">
-        Rekap per bidang belum tersedia.
-      </p>
-    );
-  if (error)
-    return (
-      <LoadError error={error} title="Rekap gagal dimuat" onRetry={reload} />
-    );
-  if (!data) return <ListSkeleton />;
-  if (!data.length)
+  if (!names.length)
     return (
       <p className="text-body-sm text-foreground-secondary bg-card rounded-xl border py-10 text-center">
         Belum ada pesanan.
       </p>
     );
   return (
-    <div className="flex flex-col gap-5">
-      {data.map((s) => (
-        <section
-          key={s.subsectionId ?? "none"}
-          className="flex flex-col gap-2.5"
-        >
-          <div className="flex items-baseline justify-between gap-3">
-            <h3 className="text-h6">{s.name}</h3>
-            <span className="text-label text-foreground-secondary">
-              {s.buyerCount} orang · {s.packageCount} paket
-            </span>
-          </div>
-          <ProductRecapList products={filter(s.products)} />
-        </section>
-      ))}
+    <div className="flex flex-col gap-7">
+      {names.map((name) => {
+        const members = groups.get(name)!;
+        const packages = summarizePackages(members);
+        const singles = filter(
+          recapFromLines(
+            members.flatMap((m) => m.items.filter((i) => !i.packageName)),
+            catalog,
+          ),
+        );
+        return (
+          <section key={name} className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b pb-2">
+              <h3 className="text-h5">{name}</h3>
+              <span className="text-label text-foreground-secondary">
+                {members.length} orang
+                {packages.map((p) => ` · ${p.count} ${p.name}`).join("")}
+              </span>
+            </div>
+            {packages.length > 0 && (
+              <Group title="Paket" hidden={!singles.length}>
+                <PackageRecapList packages={packages} />
+              </Group>
+            )}
+            {singles.length > 0 && (
+              <Group title="Beli satuan" hidden={!packages.length}>
+                <ProductRecapList products={singles} />
+              </Group>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }
 
-/** "Paket Staff: Kaos (L, Pendek), Tumbler (Hitam) · 2 Sticker" */
-function itemsText(items: RecapBuyer["items"]) {
+/** "**Paket Staff**: Kaos (L, Pendek), Tumbler (Hitam)" lalu "**Satuan**: 2 Sticker" di baris berikutnya. */
+function ItemsText({ items }: { items: RecapBuyer["items"] }) {
   const describe = (i: RecapBuyer["items"][number]) => {
     const options = Object.values(i.options);
     return `${i.quantity > 1 ? `${i.quantity} ` : ""}${i.productName}${options.length ? ` (${options.join(", ")})` : ""}`;
@@ -370,27 +442,32 @@ function itemsText(items: RecapBuyer["items"]) {
       ]);
     else single.push(describe(i));
   }
-  return [
-    ...[...packages].map(([name, list]) => `${name}: ${list.join(", ")}`),
-    ...single,
-  ].join(" · ");
+  // Paket dan beli satuan di baris terpisah supaya jelas batasnya.
+  return (
+    <>
+      {[...packages].map(([name, list]) => (
+        <span key={name} className="block">
+          <b className="font-extrabold">{name}</b>: {list.join(", ")}
+        </span>
+      ))}
+      {single.length > 0 && (
+        <span className="block">
+          {packages.size > 0 && <b className="font-extrabold">Satuan: </b>}
+          {single.join(", ")}
+        </span>
+      )}
+    </>
+  );
 }
 
 function BuyerTab({
+  buyers: data,
   matchingProductIds,
 }: {
+  buyers: RecapBuyer[];
   matchingProductIds: Set<string> | null;
 }) {
-  const { po } = usePo();
-  const { data, error, reload } = useApi(`recap-buyer:${po.id}`, () =>
-    getRecapByBuyer(po.id),
-  );
   const [search, setSearch] = useState("");
-  if (error)
-    return (
-      <LoadError error={error} title="Rekap gagal dimuat" onRetry={reload} />
-    );
-  if (!data) return <ListSkeleton />;
 
   const q = search.trim().toLowerCase();
   const buyers = data
@@ -443,7 +520,7 @@ function BuyerTab({
                     {b.subsectionName}
                   </td>
                   <td className="text-body-sm py-3.5 pr-4.5">
-                    {itemsText(b.items)}
+                    <ItemsText items={b.items} />
                   </td>
                 </tr>
               ))}
@@ -459,7 +536,9 @@ function BuyerTab({
                 <p className="text-label text-foreground-secondary">
                   {b.subsectionName}
                 </p>
-                <p className="text-body-sm">{itemsText(b.items)}</p>
+                <p className="text-body-sm">
+                  <ItemsText items={b.items} />
+                </p>
               </li>
             ))}
           </ul>
