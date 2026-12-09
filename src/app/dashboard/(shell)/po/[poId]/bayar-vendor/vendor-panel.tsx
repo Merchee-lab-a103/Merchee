@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
-import { CheckIcon, UploadIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, UploadIcon } from "lucide-react";
 
 import { ImageViewer } from "@/components/image-viewer";
 
@@ -19,6 +19,7 @@ import { useApi } from "@/lib/api/use-api";
 import { copyText } from "@/lib/copy-text";
 import { isImageFile } from "@/lib/files";
 import { rupiah } from "@/lib/format";
+import { paymentProofMaxBytes } from "@/lib/payment-proof";
 import { checkAccountName, checkAccountNumber } from "@/lib/po-rules";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
@@ -56,7 +57,7 @@ const proofLabel = (vo: VendorOrder) =>
 
 type PanelProps = {
   vendorOrders: VendorOrder[];
-  /** Vendor pertama yang belum dikirim (bukan toko online); kartunya dibuka penuh. */
+  /** Vendor pertama yang belum dikirim (bukan toko online); kartunya terbuka di awal. */
   nextId?: string;
   /** PO Selesai: kartu hanya ringkasan, tanpa tombol. */
   readOnly?: boolean;
@@ -68,12 +69,17 @@ type PanelProps = {
 
 /** Daftar vendor di tahap Bayar vendor: kartu tiap vendor dan toko online. */
 export function VendorPanel(props: PanelProps) {
-  const { vendorOrders, nextId } = props;
-  const [detail, setDetail] = useState<VendorOrder | null>(null);
+  const { vendorOrders, nextId, readOnly } = props;
+  // Kartu yang dipilih PIC (null = semua ditutup). Selama belum memilih, atau
+  // pilihannya sudah terkirim, yang terbuka vendor pertama yang belum dikirim.
+  const [chosen, setChosen] = useState<string | null>();
   const [storesOpen, setStoresOpen] = useState(false);
   const vendors = vendorOrders.filter(
     (v) => v.paymentScheme !== "ONLINE_STORE",
   );
+  const chosenSent =
+    vendors.find((v) => v.id === chosen)?.sendStatus === "SENT";
+  const openId = chosen === undefined || chosenSent ? nextId : chosen;
   const stores = vendorOrders.filter((v) => v.paymentScheme === "ONLINE_STORE");
 
   return (
@@ -86,33 +92,48 @@ export function VendorPanel(props: PanelProps) {
         </p>
       )}
       <div className="flex flex-col gap-3.5 md:grid md:grid-cols-2 md:items-start xl:grid-cols-3">
-        {vendors.map((vo) =>
-          vo.id === nextId ? (
+        {vendors.map((vo) => {
+          // Hanya vendor yang belum dikirim yang bisa dibuka; satu kartu sekaligus.
+          const expandable = vo.sendStatus === "NOT_SENT" && !readOnly;
+          const expanded = expandable && vo.id === openId;
+          return (
             <div
               key={vo.id}
-              className="bg-card border-primary shadow-card flex flex-col gap-3.5 rounded-xl border-2 p-4.5"
+              className={cn(
+                "bg-card shadow-card flex flex-col rounded-xl p-4.5",
+                expanded ? "border-primary gap-3.5 border-2" : "gap-3 border",
+              )}
             >
-              <VendorHeader vo={vo} />
-              <VendorForm vo={vo} {...props} />
-              <SendButton vo={vo} {...props} />
-            </div>
-          ) : (
-            <div
-              key={vo.id}
-              className="bg-card shadow-card flex flex-col gap-3 rounded-xl border p-4.5"
-            >
-              <VendorHeader vo={vo} withSource />
-              {vo.sendStatus === "NOT_SENT" && !props.readOnly && (
+              {expandable ? (
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={() => setChosen(expanded ? null : vo.id)}
+                  className="focus-visible:ring-ring -m-1 rounded-md p-1 text-left outline-none focus-visible:ring-4"
+                >
+                  <VendorHeader vo={vo} expanded={expanded} />
+                </button>
+              ) : (
+                <VendorHeader vo={vo} />
+              )}
+              {expanded ? (
                 <>
-                  <PayLine vo={vo} />
-                  <Button variant="outline" onClick={() => setDetail(vo)}>
-                    Buka detail &amp; kirim
-                  </Button>
+                  <VendorForm vo={vo} {...props} />
+                  <SendButton vo={vo} {...props} />
                 </>
+              ) : (
+                expandable && (
+                  <>
+                    <PayLine vo={vo} />
+                    <Button variant="outline" onClick={() => setChosen(vo.id)}>
+                      Buka detail &amp; kirim
+                    </Button>
+                  </>
+                )
               )}
             </div>
-          ),
-        )}
+          );
+        })}
         {stores.length > 0 && (
           <div className="bg-card shadow-card flex flex-col gap-3 rounded-xl border p-4.5">
             <div className="flex items-start justify-between gap-3">
@@ -140,27 +161,6 @@ export function VendorPanel(props: PanelProps) {
       </div>
 
       <ResponsiveSheet
-        open={!!detail}
-        onOpenChange={(open) => !open && setDetail(null)}
-        title={detail?.vendorName ?? ""}
-        description={detail ? itemsLine(detail) : undefined}
-      >
-        {detail && (
-          <>
-            <VendorForm vo={detail} {...props} />
-            <SendButton
-              vo={detail}
-              {...props}
-              onSend={(vo) => {
-                props.onSend(vo);
-                setDetail(null);
-              }}
-            />
-          </>
-        )}
-      </ResponsiveSheet>
-
-      <ResponsiveSheet
         open={storesOpen}
         onOpenChange={setStoresOpen}
         title="Catat pembelian"
@@ -186,7 +186,7 @@ export function VendorPanel(props: PanelProps) {
                   Dicatat
                 </Badge>
               ) : (
-                <div className="flex gap-2">
+                <div className="flex items-start gap-2">
                   <ProofUpload
                     vo={vo}
                     draft={props.drafts[vo.id]}
@@ -235,30 +235,42 @@ function SendButton({
   );
 }
 
+/** `expanded` diisi untuk kartu yang bisa dibuka-tutup (ada panah). */
 function VendorHeader({
   vo,
-  withSource = false,
+  expanded,
 }: {
   vo: VendorOrder;
-  withSource?: boolean;
+  expanded?: boolean;
 }) {
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
         <p className="text-body-lg font-extrabold">{vo.vendorName}</p>
         <p className="text-label text-foreground-secondary">
-          {withSource && vo.vendorSource && `${vo.vendorSource} · `}
+          {vo.vendorSource && `${vo.vendorSource} · `}
           {itemsLine(vo)}
         </p>
       </div>
-      {vo.sendStatus === "SENT" ? (
-        <Badge variant="info">
-          <CheckIcon strokeWidth={3} />
-          Terkirim
-        </Badge>
-      ) : (
-        <Badge variant="warning">Belum dikirim</Badge>
-      )}
+      <span className="flex shrink-0 items-center gap-1.5">
+        {vo.sendStatus === "SENT" ? (
+          <Badge variant="info">
+            <CheckIcon strokeWidth={3} />
+            Terkirim
+          </Badge>
+        ) : (
+          <Badge variant="warning">Belum dikirim</Badge>
+        )}
+        {expanded !== undefined && (
+          <ChevronDownIcon
+            aria-hidden
+            className={cn(
+              "text-foreground-secondary size-4 transition-transform",
+              expanded && "rotate-180",
+            )}
+          />
+        )}
+      </span>
     </div>
   );
 }
@@ -466,24 +478,33 @@ function ProofUpload({
   const { po } = usePo();
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const proofUrl = withDraft(vo, draft).proofUrl;
   const alt = `Bukti bayar ${vo.vendorName}`;
 
   async function upload(file: File) {
+    // Dicek dulu di sini supaya berkas yang pasti ditolak BE tidak sempat dikirim.
+    const problem = proofFileProblem(file);
+    setError(problem);
+    if (problem) return;
     setUploading(true);
     try {
       const f = await uploadFile(file, po.id, "VENDOR_PROOF");
       onDraft(vo.id, { proofUrl: f.fileUrl, proofName: f.fileName });
     } catch (e) {
-      if (!(e instanceof ApiError && e.status === 401))
-        toastSaveFailed(() => upload(file));
+      if (e instanceof ApiError && e.status === 401) return;
+      if (e instanceof ApiError && e.code === "FILE_TOO_LARGE")
+        setError(PROOF_TOO_LARGE);
+      else if (e instanceof ApiError && e.code === "INVALID_FILE")
+        setError(PROOF_INVALID);
+      else toastSaveFailed(() => upload(file));
     } finally {
       setUploading(false);
     }
   }
 
   return (
-    <>
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       <input
         ref={input}
         type="file"
@@ -496,12 +517,7 @@ function ProofUpload({
         }}
       />
       {proofUrl ? (
-        <div
-          className={cn(
-            "bg-muted flex min-w-0 flex-col gap-2 rounded-lg border p-2",
-            className,
-          )}
-        >
+        <div className="bg-muted flex min-w-0 flex-col gap-2 rounded-lg border p-2">
           {isImageFile(draft?.proofName ?? proofUrl) && (
             <span className="bg-card relative block h-40 overflow-hidden rounded-md border">
               <Image
@@ -542,12 +558,35 @@ function ProofUpload({
           variant="dashed"
           disabled={uploading}
           onClick={() => input.current?.click()}
-          className={cn("text-primary min-w-0", className)}
+          className="text-primary min-w-0"
         >
           <UploadIcon />
           {uploading ? "Mengunggah…" : label}
         </Button>
       )}
-    </>
+      {error ? (
+        <FieldError>{error}</FieldError>
+      ) : (
+        !proofUrl && (
+          <p className="text-caption text-muted-foreground">
+            JPG, PNG, atau PDF, maks. 5 MB.
+          </p>
+        )
+      )}
+    </div>
   );
+}
+
+const PROOF_TOO_LARGE = "Berkas terlalu besar. Maksimal 5 MB.";
+const PROOF_INVALID = "Format tidak didukung. Gunakan JPG, PNG, atau PDF.";
+
+/** Aturan sama dengan BE: JPG/PNG/PDF, tidak kosong, maks. 5 MB. */
+function proofFileProblem(file: File) {
+  const typeOk =
+    ["image/jpeg", "image/png", "application/pdf"].includes(file.type) ||
+    /\.(jpe?g|png|pdf)$/i.test(file.name);
+  if (!typeOk) return PROOF_INVALID;
+  if (file.size === 0) return "Berkasnya kosong. Pilih berkas lain.";
+  if (file.size > paymentProofMaxBytes) return PROOF_TOO_LARGE;
+  return null;
 }
