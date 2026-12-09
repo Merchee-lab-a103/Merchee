@@ -175,6 +175,7 @@ Set `MERCHEE_MAILPIT_HOST=mailpit` bila worker berada di jaringan privat
 Compose yang sama.
 
 ## AI Assistance
+
 Codex (OpenAI) was used in the ideation of this apps architecture, and also in the full development cycle of this app.
 
 ## Learn More
