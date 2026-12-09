@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 
 import { PublicShell, SignedInAs } from "@/components/public-shell";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "@/components/ui/toast";
 import { useSession } from "@/lib/auth-client";
 import { addRole, type Role } from "@/lib/auth-redirect";
@@ -40,7 +39,6 @@ const roles = [
     cta: "Masuk sebagai vendor",
     href: "/vendor",
     icon: StoreIcon,
-    sprint2: true,
   },
 ] as const;
 
@@ -61,7 +59,7 @@ export default function PilihPeranPage() {
     if (chosen) return;
     setChosen(role);
     try {
-      await addRole(role); // menambah peran, bukan mengganti
+      if (role !== "VENDOR") await addRole(role);
       router.push(href);
     } catch {
       setChosen(null);
@@ -83,7 +81,6 @@ export default function PilihPeranPage() {
 
         <ul className="grid w-full gap-3.5 sm:grid-cols-3 sm:gap-5">
           {roles.map((r, i) => {
-            const sprint2 = "sprint2" in r;
             const selected = chosen === r.role;
             return (
               <li
@@ -94,7 +91,7 @@ export default function PilihPeranPage() {
                 <button
                   type="button"
                   // kartu lain dinonaktifkan selama peran yang dipilih diproses
-                  disabled={sprint2 || (chosen !== null && !selected)}
+                  disabled={chosen !== null && !selected}
                   data-selected={selected || undefined}
                   onClick={() => choose(r.role, r.href)}
                   className={cn(
@@ -108,20 +105,15 @@ export default function PilihPeranPage() {
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:gap-1.5">
                     <span className="text-h5 sm:text-h4 flex items-center gap-2">
                       {r.title}
-                      {sprint2 && <Badge variant="outline">Sprint 2</Badge>}
                     </span>
                     <span className="text-body-sm text-foreground-secondary sm:text-body">
                       {r.subtitle}
                     </span>
                   </span>
-                  {!sprint2 && (
-                    <>
-                      <span className="text-body text-accent-foreground hidden font-bold sm:mt-auto sm:block">
-                        {r.cta} →
-                      </span>
-                      <ArrowRightIcon className="text-accent-foreground size-5 shrink-0 sm:hidden" />
-                    </>
-                  )}
+                  <span className="text-body text-accent-foreground hidden font-bold sm:mt-auto sm:block">
+                    {r.cta} →
+                  </span>
+                  <ArrowRightIcon className="text-accent-foreground size-5 shrink-0 sm:hidden" />
                 </button>
               </li>
             );

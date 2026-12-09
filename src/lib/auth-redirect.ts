@@ -12,7 +12,6 @@ export function safeCallback(raw: string | null | undefined) {
 // Peran dari link asal
 export function roleFromDestination(path: string): Role | null {
   if (path.startsWith("/po/")) return "BUYER"; // datang dari link PO
-  if (path.startsWith("/vendor/undangan/")) return "VENDOR"; // link undangan vendor
   return null; // tanpa link: pengguna memilih sendiri di /pilih-peran
 }
 

@@ -188,6 +188,15 @@ export const verifyOrder = (
   );
 export const getUnpaidReminder = (poId: string) =>
   apiFetch<UnpaidReminder>(`${orders(poId)}/unpaid-reminder`);
+
+export const sendUnpaidReminder = (poId: string, orderId?: string) =>
+  apiFetch<{ queued: number; alreadyRequested: number }>(
+    `${orders(poId)}/unpaid-reminder`,
+    {
+      method: "POST",
+      body: JSON.stringify(orderId ? { orderId } : { all: true }),
+    },
+  );
 /** Hanya PO yang Dibuka; selain itu 409. */
 export const closePo = (poId: string) =>
   apiFetch<{ id: string; status: PoStatus; closedAt: string }>(

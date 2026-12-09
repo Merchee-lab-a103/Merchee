@@ -11,6 +11,7 @@ import {
 } from "@/lib/po-workflow";
 import { prisma } from "@/lib/prisma";
 import { allSent, getVendorOrders } from "@/lib/vendor-orders";
+import { queueBuyerStatus } from "@/lib/buyer-notifications";
 
 export async function arrivalChecklist(
   tx: Prisma.TransactionClient,
@@ -237,13 +238,14 @@ export async function recordArrivals(poId: string, body: unknown) {
         where: { id: poId },
         data: { currentStep: 5 },
       });
-      await moveOrders(
+      const ready = await moveOrders(
         tx,
         poId,
         ["PAID", "SENT_TO_VENDOR", "IN_PRODUCTION"],
         "READY_FOR_PICKUP",
         now,
       );
+      await queueBuyerStatus(tx, ready, ["PICKUP"]);
     }
     return ok({ allArrived, recordedItems: [...next.values()] });
   });

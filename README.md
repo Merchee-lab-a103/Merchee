@@ -155,7 +155,27 @@ Untuk menguji worker lewat suite integrasi pembeli, set
 Aktifkan worker produksi bersama rilis yang menyediakan halaman `/rekap`.
 Dashboard PIC mengalihkan PO yang sudah ditutup ke halaman tersebut.
 
+## Vendor dan Mailpit untuk Sprint 2
+
+Jalankan migrasi dengan `bunx --bun prisma migrate deploy --config prisma7.config.ts`.
+Masuk lewat **Terima pesanan** untuk pendaftaran mandiri. Untuk menguji undangan,
+penawaran masuk, bukti, dan kekurangan, siapkan database lokal khusus pengujian.
+Gunakan ID serta email akun uji yang sedang masuk. Jalankan
+`MERCHEE_VENDOR_FIXTURES=true bun scripts/seed-vendor-fixtures.ts <user-id> <email>`
+dan buka tautan undangan yang dicetak. Skrip mengisi tabel simulasi Vendor.
+
+Untuk memeriksa email, jalankan `docker compose up -d mailpit`. Set
+`MERCHEE_MAILPIT_ENABLED=true` pada app dan worker, jalankan
+`bun scripts/send-buyer-notifications.ts`, lalu buka inbox Mailpit di
+`http://127.0.0.1:8025`. Untuk mengosongkan antrean yang siap dalam satu kali
+jalan, tambahkan `--once`. Mailpit menyimpan email sebagai pesan pengujian.
+Jika port lokal sedang dipakai, atur `MERCHEE_MAILPIT_PORT` dan
+`MERCHEE_MAILPIT_UI_PORT` untuk Compose, serta port SMTP yang sama untuk worker.
+Set `MERCHEE_MAILPIT_HOST=mailpit` bila worker berada di jaringan privat
+Compose yang sama.
+
 ## AI Assistance
+
 Codex (OpenAI) was used in the ideation of this apps architecture, and also in the full development cycle of this app.
 
 ## Learn More
