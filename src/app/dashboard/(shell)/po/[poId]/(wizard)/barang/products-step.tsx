@@ -35,7 +35,7 @@ import {
 import type { Product } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
 import { rupiah } from "@/lib/format";
-import { isLegacyUpload } from "@/lib/files";
+import { isLegacyUpload, shrinkImage } from "@/lib/files";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 
@@ -347,8 +347,9 @@ function ProductEditor({
     setFileTooBig(false);
     setUploading(true);
     try {
+      // Foto barang diperkecil dulu supaya cepat dimuat di halaman pembeli.
       const f = await uploadFile(
-        file,
+        kind === "image" ? await shrinkImage(file) : file,
         poId,
         kind === "image" ? "PRODUCT_IMAGE" : "DESIGN",
       );
