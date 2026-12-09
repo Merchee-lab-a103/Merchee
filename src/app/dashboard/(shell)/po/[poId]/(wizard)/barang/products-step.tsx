@@ -39,7 +39,7 @@ import { isLegacyUpload } from "@/lib/files";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 
-import { ListSkeleton } from "../../po-context";
+import { ListSkeleton, usePo } from "../../po-context";
 
 const PRESET_TYPES = ["Ukuran", "Warna", "Lengan", "Model"];
 const MAX_DESIGN_BYTES = 20 * 1024 * 1024;
@@ -99,6 +99,8 @@ export function variantSummary(variants: Variant[]) {
 
 export function ProductsStep() {
   const { poId } = useParams<{ poId: string }>();
+  // Setelah PO dibuka, barang hanya bisa dilihat.
+  const readOnly = usePo().po.status !== "DRAFT";
   const { data, error, reload } = useApi(`products:${poId}`, () =>
     listProducts(poId),
   );
@@ -136,8 +138,9 @@ export function ProductsStep() {
   const products = all.filter((p) => p.id !== draftId);
   const draftProduct = all.find((p) => p.id === draftId);
   const newOpen =
-    open === "new" ||
-    (open === null && !autoNewClosed && products.length === 0);
+    !readOnly &&
+    (open === "new" ||
+      (open === null && !autoNewClosed && products.length === 0));
   useEffect(() => {
     newCardOpen.current = newOpen;
   });
@@ -145,7 +148,7 @@ export function ProductsStep() {
   if (error)
     return <LoadError error={error} title="PO gagal dimuat" onRetry={reload} />;
   if (!data) return <ListSkeleton />;
-  const addButton = { onClick: () => show("new") };
+  const addButton = { onClick: () => show("new"), disabled: readOnly };
 
   return (
     <section className="flex flex-col gap-3.5 md:max-w-235">
@@ -176,7 +179,12 @@ export function ProductsStep() {
             }}
           />
         ) : (
-          <ProductRow key={p.id} product={p} onEdit={() => show(p.id)} />
+          <ProductRow
+            key={p.id}
+            product={p}
+            onEdit={() => show(p.id)}
+            disabled={readOnly}
+          />
         ),
       )}
       {newOpen && (
@@ -210,9 +218,11 @@ export function ProductsStep() {
 function ProductRow({
   product,
   onEdit,
+  disabled,
 }: {
   product: Product;
   onEdit: () => void;
+  disabled?: boolean;
 }) {
   return (
     <ItemRow
@@ -221,6 +231,7 @@ function ProductRow({
       subtitle={variantSummary(product.variants)}
       value={rupiah(product.price)}
       onEdit={onEdit}
+      disabled={disabled}
     />
   );
 }

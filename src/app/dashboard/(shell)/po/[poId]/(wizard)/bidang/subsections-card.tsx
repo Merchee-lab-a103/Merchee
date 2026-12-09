@@ -35,10 +35,16 @@ type Row = {
   touched?: boolean;
 };
 
+/**
+ * `allowEditSaved` = bidang tersimpan boleh diubah (draf).
+ * `readOnly` = tidak bisa menambah bidang (PO sudah ditutup).
+ */
 export function SubsectionsCard({
   allowEditSaved = true,
+  readOnly = false,
 }: {
   allowEditSaved?: boolean;
+  readOnly?: boolean;
 }) {
   const { poId } = useParams<{ poId: string }>();
   const { data, error, reload } = useApi(`subsections:${poId}`, () =>
@@ -57,7 +63,12 @@ export function SubsectionsCard({
           ))}
         </div>
       ) : (
-        <Rows poId={poId} initial={data} allowEditSaved={allowEditSaved} />
+        <Rows
+          poId={poId}
+          initial={data}
+          allowEditSaved={allowEditSaved && !readOnly}
+          readOnly={readOnly}
+        />
       )}
     </Card>
   );
@@ -67,10 +78,12 @@ function Rows({
   poId,
   initial,
   allowEditSaved,
+  readOnly,
 }: {
   poId: string;
   initial: Subsection[];
   allowEditSaved: boolean;
+  readOnly: boolean;
 }) {
   const [rows, setRows] = useState<Row[]>(() =>
     initial.map((s) => ({ key: s.id, ...s, editing: false })),
@@ -141,6 +154,7 @@ function Rows({
           size="md"
           className="hidden md:inline-flex"
           onClick={add}
+          disabled={readOnly}
         >
           + Tambah bidang
         </Button>
@@ -294,6 +308,7 @@ function Rows({
           size="lg"
           className="w-full md:hidden"
           onClick={add}
+          disabled={readOnly}
         >
           + Tambah bidang
         </Button>

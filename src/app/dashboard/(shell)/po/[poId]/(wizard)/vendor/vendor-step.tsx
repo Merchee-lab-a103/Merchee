@@ -31,7 +31,7 @@ import { useApi } from "@/lib/api/use-api";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 
-import { ListSkeleton } from "../../po-context";
+import { ListSkeleton, usePo } from "../../po-context";
 import { useVendors } from "../vendor-context";
 
 /** Kolom tabel desktop. Di HP tiap baris jadi kartu berlabel. */
@@ -154,7 +154,10 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
       };
     }),
   );
+  const { po } = usePo();
   const [saving, setSaving] = useState(false);
+  // Setelah PO dibuka, data vendor hanya bisa dilihat.
+  const locked = saving || po.status !== "DRAFT";
   // "Coba lagi" di toast harus memakai baris terbaru, bukan isi saat toast dibuat.
   const latest = useRef(rows);
   useEffect(() => {
@@ -258,7 +261,7 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
                   id={`cost-${id}`}
                   value={row.costPerPiece}
                   onValueChange={(costPerPiece) => patch(id, { costPerPiece })}
-                  disabled={saving}
+                  disabled={locked}
                   className="h-11"
                 />
               </div>
@@ -271,7 +274,7 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
                   value={row.vendorName}
                   placeholder="Nama vendor"
                   onChange={(e) => patch(id, { vendorName: e.target.value })}
-                  disabled={saving}
+                  disabled={locked}
                   className="h-11"
                 />
               </div>
@@ -284,7 +287,7 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
                   id={`source-${id}`}
                   value={row.vendorSource}
                   onChange={(vendorSource) => patch(id, { vendorSource })}
-                  disabled={saving}
+                  disabled={locked}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -297,7 +300,7 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
                   onValueChange={(sampleStatus) =>
                     sampleStatus && patch(id, { sampleStatus })
                   }
-                  disabled={saving}
+                  disabled={locked}
                 >
                   <SelectTrigger
                     id={`sample-${id}`}
