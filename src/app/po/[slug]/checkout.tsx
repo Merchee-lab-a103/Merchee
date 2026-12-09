@@ -23,6 +23,7 @@ import {
   summaryOptions,
   TotalBar,
 } from "./buyer-ui";
+import { PackageThumb } from "./package-thumb";
 import { VariantPicker } from "./variant-picker";
 
 type Options = Record<string, string>;
@@ -396,9 +397,10 @@ export function Checkout({
         <div className="min-w-0 space-y-4 lg:space-y-5">
           {catalog.packages.map((pkg) => (
             <Card key={pkg.id} className="gap-3 p-3 lg:gap-5 lg:p-7">
-              <ProductThumb
-                src={pkg.imageUrl}
-                className="aspect-[2/1] h-auto max-h-62.5 w-full rounded-lg"
+              <PackageThumb
+                imageUrl={pkg.imageUrl}
+                productImages={pkg.items.map((i) => i.product.imageUrl)}
+                className="aspect-[2/1] max-h-62.5 w-full"
               />
               <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
                 <div className="flex flex-col gap-3 lg:gap-4">
