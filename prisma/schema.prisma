@@ -507,8 +507,12 @@ model PortalVendorQuote {
   items       Json
   state       String @default("OPEN")
   offer       Json?
+  // Diisi saat PIC minta penawaran dari Cari vendor; kosong untuk data portal lama.
+  poId        String?
+  productId   String?
 
   @@index([ownerId, state])
+  @@index([poId, productId])
 }
 
 model BuyerEmail {

@@ -1,9 +1,14 @@
 "use client";
 
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  Suspense,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LogOutIcon,
   MenuIcon,
@@ -15,22 +20,20 @@ import {
   XIcon,
 } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { useMe } from "@/lib/api/use-me";
 import { signOut } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
-// Vendor dan Pengaturan belum ada halamannya, jadi tampil tapi belum bisa diklik.
-// Vendor ditandai "Segera hadir".
+const VENDOR = "/dashboard/vendor";
+
+// Pengaturan belum ada halamannya, jadi tampil tapi belum bisa diklik.
 const menu = [
   { label: "PO saya", href: "/dashboard", icon: PackageIcon },
-  { label: "Vendor", icon: StoreIcon, soon: true },
+  { label: "Vendor", href: VENDOR, icon: StoreIcon },
   { label: "Pengaturan", icon: SettingsIcon },
 ] as const;
-
-const SOON = "Segera hadir";
 
 // Status sidebar kecil (ikon saja) disimpan di localStorage.
 const COLLAPSED_KEY = "merchee:sidebar-collapsed";
@@ -165,15 +168,33 @@ function Brand({
   );
 }
 
-function Nav({
-  mobile = false,
-  iconOnly = false,
-  onNavigate,
-}: {
+type NavProps = {
   mobile?: boolean;
   iconOnly?: boolean;
   onNavigate?: () => void;
-}) {
+};
+
+// usePathname menunggu param dinamis (mis. poId) saat prerender, jadi dibungkus Suspense;
+// sementara itu "PO saya" yang ditandai aktif.
+function Nav(props: NavProps) {
+  return (
+    <Suspense fallback={<NavList {...props} pathname="/dashboard" />}>
+      <CurrentNav {...props} />
+    </Suspense>
+  );
+}
+
+function CurrentNav(props: NavProps) {
+  return <NavList {...props} pathname={usePathname()} />;
+}
+
+function NavList({
+  mobile = false,
+  iconOnly = false,
+  onNavigate,
+  pathname,
+}: NavProps & { pathname: string }) {
+  const onVendor = pathname.startsWith(VENDOR);
   return (
     <nav
       className={cn(
@@ -187,26 +208,13 @@ function Nav({
           mobile && "rounded-[14px] px-3.5 py-3 text-body-lg text-foreground",
           iconOnly && "size-11 justify-center p-0",
         );
-        const soon = "soon" in item && item.soon;
         const content = (
           <>
             {!mobile && <item.icon className="size-4.5" />}
             <span className={cn(iconOnly && "sr-only")}>{item.label}</span>
-            {soon &&
-              (iconOnly ? (
-                <span className="sr-only">({SOON})</span>
-              ) : (
-                <Badge variant="outline" className="ml-auto">
-                  {SOON}
-                </Badge>
-              ))}
           </>
         );
-        const title = iconOnly
-          ? soon
-            ? `${item.label} (${SOON})`
-            : item.label
-          : undefined;
+        const title = iconOnly ? item.label : undefined;
         if (!("href" in item))
           return (
             <span
@@ -218,18 +226,19 @@ function Nav({
               {content}
             </span>
           );
-        // Untuk sekarang cuma "PO saya" yang punya halaman, jadi selalu aktif.
+        // Halaman PO ikut menu "PO saya"; Cari vendor ikut menu "Vendor".
+        const active = (item.href === VENDOR) === onVendor;
         return (
           <Link
             key={item.label}
             href={item.href}
             onClick={onNavigate}
-            aria-current="page"
+            aria-current={active ? "page" : undefined}
             title={title}
             className={cn(
               className,
-              "bg-accent text-accent-foreground font-bold",
-              mobile && "font-extrabold",
+              active && "bg-accent text-accent-foreground font-bold",
+              active && mobile && "font-extrabold",
             )}
           >
             {content}

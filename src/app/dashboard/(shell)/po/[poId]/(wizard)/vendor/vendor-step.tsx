@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 
 import { LoadError } from "@/components/load-failed";
@@ -203,10 +204,6 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
     <>
       <div className="flex items-center justify-between gap-3 pb-3 md:px-5.75 md:py-5">
         <h2 className="text-h5 md:text-h4">Vendor per barang</h2>
-        {/* Pencarian vendor belum ada (Sprint 2); tampil tapi nonaktif. */}
-        <Button variant="outline" size="md" disabled title="Segera hadir">
-          Cari vendor
-        </Button>
       </div>
 
       <div
@@ -249,8 +246,18 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
                   src={row.product.imageUrl}
                   className="size-10 shrink-0"
                 />
-                <span className="text-body-lg font-extrabold">
-                  {row.product.name}
+                <span className="flex min-w-0 flex-col items-start">
+                  <span className="text-body-lg font-extrabold">
+                    {row.product.name}
+                  </span>
+                  {po.status === "DRAFT" && (
+                    <Link
+                      href={`/dashboard/vendor?${new URLSearchParams({ po: poId, barang: id })}`}
+                      className="text-label text-primary font-bold hover:underline"
+                    >
+                      {row.vendorName.trim() ? "Ganti vendor" : "Cari vendor"}
+                    </Link>
+                  )}
                 </span>
               </span>
               <div className="flex flex-col gap-1.5">

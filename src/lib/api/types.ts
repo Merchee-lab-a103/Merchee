@@ -2,6 +2,7 @@
 // Tanggal dikirim sebagai string ISO lewat JSON.
 
 import type { Role } from "@/lib/auth-redirect";
+import type { DirectoryVendor } from "@/lib/vendor-directory";
 
 export type PoStatus = "DRAFT" | "OPEN" | "CLOSED" | "COMPLETED";
 export type PoTargetType = "STAFF" | "GENERAL";
@@ -517,3 +518,36 @@ export type Finance = {
 export type ReportSection =
   "SUMMARY" | "CASH_IN" | "VENDOR_PAYMENTS" | "ALL_ORDERS";
 export type ReportFormat = "XLSX" | "PDF";
+
+/** GET /api/vendors/directory; `context` terisi kalau dibuka dari barang PO. */
+export type VendorDirectory = {
+  context: {
+    poId: string;
+    poTitle: string;
+    poStatus: PoStatus;
+    productId: string;
+    productName: string;
+    distributionDate: string | null;
+  } | null;
+  vendors: DirectoryVendor[];
+};
+
+/** GET /api/vendors/[vendorId]/reviews */
+export type VendorReviews = {
+  name: string;
+  reviews: {
+    id: string;
+    stars: number;
+    review: string | null;
+    createdAt: string;
+    poTitle: string;
+  }[];
+};
+
+/** POST /api/pos/[poId]/products/[productId]/quotes */
+export type QuoteRequestBody = {
+  vendorId: string;
+  quantity: number;
+  /** "YYYY-MM-DD" */
+  dueDate: string;
+};

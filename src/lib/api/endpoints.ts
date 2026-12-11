@@ -25,6 +25,7 @@ import type {
   ProductBody,
   ProductVendorBody,
   ProofToReview,
+  QuoteRequestBody,
   Production,
   PublishResult,
   RecapBuyer,
@@ -40,8 +41,11 @@ import type {
   UnpaidReminder,
   UploadResult,
   VerifyOrderBody,
+  VendorDirectory,
   VendorOrder,
+  VendorReviews,
 } from "./types";
+import type { QuoteRequest } from "@/lib/vendor-directory";
 
 const send = (method: string, body?: unknown): RequestInit => ({
   method,
@@ -361,3 +365,38 @@ export const completePo = (poId: string, confirmOutstandingPayments: boolean) =>
 /** Salin barang, paket, bidang, dan metode pembayaran ke draf baru (judul & organisasi dari form). */
 export const duplicatePo = (poId: string, body: CreatePoBody) =>
   apiFetch<{ newPoId: string }>(`${po(poId)}/duplicate`, send("POST", body));
+
+/** Direktori vendor; dengan PO dan barang ikut status penawaran barang itu. */
+export const getVendorDirectory = (
+  poId: string | null,
+  productId: string | null,
+) =>
+  apiFetch<VendorDirectory>(
+    poId && productId
+      ? `/api/vendors/directory?${new URLSearchParams({ po: poId, product: productId })}`
+      : "/api/vendors/directory",
+  );
+export const listVendorReviews = (vendorId: string) =>
+  apiFetch<VendorReviews>(
+    `/api/vendors/${encodeURIComponent(vendorId)}/reviews`,
+  );
+/** Permintaan yang masih berjalan ke vendor yang sama dipakai lagi. */
+export const requestVendorQuote = (
+  poId: string,
+  productId: string,
+  body: QuoteRequestBody,
+) =>
+  apiFetch<QuoteRequest>(
+    `${po(poId)}/products/${encodeURIComponent(productId)}/quotes`,
+    send("POST", body),
+  );
+/** 409 `INVALID_STATUS` kalau penawaran belum masuk atau sudah berubah. */
+export const selectVendorQuote = (
+  poId: string,
+  productId: string,
+  quoteId: string,
+) =>
+  apiFetch<ProductVendorBody & { poId: string; productId: string }>(
+    `${po(poId)}/products/${encodeURIComponent(productId)}/quotes/${encodeURIComponent(quoteId)}/select`,
+    send("POST"),
+  );

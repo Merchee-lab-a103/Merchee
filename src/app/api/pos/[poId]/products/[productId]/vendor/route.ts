@@ -55,7 +55,12 @@ export async function PUT(
       },
       data:
         po.status === "DRAFT"
-          ? data
+          ? {
+              ...data,
+              // Nama diganti manual = bukan lagi vendor dari Cari vendor.
+              ...(product.vendorName?.trim().toLowerCase() !==
+                data.vendorName.toLowerCase() && { vendorId: null }),
+            }
           : {
               costPerPiece: data.costPerPiece,
               vendorName: product.vendorName?.trim()
