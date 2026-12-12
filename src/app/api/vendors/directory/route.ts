@@ -4,6 +4,7 @@ import { fail, ok } from "@/lib/api-stub";
 import { requirePic, requirePoOwner } from "@/lib/auth-session";
 import { prisma } from "@/lib/prisma";
 import type { DirectoryVendor, QuoteRequest } from "@/lib/vendor-directory";
+import { rejectedOrderIds } from "@/lib/vendor-portal-link";
 import type { Offer, ProductRule } from "@/modules/vendor/model";
 
 const statePriority: Record<QuoteRequest["state"], number> = {
@@ -38,6 +39,9 @@ export async function GET(req: NextRequest) {
       productId,
       productName: product.name,
       distributionDate: po.distributionDate,
+      vendorRejected:
+        po.status === "CLOSED" &&
+        (await rejectedOrderIds(prisma, poId, productId)).length > 0,
     };
   } else {
     const { errorResponse } = await requirePic();
@@ -74,7 +78,13 @@ export async function GET(req: NextRequest) {
     context
       ? prisma.portalVendorQuote.findMany({
           where: { poId: context.poId, productId: context.productId },
-          select: { id: true, ownerId: true, state: true, offer: true },
+          select: {
+            id: true,
+            ownerId: true,
+            state: true,
+            offer: true,
+            rejectReason: true,
+          },
         })
       : [],
   ]);
@@ -89,6 +99,7 @@ export async function GET(req: NextRequest) {
         id: q.id,
         state: q.state as QuoteRequest["state"],
         offer: (q.offer as Offer | null) ?? null,
+        rejectReason: q.rejectReason,
       }))
       .sort((a, b) => statePriority[a.state] - statePriority[b.state])[0];
     return {

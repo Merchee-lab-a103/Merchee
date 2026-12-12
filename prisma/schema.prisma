@@ -510,6 +510,8 @@ model PortalVendorQuote {
   // Diisi saat PIC minta penawaran dari Cari vendor; kosong untuk data portal lama.
   poId        String?
   productId   String?
+  // Alasan vendor saat menolak permintaan penawaran (wajib sejak penolakan pakai alasan).
+  rejectReason String?
 
   @@index([ownerId, state])
   @@index([poId, productId])

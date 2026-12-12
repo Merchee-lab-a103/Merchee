@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { CheckIcon, ChevronDownIcon, DownloadIcon } from "lucide-react";
 import type { PortalVendorOrder } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import {
   displayDate,
@@ -16,6 +18,7 @@ import {
 } from "./model";
 import {
   DesignFiles,
+  ReasonDialog,
   useVendorMutation,
   VendorHeading,
   type DesignFile,
@@ -148,6 +151,49 @@ function ProductionTimeline({
   );
 }
 
+/** "Lihat bukti …" dibuka sebagai pop-up; bukti PDF tidak bisa dipratinjau, jadi diunduh. */
+function ProofPopup({ href, title }: { href: string; title: string }) {
+  const [open, setOpen] = useState(false);
+  const [notImage, setNotImage] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className="text-primary text-body-sm font-bold hover:underline"
+        onClick={() => setOpen(true)}
+      >
+        Lihat {title.toLowerCase()}
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-140">
+          <DialogTitle className="text-h5 pr-12">{title}</DialogTitle>
+          {notImage ? (
+            <p className="text-body-sm text-foreground-secondary">
+              Bukti ini berupa PDF dan tidak bisa ditampilkan di sini.
+            </p>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element -- bukti privat dari API, bukan aset statis
+            <img
+              src={href}
+              alt={title}
+              onError={() => setNotImage(true)}
+              className="bg-muted max-h-[70dvh] w-full rounded-lg object-contain"
+            />
+          )}
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<a href={href} />}
+          >
+            <DownloadIcon />
+            Unduh bukti
+          </Button>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 function OrderPayments({
   order,
   history,
@@ -171,7 +217,7 @@ function OrderPayments({
       confirmedAt: history.find(({ action }) => action === "DP dikonfirmasi")
         ?.at,
       pending: Boolean(order.dpProofKey),
-      hint: "Menunggu bukti pembayaran",
+      hint: "Menunggu bukti DP dari PIC",
     },
     {
       title: "Pelunasan",
@@ -257,13 +303,10 @@ function OrderPayments({
               )}
               {row.proof && (
                 <dd className="col-span-2">
-                  <a
-                    className="text-primary text-body-sm font-bold hover:underline"
+                  <ProofPopup
                     href={`${resource}/${row.key}`}
-                  >
-                    Lihat bukti{" "}
-                    {row.title.startsWith("DP") ? "DP" : "pelunasan"}
-                  </a>
+                    title={`Bukti ${row.title.startsWith("DP") ? "DP" : "pelunasan"}`}
+                  />
                 </dd>
               )}
             </div>
@@ -306,7 +349,7 @@ function SizeTable({ variants }: { variants: Item[] }) {
                 </th>
               ))}
             <th scope="col" className="px-2.5 py-2">
-              Total
+              Jumlah
             </th>
           </tr>
         </thead>
@@ -377,12 +420,15 @@ export function OrderDetail({
           order.finalProofKey
         ? "Pelunasan"
         : null;
-  const action = (value: string) =>
-    void submit({
+  const [asking, setAsking] = useState(false);
+  const send = (value: string, reason?: string) =>
+    submit({
       action: value,
       expected: order.state,
       requestId: crypto.randomUUID(),
+      reason,
     });
+  const action = (value: string) => void send(value);
   const download = `/api/vendor/pesanan/${order.id}/rincian`;
   const primary = incoming
     ? "Terima pesanan"
@@ -435,7 +481,14 @@ export function OrderDetail({
             key={entry.requestId || position}
             className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
           >
-            <span className="font-semibold">{entry.action}</span>
+            <span className="flex min-w-0 flex-col">
+              <span className="font-semibold">{entry.action}</span>
+              {entry.note && (
+                <span className="text-foreground-secondary wrap-break-word">
+                  {entry.note}
+                </span>
+              )}
+            </span>
             <time
               dateTime={entry.at}
               className="text-muted-foreground shrink-0"
@@ -486,10 +539,33 @@ export function OrderDetail({
           className={cn(
             incoming && "max-md:border-destructive/40 max-md:text-destructive",
           )}
-          onClick={() => action(incoming ? "reject" : "unreceived")}
+          onClick={() => setAsking(true)}
         >
           {secondary}
         </Button>
+      )}
+      {secondary && (
+        <ReasonDialog
+          open={asking}
+          onOpenChange={setAsking}
+          title={incoming ? "Tolak pesanan ini?" : `${payment} belum masuk?`}
+          description={
+            incoming
+              ? "Alasanmu akan dilihat PIC supaya bisa mencari jalan keluarnya."
+              : "Alasanmu akan dilihat PIC supaya bisa mengecek ulang transfernya."
+          }
+          placeholder={
+            incoming
+              ? "Contoh: kapasitas penuh sampai akhir bulan"
+              : "Contoh: belum ada dana masuk atas nama PIC"
+          }
+          confirm={incoming ? "Tolak pesanan" : "Kirim ke PIC"}
+          busy={busy}
+          message={message}
+          onConfirm={(reason) =>
+            send(incoming ? "reject" : "unreceived", reason)
+          }
+        />
       )}
     </div>
   );

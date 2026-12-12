@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { MailIcon, SearchIcon } from "lucide-react";
 
 import { BottomBar } from "@/components/bottom-bar";
+import { canOpenPhase } from "@/components/phase-steps";
 import { LoadError } from "@/components/load-failed";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +14,7 @@ import {
   getOrdersSummary,
   getRecapByBuyer,
   getRecapByProduct,
+  listVendorOrders,
   recapExportUrl,
 } from "@/lib/api/endpoints";
 import type { RecapBuyer, RecapProduct } from "@/lib/api/types";
@@ -29,6 +31,7 @@ import {
   summarizePackages,
 } from "./package-recap";
 import { ProductRecapList } from "./product-recap";
+import { payBlocker, VendorSend } from "./vendor-send";
 
 type Tab = "product" | "subsection" | "buyer";
 const tabs: { key: Tab; label: string }[] = [
@@ -36,7 +39,6 @@ const tabs: { key: Tab; label: string }[] = [
   { key: "subsection", label: "Per bidang" },
   { key: "buyer", label: "Per orang" },
 ];
-const NO_VENDOR = "Vendor belum diisi";
 
 /** Tahap 3 "Rekap" (hi-fi 30). */
 export function RecapPage() {
@@ -56,7 +58,27 @@ export function RecapPage() {
   // Data per orang dipakai di ketiga tab: rekap paket, asal barang, dan per bidang.
   const byBuyer = useApi(`recap-buyer:${po.id}`, () => getRecapByBuyer(po.id));
   const [tab, setTab] = useState<Tab>("product");
-  const [vendor, setVendor] = useState<string | null>(null);
+  const vendors = useApi(`vendor-orders:${po.id}`, () =>
+    listVendorOrders(po.id),
+  );
+  const { reload: reloadVendors } = vendors;
+  const waiting = vendors.data?.orders.some(
+    (v) => v.vendorStatus === "WAITING",
+  );
+
+  // Jawaban vendor (terima/tolak) masuk dari portalnya: muat ulang saat tab
+  // kembali dibuka, dan berkala selama masih ada yang ditunggu.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") reloadVendors();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    const timer = waiting ? setInterval(refresh, 30_000) : undefined;
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      clearInterval(timer);
+    };
+  }, [waiting, reloadVendors]);
 
   // Halaman ini untuk PO yang sudah ditutup.
   useEffect(() => {
@@ -64,16 +86,26 @@ export function RecapPage() {
     else if (po.status === "OPEN") router.replace(`${base}/pesanan`);
   }, [po.status, base, router]);
 
-  const nextButton = (className?: string) => (
-    <Button
-      size="lg"
-      nativeButton={false}
-      render={<Link href={`${base}/bayar-vendor`} />}
-      className={className}
-    >
-      Lanjut ke bayar vendor →
-    </Button>
-  );
+  // Bayar vendor setelah semua vendor menerima pesanan (sama pola dengan Produksi).
+  const blocker =
+    po.status === "COMPLETED" || canOpenPhase(po, 5)
+      ? null
+      : payBlocker(vendors.data);
+  const nextButton = (className?: string) =>
+    blocker ? (
+      <Button size="lg" disabled title={blocker} className={className}>
+        Lanjut ke bayar vendor →
+      </Button>
+    ) : (
+      <Button
+        size="lg"
+        nativeButton={false}
+        render={<Link href={`${base}/bayar-vendor`} />}
+        className={className}
+      >
+        Lanjut ke bayar vendor →
+      </Button>
+    );
 
   const exportButton = (
     <Button
@@ -88,12 +120,6 @@ export function RecapPage() {
   );
 
   const products = byProduct.data ?? [];
-  const vendorChips = countByVendor(products);
-  const filter = (list: RecapProduct[]) =>
-    vendor ? list.filter((p) => recapVendorKey(p) === vendor) : list;
-  const matchingProductIds = vendor
-    ? new Set(filter(products).map((p) => p.productId))
-    : null;
   const loadError = byProduct.error ?? byBuyer.error;
   const packages = byBuyer.data ? summarizePackages(byBuyer.data) : [];
 
@@ -136,118 +162,81 @@ export function RecapPage() {
         />
       )}
 
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <nav className="bg-card flex w-full rounded-full border p-1.25 md:w-fit">
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              aria-pressed={tab === t.key}
-              onClick={() => setTab(t.key)}
-              className={cn(
-                "text-body-sm flex-1 rounded-full px-4 py-2.25 whitespace-nowrap md:flex-none md:px-4.5",
-                tab === t.key
-                  ? "bg-foreground text-primary-foreground font-bold"
-                  : "text-foreground-secondary font-semibold",
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
-        {/* Hi-fi 30: filter vendor hanya di desktop. */}
-        {vendorChips.length > 1 && (
-          <div className="hidden flex-wrap justify-end gap-2 md:flex">
-            <VendorChip active={!vendor} onClick={() => setVendor(null)}>
-              Semua vendor
-            </VendorChip>
-            {vendorChips.map(([key, { name, count }]) => (
-              <VendorChip
-                key={key}
-                active={vendor === key}
-                onClick={() => setVendor(key)}
+      {vendors.data?.missingAssignment && (
+        <p className="bg-warning-tint text-warning text-body-sm rounded-xl p-4 font-bold">
+          Isi vendor dan modal barang di halaman Keuangan sebelum mengirim semua
+          pesanan.
+        </p>
+      )}
+      <div className="flex flex-col gap-3.5 md:gap-5 xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+        <div className="flex min-w-0 flex-col gap-3.5 md:gap-5">
+          <nav className="bg-card flex w-full rounded-full border p-1.25 md:w-fit">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                aria-pressed={tab === t.key}
+                onClick={() => setTab(t.key)}
+                className={cn(
+                  "text-body-sm flex-1 rounded-full px-4 py-2.25 whitespace-nowrap md:flex-none md:px-4.5",
+                  tab === t.key
+                    ? "bg-foreground text-primary-foreground font-bold"
+                    : "text-foreground-secondary font-semibold",
+                )}
               >
-                {name}{" "}
-                <span className="text-foreground-secondary font-semibold">
-                  {count}
-                </span>
-              </VendorChip>
+                {t.label}
+              </button>
             ))}
-          </div>
-        )}
-      </div>
-
-      <div className="min-w-0">
-        {loadError ? (
-          <LoadError
-            error={loadError}
-            title="Rekap gagal dimuat"
-            onRetry={() => {
-              byProduct.reload();
-              byBuyer.reload();
-            }}
-          />
-        ) : !byProduct.data || !byBuyer.data ? (
-          <ListSkeleton />
-        ) : tab === "product" ? (
-          <div className="flex flex-col gap-5">
-            <Group title="Paket" hidden={!packages.length}>
-              <PackageRecapList packages={packages} />
-            </Group>
-            <Group
-              title="Total barang untuk vendor"
-              note="Sudah termasuk barang di dalam paket."
-              hidden={!packages.length}
-            >
-              <ProductRecapList
-                products={filter(products)}
-                sources={productSources(byBuyer.data)}
+          </nav>
+          <div>
+            {loadError ? (
+              <LoadError
+                error={loadError}
+                title="Rekap gagal dimuat"
+                onRetry={() => {
+                  byProduct.reload();
+                  byBuyer.reload();
+                }}
               />
-            </Group>
+            ) : !byProduct.data || !byBuyer.data ? (
+              <ListSkeleton />
+            ) : tab === "product" ? (
+              <div className="flex flex-col gap-5">
+                <Group title="Paket" hidden={!packages.length}>
+                  <PackageRecapList packages={packages} />
+                </Group>
+                <Group
+                  title="Total barang untuk vendor"
+                  note="Sudah termasuk barang di dalam paket."
+                  hidden={!packages.length}
+                >
+                  <ProductRecapList
+                    products={products}
+                    sources={productSources(byBuyer.data)}
+                  />
+                </Group>
+              </div>
+            ) : tab === "subsection" ? (
+              <SubsectionTab buyers={byBuyer.data} catalog={products} />
+            ) : (
+              <BuyerTab buyers={byBuyer.data} />
+            )}
           </div>
-        ) : tab === "subsection" ? (
-          <SubsectionTab
-            buyers={byBuyer.data}
-            catalog={products}
-            filter={filter}
-          />
-        ) : (
-          <BuyerTab
-            buyers={byBuyer.data}
-            matchingProductIds={matchingProductIds}
-          />
+        </div>
+        {vendors.data && (
+          <aside className="max-xl:order-first">
+            <VendorSend
+              orders={vendors.data.orders}
+              readOnly={po.status === "COMPLETED"}
+              onChange={reloadVendors}
+            />
+          </aside>
         )}
       </div>
 
       <BottomBar>{nextButton("w-full")}</BottomBar>
     </div>
   );
-}
-
-function recapVendorKey(product: RecapProduct) {
-  return (
-    product.vendorId ??
-    JSON.stringify([
-      product.vendorName?.trim().toLowerCase(),
-      product.vendorSource?.trim().toLowerCase(),
-    ])
-  );
-}
-
-function countByVendor(products: RecapProduct[]) {
-  const counts = new Map<string, { name: string; count: number }>();
-  for (const p of products) {
-    const key = recapVendorKey(p);
-    const row = counts.get(key) ?? {
-      name: p.vendorName
-        ? [p.vendorName, p.vendorSource].filter(Boolean).join(" · ")
-        : NO_VENDOR,
-      count: 0,
-    };
-    row.count++;
-    counts.set(key, row);
-  }
-  return [...counts];
 }
 
 function Banner({
@@ -308,32 +297,6 @@ function Banner({
   );
 }
 
-function VendorChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "text-body-sm focus-visible:ring-ring h-11 rounded-full border px-4 font-bold outline-none focus-visible:ring-4",
-        active
-          ? "bg-accent text-accent-foreground border-transparent"
-          : "bg-card",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
 /** Judul bagian di dalam tab; tanpa judul kalau `hidden` (hanya satu bagian). */
 function Group({
   title,
@@ -367,11 +330,9 @@ const NO_SUBSECTION = "Tanpa bidang";
 function SubsectionTab({
   buyers,
   catalog,
-  filter,
 }: {
   buyers: RecapBuyer[];
   catalog: RecapProduct[];
-  filter: (list: RecapProduct[]) => RecapProduct[];
 }) {
   const groups = new Map<string, RecapBuyer[]>();
   for (const b of buyers)
@@ -394,11 +355,9 @@ function SubsectionTab({
       {names.map((name) => {
         const members = groups.get(name)!;
         const packages = summarizePackages(members);
-        const singles = filter(
-          recapFromLines(
-            members.flatMap((m) => m.items.filter((i) => !i.packageName)),
-            catalog,
-          ),
+        const singles = recapFromLines(
+          members.flatMap((m) => m.items.filter((i) => !i.packageName)),
+          catalog,
         );
         return (
           <section key={name} className="flex flex-col gap-3">
@@ -460,29 +419,13 @@ function ItemsText({ items }: { items: RecapBuyer["items"] }) {
   );
 }
 
-function BuyerTab({
-  buyers: data,
-  matchingProductIds,
-}: {
-  buyers: RecapBuyer[];
-  matchingProductIds: Set<string> | null;
-}) {
+function BuyerTab({ buyers: data }: { buyers: RecapBuyer[] }) {
   const [search, setSearch] = useState("");
 
   const q = search.trim().toLowerCase();
-  const buyers = data
-    .filter((b) => !q || b.buyerName.toLowerCase().includes(q))
-    .map((b) =>
-      matchingProductIds
-        ? {
-            ...b,
-            items: b.items.filter((item) =>
-              matchingProductIds.has(item.productId),
-            ),
-          }
-        : b,
-    )
-    .filter((b) => !matchingProductIds || b.items.length > 0);
+  const buyers = data.filter(
+    (b) => !q || b.buyerName.toLowerCase().includes(q),
+  );
   return (
     <section className="md:bg-card md:shadow-card flex flex-col gap-3 md:gap-0 md:overflow-hidden md:rounded-xl md:border">
       <div className="relative md:m-4.5 md:w-84">

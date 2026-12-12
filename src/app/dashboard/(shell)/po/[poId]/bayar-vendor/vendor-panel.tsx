@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { CheckIcon, ChevronDownIcon, UploadIcon } from "lucide-react";
 
 import { ImageViewer } from "@/components/image-viewer";
@@ -27,8 +28,8 @@ import { cn } from "@/lib/utils";
 import { usePo } from "../po-context";
 
 /**
- * Isian PIC sebelum "Kirim" (Sprint 1: rekening diisi manual). Disimpan di halaman
- * dan dikirim bersama request `send`.
+ * Isian PIC sebelum "Kirim bukti" (rekening vendor manual diisi PIC). Disimpan di
+ * halaman dan dikirim bersama request bayar.
  */
 export type VendorDraft = {
   bankAccount?: VendorBankAccount;
@@ -39,11 +40,12 @@ export type VendorDraft = {
 export function withDraft(vo: VendorOrder, draft?: VendorDraft) {
   return {
     bankAccount: draft?.bankAccount ?? vo.bankAccount,
-    proofUrl: draft?.proofUrl ?? vo.proofUrl,
+    // Bukti lama tidak dipakai lagi: kalau vendor bilang belum masuk, unggah baru.
+    proofUrl: draft?.proofUrl ?? null,
   };
 }
 
-/** Siap dikirim: bukti sudah diunggah, dan rekening terisi (kecuali toko online). */
+/** Siap dibayar: bukti sudah diunggah, dan rekening terisi (kecuali toko online). */
 export function isReady(vo: VendorOrder, draft?: VendorDraft) {
   const { bankAccount, proofUrl } = withDraft(vo, draft);
   return !!proofUrl && (vo.paymentScheme === "ONLINE_STORE" || !!bankAccount);
@@ -57,7 +59,7 @@ const proofLabel = (vo: VendorOrder) =>
 
 type PanelProps = {
   vendorOrders: VendorOrder[];
-  /** Vendor pertama yang belum dikirim (bukan toko online); kartunya terbuka di awal. */
+  /** Vendor pertama yang bisa dibayar (bukan toko online); kartunya terbuka di awal. */
   nextId?: string;
   /** PO Selesai: kartu hanya ringkasan, tanpa tombol. */
   readOnly?: boolean;
@@ -71,20 +73,19 @@ type PanelProps = {
 export function VendorPanel(props: PanelProps) {
   const { vendorOrders, nextId, readOnly } = props;
   // Kartu yang dipilih PIC (null = semua ditutup). Selama belum memilih, atau
-  // pilihannya sudah terkirim, yang terbuka vendor pertama yang belum dikirim.
+  // pilihannya sudah dibayar, yang terbuka vendor pertama yang bisa dibayar.
   const [chosen, setChosen] = useState<string | null>();
   const [storesOpen, setStoresOpen] = useState(false);
   const vendors = vendorOrders.filter(
     (v) => v.paymentScheme !== "ONLINE_STORE",
   );
-  const chosenSent =
-    vendors.find((v) => v.id === chosen)?.sendStatus === "SENT";
-  const openId = chosen === undefined || chosenSent ? nextId : chosen;
+  const chosenDone = chosen && !vendors.find((v) => v.id === chosen)?.payable;
+  const openId = chosen === undefined || chosenDone ? nextId : chosen;
   const stores = vendorOrders.filter((v) => v.paymentScheme === "ONLINE_STORE");
 
   return (
     <section className="flex flex-col gap-3.5">
-      <h2 className="text-h6">Kirim ke</h2>
+      <h2 className="text-h6">Bayar ke</h2>
       {!vendorOrders.length && (
         <p className="text-body-sm text-foreground-secondary bg-card rounded-xl border p-4">
           Belum ada vendor. Isi vendor dan modal per pcs tiap barang di langkah
@@ -93,8 +94,9 @@ export function VendorPanel(props: PanelProps) {
       )}
       <div className="flex flex-col gap-3.5 md:grid md:grid-cols-2 md:items-start xl:grid-cols-3">
         {vendors.map((vo) => {
-          // Hanya vendor yang belum dikirim yang bisa dibuka; satu kartu sekaligus.
-          const expandable = vo.sendStatus === "NOT_SENT" && !readOnly;
+          // Hanya vendor yang sudah menerima dan belum dibayar yang bisa dibuka;
+          // satu kartu sekaligus.
+          const expandable = vo.payable && !readOnly;
           const expanded = expandable && vo.id === openId;
           return (
             <div
@@ -121,15 +123,15 @@ export function VendorPanel(props: PanelProps) {
                   <VendorForm vo={vo} {...props} />
                   <SendButton vo={vo} {...props} />
                 </>
+              ) : expandable ? (
+                <>
+                  <PayLine vo={vo} />
+                  <Button variant="outline" onClick={() => setChosen(vo.id)}>
+                    Buka detail &amp; bayar
+                  </Button>
+                </>
               ) : (
-                expandable && (
-                  <>
-                    <PayLine vo={vo} />
-                    <Button variant="outline" onClick={() => setChosen(vo.id)}>
-                      Buka detail &amp; kirim
-                    </Button>
-                  </>
-                )
+                <WaitingNote vo={vo} readOnly={readOnly} />
               )}
             </div>
           );
@@ -213,6 +215,46 @@ export function VendorPanel(props: PanelProps) {
   );
 }
 
+/** Kenapa kartu belum bisa dibayar: belum dikirim, menunggu vendor, atau ditolak. */
+function WaitingNote({
+  vo,
+  readOnly,
+}: {
+  vo: VendorOrder;
+  readOnly?: boolean;
+}) {
+  const { po } = usePo();
+  const rekap = !readOnly && (
+    <Link
+      href={`/dashboard/po/${po.id}/rekap`}
+      className="text-primary font-bold hover:underline"
+    >
+      Buka rekap
+    </Link>
+  );
+  if (vo.vendorStatus === "NOT_SENT")
+    return (
+      <p className="text-caption text-foreground-secondary">
+        Kirim pesanannya dulu dari halaman Rekap. {rekap}
+      </p>
+    );
+  if (vo.vendorStatus === "WAITING")
+    return (
+      <p className="text-caption text-foreground-secondary">
+        Form bayar terbuka setelah {vo.vendorName} menerima pesanan.
+      </p>
+    );
+  if (vo.vendorStatus === "REJECTED")
+    return (
+      <p className="text-caption text-destructive">
+        {vo.vendorName} menolak pesanan
+        {vo.progress?.rejectReason && `: ${vo.progress.rejectReason}`}. Cari
+        vendor lain dari halaman Rekap. {rekap}
+      </p>
+    );
+  return <PayLine vo={vo} />;
+}
+
 /** Tombol kirim di bawah form tiap vendor; aktif setelah rekening dan bukti lengkap. */
 function SendButton({
   vo,
@@ -230,7 +272,7 @@ function SendButton({
       }
       onClick={() => onSend(vo)}
     >
-      {sendingId === vo.id ? "Mengirim…" : "Kirim bukti & pesanan"}
+      {sendingId === vo.id ? "Mengirim…" : `Kirim ${proofLabel(vo)}`}
     </Button>
   );
 }
@@ -253,14 +295,7 @@ function VendorHeader({
         </p>
       </div>
       <span className="flex shrink-0 items-center gap-1.5">
-        {vo.sendStatus === "SENT" ? (
-          <Badge variant="info">
-            <CheckIcon strokeWidth={3} />
-            Terkirim
-          </Badge>
-        ) : (
-          <Badge variant="warning">Belum dikirim</Badge>
-        )}
+        <StatusBadge vo={vo} />
         {expanded !== undefined && (
           <ChevronDownIcon
             aria-hidden
@@ -275,6 +310,25 @@ function VendorHeader({
   );
 }
 
+function StatusBadge({ vo }: { vo: VendorOrder }) {
+  if (vo.vendorStatus === "NOT_SENT")
+    return <Badge variant="outline">Belum dikirim</Badge>;
+  if (vo.vendorStatus === "WAITING")
+    return <Badge variant="warning">Menunggu vendor</Badge>;
+  if (vo.vendorStatus === "REJECTED")
+    return <Badge variant="destructive">Ditolak</Badge>;
+  if (vo.progress?.dp.status === "NOT_RECEIVED")
+    return <Badge variant="destructive">Belum masuk</Badge>;
+  if (vo.paymentStatus === "UNPAID")
+    return <Badge variant="warning">Belum dibayar</Badge>;
+  return (
+    <Badge variant="info">
+      <CheckIcon strokeWidth={3} />
+      Dibayar
+    </Badge>
+  );
+}
+
 /** Baris ringkas di kartu kecil: "164 × Rp8.000 · bayar penuh   Rp1.312.000". */
 function PayLine({ vo }: { vo: VendorOrder }) {
   const [only] = vo.items;
@@ -284,7 +338,9 @@ function PayLine({ vo }: { vo: VendorOrder }) {
         {vo.items.length === 1
           ? `${only.qty} × ${rupiah(only.costPerPiece)}`
           : `${vo.items.length} barang`}
-        {vo.paymentScheme === "DP_50" ? " · DP 50%" : " · bayar penuh"}
+        {vo.paymentScheme === "DP_50"
+          ? ` · DP ${vo.dpPercent}%`
+          : " · bayar penuh"}
       </span>
       <span className="text-body font-extrabold">
         {rupiah(vo.payNowAmount)}
@@ -296,8 +352,20 @@ function PayLine({ vo }: { vo: VendorOrder }) {
 /** Rincian biaya, rekening vendor, dan upload bukti. */
 function VendorForm({ vo, drafts, onDraft }: { vo: VendorOrder } & PanelProps) {
   const draft = drafts[vo.id];
+  const dp = vo.progress?.dp;
   return (
     <>
+      {dp?.status === "NOT_RECEIVED" && (
+        <div className="bg-destructive-tint text-destructive text-body-sm flex flex-col gap-1 rounded-lg p-3.5">
+          <p className="font-bold">
+            {vo.vendorName} bilang pembayarannya belum masuk.
+          </p>
+          {dp.note && (
+            <p className="wrap-break-word">Alasan vendor: {dp.note}</p>
+          )}
+          <p>Cek lagi transfernya, lalu unggah bukti terbaru.</p>
+        </div>
+      )}
       <dl className="text-body-sm flex flex-col gap-1.5 border-b pb-3">
         {vo.items.map((i) => (
           <div key={i.productName} className="flex justify-between gap-3">
@@ -315,7 +383,7 @@ function VendorForm({ vo, drafts, onDraft }: { vo: VendorOrder } & PanelProps) {
       <div className="text-body-sm text-primary flex items-center justify-between gap-3 font-bold">
         <span>
           {vo.paymentScheme === "DP_50"
-            ? "DP 50% · bayar sekarang"
+            ? `DP ${vo.dpPercent}% (bayar sekarang)`
             : "Bayar penuh · bayar sekarang"}
         </span>
         <span className="text-h6">{rupiah(vo.payNowAmount)}</span>
@@ -352,21 +420,29 @@ function BankAccountBox({
   if (account && !editing)
     return (
       <div className="bg-muted flex items-center gap-3 rounded-lg border p-3">
-        <span className="bg-card text-caption flex size-10 shrink-0 items-center justify-center rounded-md border font-extrabold">
+        <span className="bg-card text-caption flex h-10 min-w-10 shrink-0 items-center justify-center self-start rounded-md border px-1.5 font-extrabold">
           {account.providerCode || "–"}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-caption text-foreground-secondary truncate">
-            Rekening vendor · a.n. {account.accountName}
+          <p className="text-caption text-foreground-secondary">
+            Rekening vendor
           </p>
-          <p className="text-body font-extrabold">{account.accountNumber}</p>
-          <button
-            type="button"
-            className="text-caption text-primary font-bold hover:underline"
-            onClick={() => setEditing(true)}
-          >
-            Ubah
-          </button>
+          <p className="text-body font-extrabold break-all">
+            {account.accountNumber}
+          </p>
+          <p className="text-caption text-foreground-secondary wrap-break-word">
+            a.n. {account.accountName}
+          </p>
+          {/* Rekening vendor Merchee diisi vendor sendiri di portalnya, jadi tidak diubah PIC. */}
+          {!vo.vendorAccount && (
+            <button
+              type="button"
+              className="text-caption text-primary font-bold hover:underline"
+              onClick={() => setEditing(true)}
+            >
+              Ubah
+            </button>
+          )}
         </div>
         <Button
           variant="outline"
@@ -577,11 +653,12 @@ function ProofUpload({
   );
 }
 
-const PROOF_TOO_LARGE = "Berkas terlalu besar. Maksimal 5 MB.";
-const PROOF_INVALID = "Format tidak didukung. Gunakan JPG, PNG, atau PDF.";
+export const PROOF_TOO_LARGE = "Berkas terlalu besar. Maksimal 5 MB.";
+export const PROOF_INVALID =
+  "Format tidak didukung. Gunakan JPG, PNG, atau PDF.";
 
 /** Aturan sama dengan BE: JPG/PNG/PDF, tidak kosong, maks. 5 MB. */
-function proofFileProblem(file: File) {
+export function proofFileProblem(file: File) {
   const typeOk =
     ["image/jpeg", "image/png", "application/pdf"].includes(file.type) ||
     /\.(jpe?g|png|pdf)$/i.test(file.name);

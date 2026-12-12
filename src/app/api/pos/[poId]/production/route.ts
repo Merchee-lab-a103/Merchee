@@ -17,9 +17,26 @@ export async function GET(_req: Request, { params }: Context) {
   return prisma.$transaction(
     async (tx) => {
       const vendors = await getVendorOrders(tx, poId);
+      // WhatsApp vendor untuk "Chat vendor": data vendor, lalu profil portalnya.
+      const owners = vendors.result.flatMap(
+        ({ group }) => group.lines[0]?.product.vendor?.userId ?? [],
+      );
+      const profiles = await tx.portalVendorProfile.findMany({
+        where: { userId: { in: owners } },
+        select: { userId: true, whatsapp: true },
+      });
       return ok({
         poId,
-        vendorOrders: vendors.result.map(({ view }) => view),
+        vendorOrders: vendors.result.map(({ view, group }) => {
+          const vendor = group.lines[0]?.product.vendor;
+          return {
+            ...view,
+            whatsapp:
+              vendor?.whatsapp ??
+              profiles.find((p) => p.userId === vendor?.userId)?.whatsapp ??
+              null,
+          };
+        }),
         allVendorsSent: allSent(vendors),
         arrivalChecklist: await arrivalChecklist(tx, poId),
         productionStartedAt: po.productionStartedAt,

@@ -14,6 +14,8 @@ export type QuoteRequest = {
   id: string;
   state: "OPEN" | "SENT" | "REJECTED";
   offer: Offer | null;
+  /** Alasan vendor kalau permintaannya ditolak. */
+  rejectReason?: string | null;
 };
 
 export type DirectoryVendor = {

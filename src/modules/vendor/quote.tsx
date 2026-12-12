@@ -17,6 +17,7 @@ import {
 } from "./model";
 import {
   DesignFiles,
+  ReasonDialog,
   useVendorMutation,
   VendorHeading,
   type DesignFile,
@@ -46,6 +47,7 @@ export function QuoteDetail({
   );
   const [delivery, setDelivery] = useState(offer?.delivery ?? "");
   const [dp, setDp] = useState(String(offer?.dp ?? ""));
+  const [asking, setAsking] = useState(false);
   const items = quote.items as unknown as Item[];
   const quantity = items.reduce((sum, item) => sum + item.qty, 0);
   const editable = quote.state === "OPEN";
@@ -70,11 +72,22 @@ export function QuoteDetail({
         type="button"
         variant="outline"
         disabled={busy}
-        onClick={() => void submit({ action: "reject" })}
+        onClick={() => setAsking(true)}
         className="max-md:border-destructive/40 max-md:text-destructive"
       >
         Tolak
       </Button>
+      <ReasonDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title="Tolak permintaan penawaran?"
+        description="Alasanmu akan dilihat PIC saat memilih vendor."
+        placeholder="Contoh: bahan yang diminta sedang kosong"
+        confirm="Tolak permintaan"
+        busy={busy}
+        message={message}
+        onConfirm={(reason) => submit({ action: "reject", reason })}
+      />
       <Button
         type="submit"
         form="vendor-quote"
@@ -144,7 +157,14 @@ export function QuoteDetail({
           <DesignFiles files={files} action="Lihat" previews />
         </section>
         {quote.state === "REJECTED" ? (
-          <p className={card}>Permintaan ditolak.</p>
+          <div className={card}>
+            <p className="font-semibold">Permintaan ditolak.</p>
+            {quote.rejectReason && (
+              <p className="text-body-sm text-foreground-secondary mt-1 wrap-break-word">
+                Alasan: {quote.rejectReason}
+              </p>
+            )}
+          </div>
         ) : (
           <form
             id="vendor-quote"

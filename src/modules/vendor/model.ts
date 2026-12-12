@@ -8,7 +8,13 @@ export type Item = {
   qty: number;
   designKey?: string;
 };
-export type History = { action: string; at: string; requestId: string };
+export type History = {
+  action: string;
+  at: string;
+  requestId: string;
+  // Alasan vendor saat menolak pesanan / pembayaran belum masuk.
+  note?: string;
+};
 export type ProductRule = {
   name: string;
   enabled: boolean;

@@ -36,6 +36,7 @@ import type {
   ScheduleBody,
   Subsection,
   SubsectionBody,
+  PayVendorDpBody,
   SendVendorOrderBody,
   Shortage,
   UnpaidReminder,
@@ -247,7 +248,7 @@ export const listVendorOrders = (poId: string) =>
 export const sendVendorOrder = (
   poId: string,
   vendorOrderId: string,
-  body: SendVendorOrderBody,
+  body: SendVendorOrderBody = {},
 ) =>
   apiFetch<{ allVendorsSent: boolean; sentAt: string }>(
     `${po(poId)}/vendor-orders/${encodeURIComponent(vendorOrderId)}/send`,
@@ -264,10 +265,24 @@ export const startProduction = (poId: string, estimatedArrivalDate?: string) =>
     `${po(poId)}/production`,
     send("POST", { estimatedArrivalDate }),
   );
-export const recordArrivals = (poId: string, items: ArrivalInput[]) =>
+export const recordArrivals = (
+  poId: string,
+  items: ArrivalInput[],
+  /** Tanggal datang "YYYY-MM-DD"; kosong = hari ini. */
+  arrivedOn?: string,
+) =>
   apiFetch<{ allArrived: boolean }>(
     `${po(poId)}/arrivals`,
-    send("POST", { items }),
+    send("POST", { items, arrivedOn }),
+  );
+export const payVendorDp = (
+  poId: string,
+  vendorOrderId: string,
+  body: PayVendorDpBody,
+) =>
+  apiFetch<{ vendorOrderId: string; paymentStatus: string; paidAt: string }>(
+    `${po(poId)}/vendor-orders/${encodeURIComponent(vendorOrderId)}/dp-payment`,
+    send("POST", body),
   );
 export const payVendor = (
   poId: string,
