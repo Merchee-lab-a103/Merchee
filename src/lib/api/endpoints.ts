@@ -381,6 +381,16 @@ export const completePo = (poId: string, confirmOutstandingPayments: boolean) =>
     `${po(poId)}/complete`,
     send("POST", { confirmOutstandingPayments }),
   );
+/** Ulasan PIC untuk vendor saat menyelesaikan PO; kirim ulang menimpa ulasan sebelumnya. */
+export const reviewVendorOrder = (
+  poId: string,
+  vendorOrderId: string,
+  body: { stars: number; review?: string },
+) =>
+  apiFetch<{ vendorOrderId: string; stars: number; review: string | null }>(
+    `${po(poId)}/vendor-orders/${encodeURIComponent(vendorOrderId)}/review`,
+    send("POST", body),
+  );
 /** Salin barang, paket, bidang, dan metode pembayaran ke draf baru (judul & organisasi dari form). */
 export const duplicatePo = (poId: string, body: CreatePoBody) =>
   apiFetch<{ newPoId: string }>(`${po(poId)}/duplicate`, send("POST", body));

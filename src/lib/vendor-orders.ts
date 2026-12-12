@@ -274,6 +274,22 @@ export const allPaid = (data: Awaited<ReturnType<typeof getVendorOrders>>) =>
   allSent(data) &&
   data.result.every(({ view }) => view.paymentStatus !== "UNPAID");
 
+/**
+ * Pesanan vendor yang sudah dikirim (belum ditolak) tapi belum lunas. Memblokir
+ * "Selesaikan PO", karena setelah selesai PIC tidak bisa lagi membayar vendor.
+ */
+export const unpaidVendors = (
+  data: Awaited<ReturnType<typeof getVendorOrders>>,
+) =>
+  data.result
+    .map(({ view }) => view)
+    .filter(
+      (view) =>
+        view.sendStatus === "SENT" &&
+        view.vendorStatus !== "REJECTED" &&
+        view.paymentStatus !== "PAID",
+    );
+
 async function openProduction(
   tx: Prisma.TransactionClient,
   poId: string,
@@ -524,6 +540,52 @@ export async function payVendor(
       data: { finalProofUrl, paymentStatus },
     });
     return ok({ vendorOrderId, paymentStatus, finalProofUrl });
+  });
+}
+
+/** Vendor yang bisa diulas saat PO diselesaikan: sudah dikirim dan diterima, bukan toko online. */
+export const reviewable = (view: {
+  paymentScheme: string;
+  vendorStatus: string;
+}) => view.paymentScheme !== "ONLINE_STORE" && view.vendorStatus === "ACCEPTED";
+
+/**
+ * Bintang dan ulasan singkat PIC untuk satu vendor, diisi sebelum PO diselesaikan.
+ * Kirim ulang menimpa ulasan sebelumnya.
+ */
+export async function reviewVendor(
+  poId: string,
+  vendorOrderId: string,
+  body: unknown,
+) {
+  if (!isRecord(body)) return fail("Data ulasan tidak valid.");
+  const { stars, review } = body;
+  if (
+    typeof stars !== "number" ||
+    !Number.isInteger(stars) ||
+    stars < 1 ||
+    stars > 5
+  )
+    return fail("Bintang harus 1 sampai 5.");
+  if (review !== undefined && review !== null && typeof review !== "string")
+    return fail("Ulasan tidak valid.");
+  const text = review?.trim() || null;
+  if (text && text.length > 500) return fail("Ulasan maksimal 500 karakter.");
+  return prisma.$transaction(async (tx) => {
+    const po = await lockPo(tx, poId);
+    if (!po) return missing();
+    if (po.status === "COMPLETED") return poCompleted();
+    if (po.status !== "CLOSED") return invalidStage();
+    const { result } = await getVendorOrders(tx, poId);
+    const match = result.find(({ view }) => view.id === vendorOrderId);
+    if (!match?.record) return missing();
+    if (!reviewable(match.view)) return invalidStage();
+    const saved = await tx.vendorReview.upsert({
+      where: { vendorOrderId },
+      create: { vendorOrderId, stars, review: text },
+      update: { stars, review: text },
+    });
+    return ok({ vendorOrderId, stars: saved.stars, review: saved.review }, 201);
   });
 }
 
