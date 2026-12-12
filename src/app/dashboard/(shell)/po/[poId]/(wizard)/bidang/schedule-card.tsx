@@ -2,13 +2,14 @@
 
 import { useRef, useState } from "react";
 
-import { DateField } from "@/components/date-field";
+import { DateField, formatLocalValue } from "@/components/date-field";
 import { Card } from "@/components/ui/card";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
 import { updateSchedule } from "@/lib/api/endpoints";
+import type { DistributionBody } from "@/lib/api/types";
 import { fromLocalInput, toLocalInput } from "@/lib/format";
 import { nowLocal, scheduleErrors } from "@/lib/po-rules";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
@@ -174,5 +175,139 @@ export function ScheduleCard() {
       </div>
       {serverError && <FieldError>{serverError}</FieldError>}
     </Card>
+  );
+}
+
+/**
+ * Jadwal setelah PO dibuka. Batas waktu hanya ditampilkan; tanggal pembagian dan
+ * lokasi tetap bisa diubah selama `schedule.editable` mengizinkan (lihat
+ * `scheduleEditable`), setelah itu ikut jadi teks.
+ */
+export function PublishedScheduleCard() {
+  const { po, reload } = usePo();
+  const { orderDeadline, sizeChangeDeadline, editable } = po.schedule;
+  const [distribution, setDistribution] = useState(() =>
+    toLocalInput(po.schedule.distributionDate, false),
+  );
+  const [location, setLocation] = useState(
+    po.schedule.distributionLocation ?? "",
+  );
+  // onClose dipanggil tepat setelah onChange, jadi simpan pakai nilai di ref.
+  const latestDistribution = useRef(distribution);
+  const [error, setError] = useState<string | null>(null);
+  const [now] = useState(nowLocal);
+
+  const when = (iso: string | null) =>
+    iso ? formatLocalValue(toLocalInput(iso)) : null;
+  // Paling cepat hari ini, atau batas waktu terakhir kalau lebih lambat.
+  const distributionMin = [
+    now,
+    toLocalInput(orderDeadline),
+    toLocalInput(sizeChangeDeadline),
+  ]
+    .map((v) => v.slice(0, 10))
+    .filter(Boolean)
+    .sort()
+    .at(-1);
+
+  async function save(body: DistributionBody) {
+    try {
+      await updateSchedule(po.id, body);
+      setError(null);
+      reload();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return;
+      // 400 = ditolak validasi, 409 = sudah dikunci; tampilkan pesannya apa adanya.
+      if (e instanceof ApiError && (e.status === 400 || e.status === 409))
+        setError(e.message);
+      else toastSaveFailed(() => save(body));
+    }
+  }
+
+  const saveLocation = () => {
+    const next = location.trim() || null;
+    if (next !== (po.schedule.distributionLocation ?? null))
+      void save({ distributionLocation: next });
+  };
+
+  return (
+    <Card className="gap-3.5 p-4 md:gap-4 md:p-5.75">
+      <h2 className="text-h5 md:text-h4">Tanggal & Lokasi</h2>
+      <dl className="flex flex-col gap-3">
+        <Info label="Batas pesan & bayar" value={when(orderDeadline)} />
+        <Info label="Batas ganti ukuran" value={when(sizeChangeDeadline)} />
+      </dl>
+      {/* Garis pemisah: tanggal pemesanan di atas, pembagian di bawah. */}
+      <div className="grid grid-cols-2 gap-3 border-t pt-3.5 md:pt-4">
+        {editable.distributionDate ? (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="distribution-date">Tanggal pembagian</Label>
+            <DateField
+              id="distribution-date"
+              title="Pembagian"
+              min={distributionMin}
+              value={distribution}
+              onChange={(value) => {
+                latestDistribution.current = value;
+                setDistribution(value);
+              }}
+              onClose={() => {
+                const value = latestDistribution.current;
+                void save({
+                  distributionDate: value ? fromLocalInput(value) : null,
+                });
+              }}
+              className="md:text-h6 rounded-[14px]"
+            />
+          </div>
+        ) : (
+          <dl>
+            <Info
+              label="Tanggal pembagian"
+              value={distribution && formatLocalValue(distribution)}
+            />
+          </dl>
+        )}
+        {editable.distributionLocation ? (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="distribution-location">Lokasi</Label>
+            <Input
+              id="distribution-location"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              onBlur={saveLocation}
+              className="text-body-lg md:text-h6 h-12 rounded-[14px]"
+            />
+          </div>
+        ) : (
+          <dl>
+            <Info label="Lokasi" value={po.schedule.distributionLocation} />
+          </dl>
+        )}
+        {(editable.distributionDate || editable.distributionLocation) && (
+          <p className="text-caption text-foreground-secondary col-span-2">
+            {editable.distributionDate
+              ? "Tanggal pembagian bisa diubah sampai PO ditutup, lokasi sampai ada pesanan yang siap diambil."
+              : "Lokasi masih bisa diubah sampai ada pesanan yang siap diambil."}
+          </p>
+        )}
+        {error && <FieldError className="col-span-2">{error}</FieldError>}
+      </div>
+    </Card>
+  );
+}
+
+function Info({ label, value }: { label: string; value: string | null }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-label text-foreground-secondary">{label}</dt>
+      <dd
+        className={
+          value ? "text-body font-bold" : "text-body text-foreground-secondary"
+        }
+      >
+        {value || "Belum diisi"}
+      </dd>
+    </div>
   );
 }

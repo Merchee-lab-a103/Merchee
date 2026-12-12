@@ -34,6 +34,7 @@ import type {
   RecapSubsection,
   Schedule,
   ScheduleBody,
+  DistributionBody,
   Subsection,
   SubsectionBody,
   PayVendorDpBody,
@@ -127,8 +128,11 @@ export const updateSubsection = (
     send("PATCH", body),
   );
 
-export const updateSchedule = (poId: string, body: ScheduleBody) =>
-  apiFetch<Schedule & { poId: string }>(
+export const updateSchedule = (
+  poId: string,
+  body: ScheduleBody | DistributionBody,
+) =>
+  apiFetch<Omit<Schedule, "editable"> & { poId: string }>(
     `${po(poId)}/schedule`,
     send("PATCH", body),
   );

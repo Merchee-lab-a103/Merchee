@@ -1,6 +1,7 @@
 // Tipe mengikuti response route di `src/app/api/**`.
 // Tanggal dikirim sebagai string ISO lewat JSON.
 
+import type { ScheduleEditable } from "@/lib/po-schedule";
 import type { Role } from "@/lib/auth-redirect";
 import type { VendorProgress } from "@/lib/production-progress";
 import type { DirectoryVendor } from "@/lib/vendor-directory";
@@ -73,6 +74,8 @@ export type Schedule = {
   sizeChangeDeadline: string | null;
   distributionDate: string | null;
   distributionLocation: string | null;
+  /** Bagian yang masih boleh diubah; lihat `scheduleEditable`. */
+  editable: ScheduleEditable;
 };
 
 export type PublishMissingItem =
@@ -209,6 +212,12 @@ export type ProductVendorBody = {
 };
 
 /** PATCH /api/pos/[poId]/schedule */
+/** PATCH /api/pos/[poId]/schedule setelah PO dibuka: hanya pembagian. */
+export type DistributionBody = {
+  distributionDate?: string | null;
+  distributionLocation?: string | null;
+};
+
 export type ScheduleBody = {
   picWhatsapp?: string | null;
   orderDeadline: string;

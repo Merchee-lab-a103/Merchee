@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { ok, fail, parseBody } from "@/lib/api-stub";
 import { requirePoOwner } from "@/lib/auth-session";
 import { prisma } from "@/lib/prisma";
+import { scheduleEditable } from "@/lib/po-schedule";
 import {
   isDraft,
   poNotEditable,
@@ -39,6 +40,7 @@ export async function GET(
       distributionDate: po.distributionDate,
       distributionLocation: po.distributionLocation,
       picWhatsapp: po.picWhatsapp,
+      editable: await scheduleEditable(po),
     },
     catalogSummary: {
       productCount: po._count.products,

@@ -5,6 +5,9 @@ import { requirePoOwner } from "@/lib/auth-session";
 import { prisma } from "@/lib/prisma";
 import { isDraft, poNotEditable, validNonEmptyString } from "@/lib/po-api";
 import { checkWhatsapp } from "@/lib/po-rules";
+import { scheduleEditable } from "@/lib/po-schedule";
+import { jakartaDay } from "@/modules/vendor/model";
+import type { PoStatus } from "@prisma/client";
 
 export async function PATCH(
   req: NextRequest,
@@ -13,8 +16,8 @@ export async function PATCH(
   const { poId } = await params;
   const { po, errorResponse } = await requirePoOwner(poId);
   if (errorResponse || !po) return errorResponse!;
-  if (!isDraft(po)) return poNotEditable();
   const body = await parseBody<any>(req);
+  if (!isDraft(po)) return updateAfterPublish(po, body);
   if (
     body.picWhatsapp != null &&
     (typeof body.picWhatsapp !== "string" || checkWhatsapp(body.picWhatsapp))
@@ -66,6 +69,73 @@ export async function PATCH(
   });
   return ok({
     poId,
+    orderDeadline: updated.orderDeadline,
+    sizeChangeDeadline: updated.sizeChangeDeadline,
+    distributionDate: updated.distributionDate,
+    distributionLocation: updated.distributionLocation,
+    picWhatsapp: updated.picWhatsapp,
+  });
+}
+
+/**
+ * Setelah PO dibuka hanya tanggal pembagian (sampai PO ditutup) dan lokasi
+ * (sampai ada pesanan siap diambil) yang boleh diubah; batas waktu dan WhatsApp
+ * PIC tidak.
+ */
+async function updateAfterPublish(
+  po: {
+    id: string;
+    status: PoStatus;
+    orderDeadline: Date | null;
+    sizeChangeDeadline: Date | null;
+  },
+  body: any,
+) {
+  const editable = await scheduleEditable(po);
+  if (
+    body.orderDeadline !== undefined ||
+    body.sizeChangeDeadline !== undefined ||
+    body.picWhatsapp !== undefined ||
+    (body.distributionDate !== undefined && !editable.distributionDate) ||
+    (body.distributionLocation !== undefined && !editable.distributionLocation)
+  )
+    return poNotEditable();
+  let distributionDate: Date | null = null;
+  if (body.distributionDate !== undefined && body.distributionDate !== null) {
+    if (
+      !validNonEmptyString(body.distributionDate) ||
+      Number.isNaN(new Date(body.distributionDate).valueOf())
+    )
+      return fail("Tanggal distribusi tidak valid.");
+    distributionDate = new Date(body.distributionDate);
+    // Pembeli sudah memesan dengan batas ini, jadi pembagian tidak boleh mendahuluinya.
+    const latest = [po.orderDeadline, po.sizeChangeDeadline]
+      .filter((d): d is Date => d !== null)
+      .map((d) => jakartaDay(d))
+      .sort()
+      .at(-1);
+    if (latest && jakartaDay(distributionDate) < latest)
+      return fail(
+        "Tanggal pembagian tidak boleh sebelum batas pesan & bayar dan batas ganti ukuran.",
+      );
+  }
+  if (
+    body.distributionLocation !== undefined &&
+    body.distributionLocation !== null &&
+    !validNonEmptyString(body.distributionLocation)
+  )
+    return fail("Lokasi distribusi tidak valid.");
+  const updated = await prisma.preOrder.update({
+    where: { id: po.id },
+    data: {
+      ...(body.distributionDate !== undefined ? { distributionDate } : {}),
+      ...(body.distributionLocation !== undefined
+        ? { distributionLocation: body.distributionLocation?.trim() ?? null }
+        : {}),
+    },
+  });
+  return ok({
+    poId: po.id,
     orderDeadline: updated.orderDeadline,
     sizeChangeDeadline: updated.sizeChangeDeadline,
     distributionDate: updated.distributionDate,
