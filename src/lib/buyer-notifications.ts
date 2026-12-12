@@ -1,5 +1,12 @@
 import type { Prisma } from "@prisma/client";
 
+import {
+  type BuyerEmailContent,
+  type EmailLine,
+  renderBuyerEmail,
+} from "@/lib/buyer-email-html";
+import { shortDateTime } from "@/lib/format";
+
 export const mailEnabled = () => process.env.MERCHEE_MAILPIT_ENABLED === "true";
 
 const localDay = new Intl.DateTimeFormat("sv-SE", {
@@ -19,6 +26,7 @@ export const reminderDay = (now = new Date()) => localDay.format(now);
 
 export const notificationDetails = {
   id: true,
+  fullName: true,
   totalAmount: true,
   rejectionReason: true,
   proofUploadedAt: true,
@@ -32,13 +40,82 @@ export const notificationDetails = {
       orderDeadline: true,
       distributionDate: true,
       distributionLocation: true,
+      organization: { select: { name: true } },
+      pic: { select: { name: true } },
     },
+  },
+  items: {
+    select: {
+      id: true,
+      quantity: true,
+      unitPriceSnapshot: true,
+      selectedOptions: true,
+      product: {
+        select: {
+          name: true,
+          variants: { select: { typeName: true }, orderBy: { id: "asc" } },
+        },
+      },
+      package: { select: { id: true, name: true, packagePrice: true } },
+    },
+    orderBy: { id: "asc" },
   },
 } satisfies Prisma.OrderSelect;
 
 type Details = Prisma.OrderGetPayload<{ select: typeof notificationDetails }>;
 type Kind = "REMINDER" | "APPROVED" | "REJECTED" | "PICKUP";
-export type BuyerMessage = { to: string; subject: string; text: string };
+/** `html` kosong untuk email lama yang sudah antre sebelum ada versi HTML. */
+export type BuyerMessage = {
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+};
+
+/** Pilihan varian sesuai urutan jenis varian barang, mis. ["L", "lengan pendek"]. */
+function optionValues(
+  options: Prisma.JsonValue,
+  variants: { typeName: string }[],
+) {
+  if (!options || typeof options !== "object" || Array.isArray(options))
+    return [];
+  return variants.flatMap(({ typeName }) => {
+    const value = (options as Record<string, unknown>)[typeName];
+    return typeof value === "string" ? [value] : [];
+  });
+}
+
+/** Ringkasan seperti "Pesanan kamu" di halaman status: paket dulu, lalu beli satuan. */
+function orderLines(order: Details): EmailLine[] {
+  const packages = new Map<string, EmailLine>();
+  const standalone: EmailLine[] = [];
+  for (const line of order.items) {
+    const name =
+      line.product.name + (line.quantity > 1 ? ` × ${line.quantity}` : "");
+    const options = optionValues(line.selectedOptions, line.product.variants);
+    if (line.package) {
+      const group = packages.get(line.package.id) ?? {
+        name: line.package.name,
+        amount: line.package.packagePrice,
+        items: [],
+      };
+      group.items.push([name, ...options].join(" · "));
+      packages.set(line.package.id, group);
+    } else {
+      standalone.push({
+        name,
+        amount: line.quantity * line.unitPriceSnapshot,
+        items: options.length ? [options.join(" · ")] : [],
+      });
+    }
+  }
+  const [only] = packages.values();
+  if (packages.size === 1 && only)
+    only.amount =
+      order.totalAmount -
+      standalone.reduce((sum, line) => sum + (line.amount ?? 0), 0);
+  return [...packages.values(), ...standalone];
+}
 
 export function buyerEmail(order: Details, kind: Kind, now = new Date()) {
   const base = new URL(
@@ -52,25 +129,59 @@ export function buyerEmail(order: Details, kind: Kind, now = new Date()) {
   let subject: string;
   let text: string;
   let occurrence = "";
+  const buyer = order.fullName.trim().split(/\s+/)[0] || "Halo";
+  const panitia = order.po.pic.name.trim();
+  const from = `Dikirim ${panitia ? `${panitia}, ` : ""}Panitia ${order.po.organization.name}.`;
+  const deadline = order.po.orderDeadline
+    ? shortDateTime(order.po.orderDeadline.toISOString())
+    : null;
+  let content: Omit<BuyerEmailContent, "summary" | "logoUrl" | "preheader">;
   switch (kind) {
     case "REMINDER": {
-      const deadline = order.po.orderDeadline
+      const deadlineText = order.po.orderDeadline
         ? localDateTime.format(order.po.orderDeadline) + " WIB"
         : "Belum ditentukan";
       occurrence = ":" + reminderDay(now);
-      subject = "Pengingat pembayaran";
-      text = `Total: Rp${order.totalAmount.toLocaleString("id-ID")}\nBatas bayar: ${deadline}\nBayar: ${payment}`;
+      subject = "Pesanan merch kamu belum dibayar";
+      text = `Total: Rp${order.totalAmount.toLocaleString("id-ID")}\nBatas bayar: ${deadlineText}\nBayar: ${payment}`;
+      content = {
+        title: `${buyer}, pesananmu belum dibayar`,
+        line: order.po.orderDeadline
+          ? `${order.po.title} ditutup ${shortDateTime(order.po.orderDeadline.toISOString())}.`
+          : `Pesananmu di ${order.po.title} menunggu pembayaran.`,
+        button: { label: "Bayar & upload bukti →", url: payment.href },
+        footer: `${from} Sudah bayar? Abaikan email ini.`,
+      };
       break;
     }
     case "APPROVED":
       occurrence = ":" + (order.proofUploadedAt?.toISOString() ?? "legacy");
-      subject = "Pembayaran diterima";
+      subject = "Pembayaran kamu diterima";
       text = `Bukti pembayaran kamu telah diterima.\nLihat pesanan: ${tracking}`;
+      content = {
+        title: `${buyer}, pembayaranmu diterima`,
+        line: `Panitia sudah mengecek bukti bayarmu untuk ${order.po.title}.`,
+        button: { label: "Lihat pesanan →", url: tracking.href },
+        footer: `${from} Kami kabari lagi saat merch siap diambil.`,
+      };
       break;
     case "REJECTED":
       occurrence = ":" + (order.proofUploadedAt?.toISOString() ?? "legacy");
-      subject = "Bukti pembayaran ditolak";
+      subject = "Bukti pembayaran kamu ditolak";
       text = `Alasan: ${order.rejectionReason}\nUnggah ulang bukti: ${payment}`;
+      content = {
+        title: `${buyer}, bukti bayarmu ditolak`,
+        line: deadline
+          ? `Unggah ulang bukti sebelum ${deadline} supaya pesananmu tetap diproses.`
+          : "Unggah ulang bukti supaya pesananmu tetap diproses.",
+        box: {
+          tone: "danger",
+          label: "Alasan dari panitia",
+          text: order.rejectionReason?.trim() || "Tidak ada alasan tertulis.",
+        },
+        button: { label: "Unggah ulang bukti →", url: payment.href },
+        footer: `${from} Ada pertanyaan? Balas lewat panitia.`,
+      };
       break;
     case "PICKUP": {
       const hr =
@@ -80,8 +191,24 @@ export function buyerEmail(order: Details, kind: Kind, now = new Date()) {
       const date = order.po.distributionDate
         ? localDate.format(order.po.distributionDate)
         : "Belum ditentukan";
-      subject = "Siap diambil";
-      text = `HR: ${hr || "Belum ditentukan"}\nTanggal: ${date}\nLokasi: ${order.po.distributionLocation?.trim() || "Belum ditentukan"}\nLihat pesanan: ${tracking}`;
+      const location =
+        order.po.distributionLocation?.trim() || "Belum ditentukan";
+      subject = "Merch kamu siap diambil";
+      text = `HR: ${hr || "Belum ditentukan"}\nTanggal: ${date}\nLokasi: ${location}\nLihat pesanan: ${tracking}`;
+      content = {
+        title: `${buyer}, merchmu siap diambil`,
+        line: `Ambil pesanan ${order.po.title} lewat HR bidangmu.`,
+        box: {
+          tone: "info",
+          rows: [
+            ["HR", hr || "Belum ditentukan"],
+            ["Tanggal", date],
+            ["Lokasi", location],
+          ],
+        },
+        button: { label: "Lihat pesanan →", url: tracking.href },
+        footer: `${from} Tunjukkan halaman pesanan saat mengambil.`,
+      };
       break;
     }
   }
@@ -89,6 +216,12 @@ export function buyerEmail(order: Details, kind: Kind, now = new Date()) {
     to: order.buyer.email,
     subject,
     text: `PO ${order.po.title}\n\n${text}`,
+    html: renderBuyerEmail({
+      ...content,
+      preheader: content.line,
+      summary: { lines: orderLines(order), total: order.totalAmount },
+      logoUrl: new URL("/logo-png.png", base).href,
+    }),
   };
   return {
     key: `${kind}:${order.id}${occurrence}`,
