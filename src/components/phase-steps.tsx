@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { CheckIcon } from "lucide-react";
 
@@ -91,11 +93,29 @@ export function PhaseSteps({
       ? phases.length + 1
       : Math.max(poPhase(po), current)
     : current;
+  // Stepper HP di header PO: kalau tidak muat, bisa digeser, dan tahap aktif
+  // langsung terlihat (digulir ke tengah).
+  const scroll = Boolean(po) && !large && !compact;
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const ol = list.current;
+    const active = ol?.querySelector<HTMLElement>("[aria-current=step]");
+    if (!scroll || !ol || !active || ol.scrollWidth <= ol.clientWidth) return;
+    const left = active.getBoundingClientRect().left;
+    ol.scrollLeft +=
+      left -
+      ol.getBoundingClientRect().left -
+      (ol.clientWidth - active.offsetWidth) / 2;
+  }, [scroll, current]);
   return (
     <ol
+      ref={list}
       className={cn(
         "flex items-center",
         compact ? "gap-1" : large ? "gap-2" : "gap-1.5",
+        // Ruang untuk cincin fokus, karena overflow memotong tepi.
+        scroll &&
+          "-m-1 [scrollbar-width:none] overflow-x-auto p-1 [&::-webkit-scrollbar]:hidden",
         className,
       )}
     >
@@ -118,6 +138,7 @@ export function PhaseSteps({
               // Fase yang di-hover naik ke atas, supaya pilnya menimpa tetangganya.
               large && "relative focus-within:z-20 hover:z-20",
               !last && !large && "flex-1",
+              scroll && "shrink-0",
             )}
           >
             <StepLink href={href} label={label} large={large}>
@@ -195,6 +216,7 @@ export function PhaseSteps({
                 className={cn(
                   "h-0.5 rounded-full",
                   large ? "w-6" : "flex-1",
+                  scroll && "min-w-3",
                   step < reached
                     ? "bg-foreground"
                     : compact

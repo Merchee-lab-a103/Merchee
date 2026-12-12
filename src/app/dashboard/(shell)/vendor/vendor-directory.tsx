@@ -50,6 +50,9 @@ const SORTS: { key: VendorSort; label: string; short: string }[] = [
 /** Kolom tabel desktop. Di HP tiap vendor jadi kartu. */
 const COLUMNS =
   "md:grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_10.5rem_6rem_6.5rem_10.5rem] md:items-center md:gap-4";
+/** Dibuka dari sidebar (tanpa PO): tanpa kolom aksi, jadi tabel penuh sampai kanan. */
+const COLUMNS_BROWSE =
+  "md:grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_10.5rem_6rem_6.5rem] md:items-center md:gap-4";
 
 /** Barang PO diisi sendiri dari 4 hari sebelum pembagian (WBS). */
 const DAYS_BEFORE_DISTRIBUTION = 4;
@@ -131,6 +134,7 @@ function Directory({
   const rejected = Boolean(context?.vendorRejected);
   const editable = context?.poStatus === "DRAFT" || rejected;
   const canRequest = Boolean(quantity && before > today);
+  const columns = context ? COLUMNS : COLUMNS_BROWSE;
   const back =
     context && `/dashboard/po/${context.poId}/${rejected ? "rekap" : "vendor"}`;
 
@@ -318,10 +322,13 @@ function Directory({
               <FileTextIcon className="size-5" />
             </span>
             <div className="min-w-0">
-              <p className="text-body font-extrabold">Halaman Direktori Vendor</p>
+              <p className="text-body font-extrabold">
+                Halaman Direktori Vendor
+              </p>
               <p className="text-body-sm text-foreground-secondary min-w-0">
-                Di sini kamu bisa lihat-lihat vendor dulu. Untuk minta penawaran,
-                pilih {" "} <b className="text-foreground">Cari vendor</b> di halaman atur po.
+                Di sini kamu bisa lihat-lihat vendor dulu. Untuk minta
+                penawaran, pilih <b className="text-foreground">Cari vendor</b>{" "}
+                di halaman atur po.
               </p>
             </div>
           </div>
@@ -436,8 +443,25 @@ function Directory({
                     : "text-foreground-secondary font-semibold",
                 )}
               >
-                <span className="md:hidden">{s.short}</span>
-                <span className="hidden md:inline">{s.label}</span>
+                {/* Teks tebal tak terlihat menjaga lebar tombol tetap saat aktif/tidak. */}
+                <span className="grid justify-items-center md:hidden">
+                  <span
+                    aria-hidden
+                    className="invisible col-start-1 row-start-1 font-bold"
+                  >
+                    {s.short}
+                  </span>
+                  <span className="col-start-1 row-start-1">{s.short}</span>
+                </span>
+                <span className="hidden justify-items-center md:grid">
+                  <span
+                    aria-hidden
+                    className="invisible col-start-1 row-start-1 font-bold"
+                  >
+                    {s.label}
+                  </span>
+                  <span className="col-start-1 row-start-1">{s.label}</span>
+                </span>
               </button>
             ))}
           </nav>
@@ -453,7 +477,7 @@ function Directory({
         <div
           className={cn(
             "bg-muted text-caption text-foreground-secondary hidden px-5.75 py-3 font-bold tracking-[0.06em] whitespace-nowrap uppercase",
-            COLUMNS,
+            columns,
           )}
         >
           <span>{rows.length} vendor</span>
@@ -461,7 +485,7 @@ function Directory({
           <span className="text-right">Harga / pcs</span>
           <span className="text-center">Min. order</span>
           <span className="text-center">Bisa sampai</span>
-          <span />
+          {context && <span />}
         </div>
 
         {rows.length === 0 ? (
@@ -517,7 +541,7 @@ function Directory({
                 </div>
 
                 {/* Desktop: baris tabel */}
-                <div className={cn("hidden", COLUMNS)}>
+                <div className={cn("hidden", columns)}>
                   <VendorName row={row} />
                   <div className="flex min-w-0 flex-col gap-0.5">
                     {rating(row)}
@@ -537,7 +561,9 @@ function Directory({
                   <span className="text-body-sm text-center font-bold">
                     {shortDate(row.arrival)}
                   </span>
-                  <div className="flex justify-center">{action(row)}</div>
+                  {context && (
+                    <div className="flex justify-center">{action(row)}</div>
+                  )}
                 </div>
               </li>
             ))}

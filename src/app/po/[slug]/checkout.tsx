@@ -9,6 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import type { BuyerCatalog, BuyerProduct } from "@/lib/buyer-orders";
 import { variantSelectionKey } from "@/lib/buyer-variants";
@@ -316,34 +323,43 @@ export function Checkout({
             </Field>
             <Field>
               <FieldLabel htmlFor="buyer-subsection">Bidang</FieldLabel>
-              <select
-                id="buyer-subsection"
-                value={subsectionId}
-                onChange={(event) => {
-                  setSubsectionId(event.target.value);
-                  if (
-                    error?.code === "INVALID_SUBSECTION" &&
-                    event.target.value
-                  )
+              <Select
+                items={[
+                  { value: null, label: "Pilih bidang" },
+                  ...catalog.subsections.map(({ id, name }) => ({
+                    value: id,
+                    label: name,
+                  })),
+                ]}
+                value={subsectionId || null}
+                onValueChange={(next) => {
+                  setSubsectionId(next ?? "");
+                  if (error?.code === "INVALID_SUBSECTION" && next)
                     setError(null);
                 }}
                 required
                 disabled={!catalog.subsections.length}
-                aria-invalid={error?.code === "INVALID_SUBSECTION"}
-                aria-describedby={
-                  error?.code === "INVALID_SUBSECTION"
-                    ? "buyer-subsection-error"
-                    : undefined
-                }
-                className="border-input bg-card text-body-lg focus-visible:border-primary focus-visible:ring-ring aria-invalid:border-destructive h-12 w-full min-w-0 rounded-md border px-3.5 font-semibold outline-none focus-visible:ring-4 disabled:opacity-60"
               >
-                <option value="">Pilih bidang</option>
-                {catalog.subsections.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  id="buyer-subsection"
+                  aria-invalid={error?.code === "INVALID_SUBSECTION"}
+                  aria-describedby={
+                    error?.code === "INVALID_SUBSECTION"
+                      ? "buyer-subsection-error"
+                      : undefined
+                  }
+                  className="w-full min-w-0"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  {catalog.subsections.map(({ id, name }) => (
+                    <SelectItem key={id} value={id}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               {!catalog.subsections.length && (
                 <FieldError>Bidang belum disiapkan oleh panitia.</FieldError>
               )}
