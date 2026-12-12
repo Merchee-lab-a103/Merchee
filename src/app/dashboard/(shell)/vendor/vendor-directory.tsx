@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CheckIcon, SearchIcon, StarIcon } from "lucide-react";
+import { CheckIcon, FileTextIcon, SearchIcon, StarIcon } from "lucide-react";
 
 import { DateField } from "@/components/date-field";
 import { LoadError } from "@/components/load-failed";
@@ -306,6 +306,36 @@ function Directory({
           </Button>
         )}
       </header>
+
+      {/* Dibuka dari sidebar: halaman ini hanya untuk melihat-lihat. */}
+      {!context && (
+        <Card
+          size="sm"
+          className="gap-3 px-4 md:flex-row md:items-center md:gap-4 md:px-5"
+        >
+          <div className="flex min-w-0 flex-1 items-start gap-3 md:items-center">
+            <span className="bg-accent text-primary flex size-10 shrink-0 items-center justify-center rounded-full">
+              <FileTextIcon className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-body font-extrabold">Halaman Direktori Vendor</p>
+              <p className="text-body-sm text-foreground-secondary min-w-0">
+                Di sini kamu bisa lihat-lihat vendor dulu. Untuk minta penawaran,
+                pilih {" "} <b className="text-foreground">Cari vendor</b> di halaman atur po.
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="outline"
+            size="md"
+            nativeButton={false}
+            render={<Link href="/dashboard" />}
+            className="shrink-0"
+          >
+            Buka PO saya
+          </Button>
+        </Card>
+      )}
 
       {rejected && (
         <p className="bg-warning-tint text-warning text-body-sm rounded-xl p-4 font-bold">
