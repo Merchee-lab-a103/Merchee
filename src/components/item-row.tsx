@@ -11,7 +11,8 @@ export function ItemRow({
 }: {
   thumb?: ReactNode;
   title: string;
-  subtitle: string;
+  /** Beberapa baris = tiap baris tampil sendiri, mis. satu jenis varian per baris. */
+  subtitle: string | string[];
   value: string;
   onEdit: () => void;
   disabled?: boolean;
@@ -26,9 +27,14 @@ export function ItemRow({
       {thumb}
       <span className="min-w-0 flex-1">
         <span className="text-body-lg block font-extrabold">{title}</span>
-        <span className="text-label text-muted-foreground block truncate">
-          {subtitle}
-        </span>
+        {(Array.isArray(subtitle) ? subtitle : [subtitle]).map((line) => (
+          <span
+            key={line}
+            className="text-label text-muted-foreground block truncate"
+          >
+            {line}
+          </span>
+        ))}
       </span>
       <span className="text-body-lg md:text-h6 font-extrabold">{value}</span>
       <span className="border-input text-body-sm hidden h-11 items-center rounded-full border px-4.25 font-bold group-disabled/row:opacity-50 md:inline-flex">
