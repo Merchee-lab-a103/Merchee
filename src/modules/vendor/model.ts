@@ -1,5 +1,5 @@
 export const providers = ["BCA", "Mandiri", "BNI", "BRI", "GoPay"];
-export const stages = ["Diterima", "Bahan", "Jahit & sablon", "QC", "Dikirim"];
+export const stages = ["Diterima", "Bahan", "Produksi", "QC", "Dikirim"];
 export const stageStates = ["RECEIVED", "MATERIALS", "SEWING", "QC", "SHIPPED"];
 
 export type Item = {
@@ -8,7 +8,13 @@ export type Item = {
   qty: number;
   designKey?: string;
 };
-export type History = { action: string; at: string; requestId: string };
+export type History = {
+  action: string;
+  at: string;
+  requestId: string;
+  // Alasan vendor saat menolak pesanan / pembayaran belum masuk.
+  note?: string;
+};
 export type ProductRule = {
   name: string;
   enabled: boolean;
@@ -55,12 +61,23 @@ const shortDate = new Intl.DateTimeFormat("id-ID", {
 export const displayDate = (value: string | Date) =>
   shortDate.format(typeof value === "string" ? new Date(value) : value);
 
+const longDate = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "Asia/Jakarta",
+});
+
+/** "8 Januari 2027", untuk daftar Pesanan dan Penawaran. */
+export const displayLongDate = (value: string | Date) =>
+  longDate.format(typeof value === "string" ? new Date(value) : value);
+
 const stateLabels: Record<string, string> = {
   NEW: "Pesanan masuk",
   DP: "Konfirmasi DP",
   RECEIVED: "Diterima",
   MATERIALS: "Bahan",
-  SEWING: "Jahit & sablon",
+  SEWING: "Produksi",
   QC: "QC",
   SHIPPED: "Dikirim",
   DONE: "Lunas",

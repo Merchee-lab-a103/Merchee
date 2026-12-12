@@ -12,6 +12,8 @@ import {
 import { prisma } from "@/lib/prisma";
 import { allSent, getVendorOrders } from "@/lib/vendor-orders";
 import { queueBuyerStatus } from "@/lib/buyer-notifications";
+import { syncShortages } from "@/lib/vendor-portal-link";
+import { jakartaDay, validDate } from "@/modules/vendor/model";
 
 export async function arrivalChecklist(
   tx: Prisma.TransactionClient,
@@ -37,6 +39,8 @@ export async function arrivalChecklist(
       name: string;
       variantKey: string;
       options: Record<string, string>;
+      /** Jenis varian barang (urutan pilihan) untuk tabel di pop-up. */
+      variants: { typeName: string; options: string[] }[];
       promisedQty: number;
       demand: Map<string, number>;
     }
@@ -50,6 +54,10 @@ export async function arrivalChecklist(
         name: item.product.name,
         variantKey: code,
         options: optionsOf(item.selectedOptions),
+        variants: item.product.variants.map(({ typeName, options }) => ({
+          typeName,
+          options,
+        })),
         promisedQty: 0,
         demand: new Map(),
       };
@@ -76,6 +84,7 @@ export async function arrivalChecklist(
     return {
       ...row,
       receivedQty: record?.receivedQty ?? null,
+      recordedAt: record?.recordedAt ?? null,
       shortages: Array.isArray(record?.shortages)
         ? (record.shortages as unknown as Allocation[])
         : [],
@@ -89,6 +98,33 @@ export async function arrivalChecklist(
 }
 
 type Allocation = { subsectionId: string; missingQty: number; note?: string };
+
+/**
+ * Mulai produksi tanpa tanggal perkiraan: pembeli pindah ke Diproduksi.
+ * Dipakai saat vendor Merchee mulai mengerjakan pesanan (tahap Diterima) dan
+ * saat barang dicatat datang sebelum produksi tercatat mulai.
+ * Hasilnya waktu mulai, atau null kalau PO belum bisa masuk produksi.
+ */
+export async function beginProduction(
+  tx: Prisma.TransactionClient,
+  poId: string,
+) {
+  const po = await lockPo(tx, poId, true);
+  if (po?.status !== "CLOSED") return null;
+  const { productionStartedAt } = await tx.preOrder.findUniqueOrThrow({
+    where: { id: poId },
+    select: { productionStartedAt: true },
+  });
+  if (productionStartedAt) return productionStartedAt;
+  if (!allSent(await getVendorOrders(tx, poId))) return null;
+  const now = new Date();
+  await tx.preOrder.update({
+    where: { id: poId },
+    data: { productionStartedAt: now },
+  });
+  await moveOrders(tx, poId, ["PAID", "SENT_TO_VENDOR"], "IN_PRODUCTION", now);
+  return now;
+}
 
 export async function startProduction(poId: string, body: unknown) {
   if (!isRecord(body)) return fail("Data produksi tidak valid.");
@@ -147,12 +183,20 @@ export async function recordArrivals(poId: string, body: unknown) {
   if (!isRecord(body) || !Array.isArray(body.items) || body.items.length === 0)
     return fail("Isi barang yang sudah dihitung.");
   const items: unknown[] = body.items;
+  // Tanggal datang dari pop-up; tanpa tanggal = sekarang.
+  const { arrivedOn } = body;
+  if (
+    arrivedOn !== undefined &&
+    (!validDate(arrivedOn) || arrivedOn > jakartaDay())
+  )
+    return fail("Tanggal datang tidak valid.");
   return prisma.$transaction(async (tx) => {
     const po = await lockPo(tx, poId, true);
     if (!po || po.status !== "CLOSED")
       return po?.status === "COMPLETED" ? poCompleted() : invalidStage();
     const state = await tx.preOrder.findUniqueOrThrow({ where: { id: poId } });
-    if (!state.productionStartedAt) return invalidStage();
+    if (!state.productionStartedAt && !(await beginProduction(tx, poId)))
+      return invalidStage();
     const current = await arrivalChecklist(tx, poId);
     const byKey = new Map(
       current.map((row) => [
@@ -218,16 +262,29 @@ export async function recordArrivals(poId: string, body: unknown) {
       });
     }
     const now = new Date();
+    const recordedAt = arrivedOn
+      ? new Date(`${arrivedOn}T12:00:00+07:00`)
+      : now;
     for (const data of next.values()) {
       const { count } = await tx.arrivalRecord.updateMany({
         where: { poId, productId: data.productId, variantKey: data.variantKey },
-        data: { ...data, recordedAt: now },
+        data: { ...data, recordedAt },
       });
       if (!count)
         await tx.arrivalRecord.create({
-          data: { poId, ...data, recordedAt: now },
+          data: { poId, ...data, recordedAt },
         });
     }
+    await syncShortages(
+      tx,
+      poId,
+      current.map((row) => ({
+        ...row,
+        receivedQty:
+          next.get(JSON.stringify([row.productId, row.variantKey]))
+            ?.receivedQty ?? row.receivedQty,
+      })),
+    );
     const allArrived =
       current.length > 0 &&
       [...byKey].every(

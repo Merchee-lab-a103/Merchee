@@ -12,6 +12,7 @@ import { LoadError } from "@/components/load-failed";
 import { PhaseSteps } from "@/components/phase-steps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { VendorReviewPrompt } from "@/components/vendor-review";
 import { getDistribution, getFinance } from "@/lib/api/endpoints";
 import type { Finance } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
@@ -113,6 +114,9 @@ export function FinancePage() {
         <PhaseSteps current={7} po={po} className="md:hidden" />
         <PhaseSteps current={7} large po={po} className="hidden md:flex" />
       </header>
+
+      {/* Ulasan yang dilewati saat menyelesaikan PO bisa diberikan di sini. */}
+      {done && <VendorReviewPrompt poId={po.id} />}
 
       {finance.error ? (
         <LoadError

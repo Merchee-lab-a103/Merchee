@@ -1,92 +1,45 @@
 "use client";
 
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LogOutIcon,
   MenuIcon,
   PackageIcon,
-  PanelLeftCloseIcon,
-  PanelLeftOpenIcon,
   SettingsIcon,
   StoreIcon,
   XIcon,
 } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { useMe } from "@/lib/api/use-me";
 import { signOut } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
-// Vendor dan Pengaturan belum ada halamannya, jadi tampil tapi belum bisa diklik.
-// Vendor ditandai "Segera hadir".
+const VENDOR = "/dashboard/vendor";
+
+// Pengaturan belum ada halamannya, jadi tampil tapi belum bisa diklik.
 const menu = [
   { label: "PO saya", href: "/dashboard", icon: PackageIcon },
-  { label: "Vendor", icon: StoreIcon, soon: true },
+  { label: "Vendor", href: VENDOR, icon: StoreIcon },
   { label: "Pengaturan", icon: SettingsIcon },
 ] as const;
-
-const SOON = "Segera hadir";
-
-// Status sidebar kecil (ikon saja) disimpan di localStorage.
-const COLLAPSED_KEY = "merchee:sidebar-collapsed";
-
-function subscribeCollapsed(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  return () => window.removeEventListener("storage", onChange);
-}
-
-function useCollapsed() {
-  const collapsed = useSyncExternalStore(
-    subscribeCollapsed,
-    () => localStorage.getItem(COLLAPSED_KEY) === "1",
-    () => false,
-  );
-  function toggle() {
-    localStorage.setItem(COLLAPSED_KEY, collapsed ? "0" : "1");
-    // Event "storage" tidak jalan di tab yang sama, jadi dikirim manual.
-    window.dispatchEvent(new StorageEvent("storage"));
-  }
-  return [collapsed, toggle] as const;
-}
 
 /** Kerangka halaman PIC: sidebar di desktop, header + menu kiri atas di HP. */
 export function DashboardShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [collapsed, toggleCollapsed] = useCollapsed();
 
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
-      <aside
-        className={cn(
-          "bg-card sticky top-0 hidden h-dvh shrink-0 flex-col gap-7 border-r py-6 md:flex",
-          collapsed ? "w-19 items-center px-3" : "w-61 px-4",
-        )}
-      >
-        <div
-          className={cn(
-            "flex items-center justify-between gap-2",
-            collapsed ? "flex-col" : "pl-2",
-          )}
-        >
-          <Brand iconOnly={collapsed} />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={collapsed ? "Lebarkan menu" : "Kecilkan menu"}
-            title={collapsed ? "Lebarkan menu" : "Kecilkan menu"}
-            className="text-foreground-secondary rounded-md"
-            onClick={toggleCollapsed}
-          >
-            {collapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
-          </Button>
+      <aside className="bg-card sticky top-0 hidden h-dvh w-61 shrink-0 flex-col gap-7 border-r px-4 py-6 md:flex">
+        <div className="px-2">
+          <Brand />
         </div>
-        <Nav iconOnly={collapsed} />
-        <Account iconOnly={collapsed} className="mt-auto" />
+        <Nav />
+        <Account className="mt-auto" />
       </aside>
 
       <header className="bg-card sticky top-0 z-40 flex items-center gap-2.5 border-b px-4 py-2.5 md:hidden">
@@ -135,11 +88,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
 function Brand({
   size = "md",
-  iconOnly = false,
   className,
 }: {
   size?: "sm" | "md";
-  iconOnly?: boolean;
   className?: string;
 }) {
   const px = size === "sm" ? 28 : 32;
@@ -156,7 +107,6 @@ function Brand({
         className={cn(
           "font-extrabold tracking-[-0.02em]",
           size === "sm" ? "text-[18px]" : "text-[21px]",
-          iconOnly && "sr-only",
         )}
       >
         Merchee
@@ -165,15 +115,31 @@ function Brand({
   );
 }
 
-function Nav({
-  mobile = false,
-  iconOnly = false,
-  onNavigate,
-}: {
+type NavProps = {
   mobile?: boolean;
-  iconOnly?: boolean;
   onNavigate?: () => void;
-}) {
+};
+
+// usePathname menunggu param dinamis (mis. poId) saat prerender, jadi dibungkus Suspense;
+// sementara itu "PO saya" yang ditandai aktif.
+function Nav(props: NavProps) {
+  return (
+    <Suspense fallback={<NavList {...props} pathname="/dashboard" />}>
+      <CurrentNav {...props} />
+    </Suspense>
+  );
+}
+
+function CurrentNav(props: NavProps) {
+  return <NavList {...props} pathname={usePathname()} />;
+}
+
+function NavList({
+  mobile = false,
+  onNavigate,
+  pathname,
+}: NavProps & { pathname: string }) {
+  const onVendor = pathname.startsWith(VENDOR);
   return (
     <nav
       className={cn(
@@ -185,51 +151,33 @@ function Nav({
         const className = cn(
           "flex items-center gap-2.5 rounded-md px-3 py-[11px] text-body-sm font-semibold text-foreground-secondary",
           mobile && "rounded-[14px] px-3.5 py-3 text-body-lg text-foreground",
-          iconOnly && "size-11 justify-center p-0",
         );
-        const soon = "soon" in item && item.soon;
         const content = (
           <>
             {!mobile && <item.icon className="size-4.5" />}
-            <span className={cn(iconOnly && "sr-only")}>{item.label}</span>
-            {soon &&
-              (iconOnly ? (
-                <span className="sr-only">({SOON})</span>
-              ) : (
-                <Badge variant="outline" className="ml-auto">
-                  {SOON}
-                </Badge>
-              ))}
+            <span>{item.label}</span>
           </>
         );
-        const title = iconOnly
-          ? soon
-            ? `${item.label} (${SOON})`
-            : item.label
-          : undefined;
         if (!("href" in item))
           return (
-            <span
-              key={item.label}
-              aria-disabled
-              title={title}
-              className={className}
-            >
+            <span key={item.label} aria-disabled className={className}>
               {content}
             </span>
           );
-        // Untuk sekarang cuma "PO saya" yang punya halaman, jadi selalu aktif.
+        // Halaman PO ikut menu "PO saya"; Cari vendor ikut menu "Vendor".
+        const active = (item.href === VENDOR) === onVendor;
         return (
           <Link
             key={item.label}
             href={item.href}
             onClick={onNavigate}
-            aria-current="page"
-            title={title}
+            aria-current={active ? "page" : undefined}
             className={cn(
               className,
-              "bg-accent text-accent-foreground font-bold",
-              mobile && "font-extrabold",
+              active
+                ? "bg-accent text-accent-foreground font-bold"
+                : "hover:bg-muted",
+              active && mobile && "font-extrabold",
             )}
           >
             {content}
@@ -247,18 +195,14 @@ function initialOf(name: string | undefined) {
 function Avatar({
   size = "sm",
   className,
-  "aria-label": label,
 }: {
   size?: "sm" | "md";
   className?: string;
-  "aria-label"?: string;
 }) {
   const { data: me } = useMe();
   return (
     <span
-      aria-hidden={!label}
-      aria-label={label}
-      title={label}
+      aria-hidden
       className={cn(
         "text-accent-foreground flex shrink-0 items-center justify-center rounded-full bg-[#c9d8ff] font-extrabold",
         size === "sm" ? "text-body-sm size-9" : "text-body-lg size-10",
@@ -272,11 +216,9 @@ function Avatar({
 
 function Account({
   mobile = false,
-  iconOnly = false,
   className,
 }: {
   mobile?: boolean;
-  iconOnly?: boolean;
   className?: string;
 }) {
   const router = useRouter();
@@ -300,14 +242,6 @@ function Account({
       <LogOutIcon className="size-4.5" />
     </Button>
   );
-
-  if (iconOnly)
-    return (
-      <div className={cn("flex flex-col items-center gap-2", className)}>
-        <Avatar aria-label={me.name} />
-        {logoutButton}
-      </div>
-    );
 
   return (
     <div

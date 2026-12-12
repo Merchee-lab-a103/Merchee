@@ -90,11 +90,11 @@ function inPackagesText(name: string, packages: string[]) {
   );
 }
 
-/** "Ukuran: S, M, L · Lengan: Pendek" atau "Tanpa varian". */
+/** Satu baris per jenis varian ("Ukuran: S, M, L"), atau "Tanpa varian". */
 export function variantSummary(variants: Variant[]) {
   return variants.length
-    ? variants.map((v) => `${v.typeName}: ${v.options.join(", ")}`).join(" · ")
-    : "Tanpa varian";
+    ? variants.map((v) => `${v.typeName}: ${v.options.join(", ")}`)
+    : ["Tanpa varian"];
 }
 
 export function ProductsStep() {
@@ -557,7 +557,7 @@ function ProductEditor({
             className="text-body-sm self-start"
             onClick={() => setNewVariant(true)}
           >
-            + Jenis varian lain
+            + Jenis varian
           </Button>
         )}
       </div>
@@ -830,7 +830,7 @@ function NewVariant({
             onAdd({ typeName: typeName.trim(), options: allOptions })
           }
         >
-          Tambah varian
+          Simpan varian
         </Button>
       </div>
     </fieldset>

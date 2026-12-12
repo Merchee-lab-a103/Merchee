@@ -270,7 +270,7 @@ export function WizardHeader() {
         {readOnly && (
           <p className="text-body-sm text-foreground-secondary">
             {po.status === "OPEN"
-              ? "PO sudah dimulai, jadi barang, paket, dan vendor hanya bisa dilihat. Bidang baru masih bisa ditambah."
+              ? "PO sudah dimulai, jadi barang, paket, dan vendor hanya bisa dilihat. Bidang baru masih bisa ditambah, tanggal pembagian dan lokasi masih bisa diubah."
               : "PO sudah dimulai, jadi barang, paket, bidang, dan vendor hanya bisa dilihat."}
           </p>
         )}

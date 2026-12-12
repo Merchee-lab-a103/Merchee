@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
+import { SearchIcon } from "lucide-react";
 
 import { LoadError } from "@/components/load-failed";
 import { MoneyInput } from "@/components/money-input";
@@ -37,7 +39,8 @@ import { useVendors } from "../vendor-context";
 /** Kolom tabel desktop. Di HP tiap baris jadi kartu berlabel. */
 const COLUMNS =
   "md:grid-cols-[minmax(0,1fr)_9rem_minmax(0,1fr)_minmax(0,1fr)_11.5rem] md:gap-3";
-const VENDOR_TYPES = ["Vendor Merchee", "Percetakan", "Toko online"];
+const MERCHEE = "Vendor Merchee";
+const VENDOR_TYPES = [MERCHEE, "Percetakan", "Toko online"];
 const SAMPLE_OPTIONS: {
   value: ProductVendorBody["sampleStatus"];
   label: string;
@@ -101,16 +104,26 @@ type Row = {
   product: Product;
   vendorName: string;
   vendorSource: string;
+  /** Vendor Merchee yang dipilih lewat Cari vendor (punya akun portal). */
+  picked: boolean;
   costPerPiece: number | null;
   sampleStatus: ProductVendorBody["sampleStatus"];
   dirty: boolean;
 };
+
+const isMerchee = (r: Pick<Row, "vendorSource">) =>
+  same(r.vendorSource, MERCHEE);
+/** Vendor Merchee dari Cari vendor: barang punya vendor dan jenisnya Vendor Merchee. */
+const pickedFrom = (p: Product) =>
+  Boolean(p.vendorId) && same(p.vendorSource ?? "", MERCHEE);
 
 /** Isi lengkap untuk API, atau `null` kalau masih ada yang kosong. */
 function vendorFields(r: Row): ProductVendorBody | null {
   const vendorName = r.vendorName.trim();
   const vendorSource = r.vendorSource.trim();
   if (!vendorName || !vendorSource || !r.costPerPiece) return null;
+  // Vendor Merchee tidak bisa diketik; harus dipilih dari direktori.
+  if (isMerchee(r) && !r.picked) return null;
   return {
     vendorName,
     vendorSource,
@@ -148,6 +161,7 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
         product,
         vendorName: v?.vendorName ?? product.vendorName ?? "",
         vendorSource: v?.vendorSource ?? product.vendorSource ?? "",
+        picked: pickedFrom(product),
         costPerPiece: v?.costPerPiece ?? (product.costPerPiece || null),
         sampleStatus: v?.sampleStatus ?? product.sampleStatus ?? "WAITING",
         dirty: false,
@@ -172,8 +186,29 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
     );
   }
 
+  /**
+   * Ganti jenis vendor. Ke Vendor Merchee: nama dipilih dari direktori (vendor
+   * pilihan awal dikembalikan). Dari Vendor Merchee ke jenis lain: nama dikosongkan.
+   */
+  function changeSource(row: Row, vendorSource: string) {
+    const next = { ...row, vendorSource };
+    if (isMerchee(next) === isMerchee(row)) return patch(row.product.id, next);
+    const original = pickedFrom(row.product);
+    patch(
+      row.product.id,
+      isMerchee(next)
+        ? {
+            vendorSource,
+            picked: original,
+            vendorName: original ? (row.product.vendorName ?? "") : "",
+          }
+        : { vendorSource, picked: false, vendorName: "" },
+    );
+  }
+
   const pending = rows.filter((r) => r.dirty);
   const ready = pending.length > 0 && pending.every((r) => vendorFields(r));
+  const unpicked = pending.some((r) => isMerchee(r) && !r.picked);
 
   // Satu tombol untuk semua baris yang diubah, seperti tabel Bidang.
   async function saveAll() {
@@ -203,10 +238,6 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
     <>
       <div className="flex items-center justify-between gap-3 pb-3 md:px-5.75 md:py-5">
         <h2 className="text-h5 md:text-h4">Vendor per barang</h2>
-        {/* Pencarian vendor belum ada (Sprint 2); tampil tapi nonaktif. */}
-        <Button variant="outline" size="md" disabled title="Segera hadir">
-          Cari vendor
-        </Button>
       </div>
 
       <div
@@ -221,11 +252,11 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
           <RequiredMark />
         </span>
         <span>
-          Nama vendor
+          Jenis vendor
           <RequiredMark />
         </span>
         <span>
-          Jenis vendor
+          Nama vendor
           <RequiredMark />
         </span>
         <span>Contoh barang</span>
@@ -249,7 +280,7 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
                   src={row.product.imageUrl}
                   className="size-10 shrink-0"
                 />
-                <span className="text-body-lg font-extrabold">
+                <span className="text-body-lg min-w-0 font-extrabold">
                   {row.product.name}
                 </span>
               </span>
@@ -266,19 +297,6 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`vendor-${id}`} required className={label}>
-                  Nama vendor
-                </Label>
-                <Input
-                  id={`vendor-${id}`}
-                  value={row.vendorName}
-                  placeholder="Nama vendor"
-                  onChange={(e) => patch(id, { vendorName: e.target.value })}
-                  disabled={locked}
-                  className="h-11"
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
                 {/* Di WBS namanya "sumber". Pilih dari daftar atau ketik sendiri. */}
                 <Label htmlFor={`source-${id}`} required className={label}>
                   Jenis vendor
@@ -286,8 +304,21 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
                 <VendorSourceCombobox
                   id={`source-${id}`}
                   value={row.vendorSource}
-                  onChange={(vendorSource) => patch(id, { vendorSource })}
+                  onChange={(vendorSource) => changeSource(row, vendorSource)}
                   disabled={locked}
+                />
+              </div>
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <Label htmlFor={`vendor-${id}`} required className={label}>
+                  Nama vendor
+                </Label>
+                <VendorNameField
+                  id={`vendor-${id}`}
+                  row={row}
+                  directory={`/dashboard/vendor?${new URLSearchParams({ po: poId, barang: id })}`}
+                  draft={po.status === "DRAFT"}
+                  disabled={locked}
+                  onChange={(vendorName) => patch(id, { vendorName })}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -325,12 +356,21 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
       </ul>
 
       <div className="flex flex-col gap-3 pt-3 md:flex-row md:items-center md:justify-between md:border-t md:px-5.75 md:py-4">
-        <p id="sample-hint" className="text-caption text-muted-foreground">
-          Contoh barang: pilih <b>Sesuai</b> kalau sampel dari vendor sudah
-          dicek dan cocok, <b>Menunggu</b> kalau sampelnya belum datang.
-        </p>
+        <div className="text-caption text-muted-foreground flex flex-col gap-1">
+          <p id="sample-hint">
+            Contoh barang: pilih <b>Sesuai</b> kalau sampel dari vendor sudah
+            dicek dan cocok, <b>Menunggu</b> kalau sampelnya belum datang.
+          </p>
+        </div>
         {pending.length > 0 && (
-          <div className="flex shrink-0 flex-col gap-1.5 md:items-end">
+          <div className="flex shrink-0 flex-col gap-1.5 md:flex-row md:items-center md:gap-3">
+            {!ready && (
+              <p className="text-caption text-warning md:max-w-70 md:text-right">
+                {unpicked
+                  ? "Pilih Vendor Merchee dari direktori, atau ganti jenis vendornya."
+                  : "Lengkapi modal, jenis, dan nama vendor di baris yang diubah."}
+              </p>
+            )}
             <Button
               type="button"
               size="lg"
@@ -340,14 +380,72 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
             >
               {saving ? "Menyimpan…" : "Simpan vendor"}
             </Button>
-            {!ready && (
-              <p className="text-caption text-warning">
-                Lengkapi modal, nama, dan jenis vendor di baris yang diubah.
-              </p>
-            )}
           </div>
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * Nama vendor mengikuti jenisnya: Vendor Merchee dipilih dari direktori (Cari
+ * vendor), jenis lain diketik. Jenis belum dipilih = isi jenis dulu.
+ */
+function VendorNameField({
+  id,
+  row,
+  directory,
+  draft,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  row: Row;
+  /** Link Cari vendor untuk barang ini. */
+  directory: string;
+  draft: boolean;
+  disabled: boolean;
+  onChange: (vendorName: string) => void;
+}) {
+  if (isMerchee(row) && row.picked)
+    return (
+      <div className="bg-muted flex h-11 min-w-0 items-center justify-between gap-2 rounded-md border px-3.5">
+        <span id={id} className="text-body-lg truncate font-semibold">
+          {row.vendorName}
+        </span>
+        {draft && !disabled && (
+          <Link
+            href={directory}
+            className="text-label text-primary shrink-0 font-bold hover:underline"
+          >
+            Ganti
+          </Link>
+        )}
+      </div>
+    );
+  if (isMerchee(row) && draft)
+    return (
+      <Button
+        id={id}
+        variant="dashed"
+        nativeButton={false}
+        disabled={disabled}
+        render={<Link href={directory} />}
+        className="border-primary/50 bg-accent text-body-sm h-11 w-full rounded-md"
+      >
+        <SearchIcon className="size-4" />
+        Pilih dari direktori
+      </Button>
+    );
+  const noSource = !row.vendorSource.trim();
+  return (
+    <Input
+      id={id}
+      value={row.vendorName}
+      placeholder={noSource ? "Pilih jenis dulu" : "Nama vendor"}
+      onChange={(e) => onChange(e.target.value)}
+      disabled={disabled || (noSource && !row.vendorName.trim())}
+      className="h-11"
+    />
   );
 }

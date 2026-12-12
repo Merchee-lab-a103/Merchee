@@ -1,14 +1,19 @@
-import { NextRequest } from "next/server";
-import { ok, parseBody } from "@/lib/api-stub";
+import type { NextRequest } from "next/server";
+import { parseBody } from "@/lib/api-stub";
+import { requirePoOwner } from "@/lib/auth-session";
+import { requireSameOrigin } from "@/lib/po-workflow";
+import { reviewVendor } from "@/lib/vendor-orders";
 
+/** Hanya PIC pemilik PO yang bisa memberi ulasan; pembeli tidak. */
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ poId: string; vendorOrderId: string }> },
+  {
+    params,
+  }: RouteContext<"/api/pos/[poId]/vendor-orders/[vendorOrderId]/review">,
 ) {
   const { poId, vendorOrderId } = await params;
-  const body = await parseBody<{ stars: number; review?: string }>(req);
-  return ok(
-    { poId, vendorOrderId, stars: body.stars, review: body.review ?? "" },
-    201,
-  );
+  const { session, po, errorResponse } = await requirePoOwner(poId);
+  if (!session || !po) return errorResponse;
+  const forbidden = requireSameOrigin(req);
+  return forbidden ?? reviewVendor(poId, vendorOrderId, await parseBody(req));
 }

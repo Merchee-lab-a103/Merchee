@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { fail, ok } from "@/lib/api-stub";
+import { lockPo } from "@/lib/po-lifecycle";
+import { beginProduction } from "@/lib/production";
 import {
   providers,
   stages,
@@ -34,6 +36,11 @@ const integer = (
   value <= max;
 const record = (value: unknown): value is Body =>
   Boolean(value && typeof value === "object" && !Array.isArray(value));
+// Alasan wajib saat vendor menolak / bilang pembayaran belum masuk.
+const reasonOf = (value: unknown) =>
+  typeof value === "string" && value.trim() && value.trim().length <= 300
+    ? value.trim()
+    : null;
 
 export async function readInvitation(user: Account, token: string) {
   if (!/^[a-f0-9]{64}$/.test(token)) return null;
@@ -210,9 +217,11 @@ export async function respondToQuote(ownerId: string, id: string, body: Body) {
       total,
     };
   } else if (body.action !== "reject") return bad();
+  const rejectReason = offer ? null : reasonOf(body.reason);
+  if (!offer && !rejectReason) return bad();
   const { count } = await prisma.portalVendorQuote.updateMany({
     where: { id, ownerId, state: "OPEN" },
-    data: { state: offer ? "SENT" : "REJECTED", offer },
+    data: { state: offer ? "SENT" : "REJECTED", offer, rejectReason },
   });
   return count ? ok({ saved: true }) : conflict();
 }
@@ -229,6 +238,8 @@ export async function respondToOrder(ownerId: string, id: string, body: Body) {
   if (history.some((entry) => entry.requestId === requestId))
     return ok({ saved: true });
   if (expected !== order.state) return conflict();
+  const note = reasonOf(body.reason);
+  if ((action === "reject" || action === "unreceived") && !note) return bad();
   const now = new Date();
   let state = order.state;
   let label: string;
@@ -268,17 +279,49 @@ export async function respondToOrder(ownerId: string, id: string, body: Body) {
       action === "confirm" ? "Pelunasan dikonfirmasi" : "Pelunasan belum masuk";
   } else return conflict();
 
-  const { count } = await prisma.portalVendorOrder.updateMany({
-    where: { id, ownerId, state: expected, history: { equals: history } },
-    data: {
-      state,
-      history: [
-        ...history,
-        { action: label, at: now.toISOString(), requestId },
-      ],
-      ...(replacement && { replacementSentAt: now }),
-      ...(state === "SHIPPED" && expected !== "SHIPPED" && { shippedAt: now }),
-    },
+  // Pesanan dari PO (poRef = id VendorOrder) ikut mengubah data PO di sisi PIC.
+  const linked = await prisma.vendorOrder.findUnique({
+    where: { id: order.poRef },
+    select: { poId: true },
+  });
+  const count = await prisma.$transaction(async (tx) => {
+    // Kunci PO lebih dulu, urutannya sama dengan sisi PIC (bayar pelunasan).
+    if (linked) await lockPo(tx, linked.poId, true);
+    const { count } = await tx.portalVendorOrder.updateMany({
+      where: { id, ownerId, state: expected, history: { equals: history } },
+      data: {
+        state,
+        history: [
+          ...history,
+          {
+            action: label,
+            at: now.toISOString(),
+            requestId,
+            ...(note && (action === "reject" || action === "unreceived")
+              ? { note }
+              : {}),
+          },
+        ],
+        ...(replacement && { replacementSentAt: now }),
+        ...(state === "SHIPPED" &&
+          expected !== "SHIPPED" && { shippedAt: now }),
+      },
+    });
+    if (!count || !linked) return count;
+    // Pembayaran terakhir dikonfirmasi vendor = Lunas di Keuangan PIC:
+    // pelunasan, atau DP kalau vendor dibayar penuh di depan.
+    if (
+      (state === "DONE" && expected === "SHIPPED") ||
+      (state === "RECEIVED" && expected === "DP" && order.finalAmount === 0)
+    )
+      await tx.vendorOrder.updateMany({
+        where: { id: order.poRef, paymentStatus: "DP_PAID" },
+        data: { paymentStatus: "PAID" },
+      });
+    // Vendor mulai mengerjakan: pembeli pindah ke Diproduksi.
+    if (state === "RECEIVED" && expected !== "RECEIVED")
+      await beginProduction(tx, linked.poId);
+    return count;
   });
   return count ? ok({ saved: true }) : conflict();
 }

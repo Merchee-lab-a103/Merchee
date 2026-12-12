@@ -1,7 +1,10 @@
 // Tipe mengikuti response route di `src/app/api/**`.
 // Tanggal dikirim sebagai string ISO lewat JSON.
 
+import type { ScheduleEditable } from "@/lib/po-schedule";
 import type { Role } from "@/lib/auth-redirect";
+import type { VendorProgress } from "@/lib/production-progress";
+import type { DirectoryVendor } from "@/lib/vendor-directory";
 
 export type PoStatus = "DRAFT" | "OPEN" | "CLOSED" | "COMPLETED";
 export type PoTargetType = "STAFF" | "GENERAL";
@@ -71,6 +74,8 @@ export type Schedule = {
   sizeChangeDeadline: string | null;
   distributionDate: string | null;
   distributionLocation: string | null;
+  /** Bagian yang masih boleh diubah; lihat `scheduleEditable`. */
+  editable: ScheduleEditable;
 };
 
 export type PublishMissingItem =
@@ -207,6 +212,12 @@ export type ProductVendorBody = {
 };
 
 /** PATCH /api/pos/[poId]/schedule */
+/** PATCH /api/pos/[poId]/schedule setelah PO dibuka: hanya pembagian. */
+export type DistributionBody = {
+  distributionDate?: string | null;
+  distributionLocation?: string | null;
+};
+
 export type ScheduleBody = {
   picWhatsapp?: string | null;
   orderDeadline: string;
@@ -353,11 +364,23 @@ export type VendorOrder = {
   id: string;
   vendorName: string;
   vendorSource: string | null;
-  /** DP_50 = bayar 50% sekarang, FULL = bayar penuh, ONLINE_STORE = dicatat sebagai pembelian. */
+  /**
+   * DP_50 = bayar DP sekarang (50%, atau persen dari penawaran vendor Merchee),
+   * FULL = bayar penuh, ONLINE_STORE = dicatat sebagai pembelian.
+   */
   paymentScheme: "DP_50" | "FULL" | "ONLINE_STORE";
   sendStatus: "NOT_SENT" | "SENT";
   sentAt: string | null;
   paymentStatus: "UNPAID" | "DP_PAID" | "PAID";
+  /**
+   * Jawaban vendor atas pesanan yang dikirim dari Rekap. Vendor manual dan toko
+   * online langsung ACCEPTED setelah dikirim/dicatat.
+   */
+  vendorStatus: "NOT_SENT" | "WAITING" | "ACCEPTED" | "REJECTED";
+  /** Form bayar DP/penuh terbuka (diterima vendor, belum dibayar atau dibilang belum masuk). */
+  payable: boolean;
+  /** Progres di portal vendor Merchee; null untuk vendor manual. */
+  progress: VendorProgress | null;
   bankAccount: VendorBankAccount | null;
   items: {
     productId: string | null;
@@ -367,10 +390,16 @@ export type VendorOrder = {
     subtotal: number;
   }[];
   totalCost: number;
-  /** DP_50: 50% dari total; FULL/ONLINE_STORE: total. */
+  /** DP_50: `dpPercent`% dari total; FULL/ONLINE_STORE: total. */
   payNowAmount: number;
+  /** Persen DP untuk label; 100 untuk bayar penuh. */
+  dpPercent: number;
+  /** Vendor punya akun Merchee: pesanan masuk ke portal vendornya. */
+  vendorAccount: boolean;
   proofUrl: string | null;
   finalProofUrl?: string | null;
+  /** PIC sudah memberi ulasan untuk vendor ini (diisi saat atau setelah PO selesai). */
+  reviewed: boolean;
 };
 
 export type ArrivalInput = {
@@ -384,21 +413,29 @@ export type Production = {
   productionStartedAt: string | null;
   estimatedArrivalDate: string | null;
   allVendorsSent: boolean;
-  vendorOrders: VendorOrder[];
-  arrivalChecklist: Array<
-    Omit<ArrivalInput, "receivedQty"> & {
-      name: string;
-      options: Record<string, string>;
-      promisedQty: number;
-      receivedQty: number | null;
-      subsections: { id: string; name: string; orderedQty: number }[];
-    }
-  >;
+  vendorOrders: (VendorOrder & { whatsapp: string | null })[];
+  arrivalChecklist: ArrivalRow[];
+};
+
+export type ArrivalRow = Omit<ArrivalInput, "receivedQty"> & {
+  name: string;
+  options: Record<string, string>;
+  variants: { typeName: string; options: string[] }[];
+  promisedQty: number;
+  receivedQty: number | null;
+  recordedAt: string | null;
+  subsections: { id: string; name: string; orderedQty: number }[];
 };
 
 /** POST /api/pos/[poId]/vendor-orders/[vendorOrderId]/send */
+/** Kirim pesanan dari Rekap; toko online wajib menyertakan struk (`proofUrl`). */
 export type SendVendorOrderBody = {
-  /** Wajib untuk DP_50/FULL. */
+  proofUrl?: string;
+};
+
+/** Bayar DP / penuh setelah vendor menerima pesanan. */
+export type PayVendorDpBody = {
+  /** Wajib untuk vendor manual tanpa rekening tersimpan. */
   bankAccount?: VendorBankAccount;
   proofUrl: string;
 };
@@ -517,3 +554,38 @@ export type Finance = {
 export type ReportSection =
   "SUMMARY" | "CASH_IN" | "VENDOR_PAYMENTS" | "ALL_ORDERS";
 export type ReportFormat = "XLSX" | "PDF";
+
+/** GET /api/vendors/directory; `context` terisi kalau dibuka dari barang PO. */
+export type VendorDirectory = {
+  context: {
+    poId: string;
+    poTitle: string;
+    poStatus: PoStatus;
+    productId: string;
+    productName: string;
+    distributionDate: string | null;
+    /** PO sudah ditutup tapi vendor barang ini menolak: boleh pilih vendor lain. */
+    vendorRejected: boolean;
+  } | null;
+  vendors: DirectoryVendor[];
+};
+
+/** GET /api/vendors/[vendorId]/reviews */
+export type VendorReviews = {
+  name: string;
+  reviews: {
+    id: string;
+    stars: number;
+    review: string | null;
+    createdAt: string;
+    poTitle: string;
+  }[];
+};
+
+/** POST /api/pos/[poId]/products/[productId]/quotes */
+export type QuoteRequestBody = {
+  vendorId: string;
+  quantity: number;
+  /** "YYYY-MM-DD" */
+  dueDate: string;
+};

@@ -6,6 +6,7 @@ import { isRecord } from "@/lib/buyer-variants";
 import { getPoFinance } from "@/lib/po-finance";
 import { lockPo } from "@/lib/po-lifecycle";
 import { prisma } from "@/lib/prisma";
+import { getVendorOrders, unpaidVendors } from "@/lib/vendor-orders";
 
 export async function POST(
   req: NextRequest,
@@ -56,6 +57,15 @@ export async function POST(
           {
             products: finance.missingCosts,
           },
+        );
+
+      const unpaid = unpaidVendors(await getVendorOrders(tx, poId));
+      if (unpaid.length)
+        return fail(
+          "Lunasi pembayaran vendor sebelum menyelesaikan PO.",
+          409,
+          "VENDOR_UNPAID",
+          { vendors: unpaid.map(({ id, vendorName }) => ({ id, vendorName })) },
         );
 
       const { buyers, vendors, missingVendors } = finance.outstandingPayments;

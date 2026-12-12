@@ -209,10 +209,26 @@ export function OrdersDashboard() {
                         r && { ...r, index: (r.index + 1) % r.queue.length },
                     )
                   }
+                  onPrev={() =>
+                    setReview(
+                      (r) =>
+                        r && {
+                          ...r,
+                          index:
+                            (r.index - 1 + r.queue.length) % r.queue.length,
+                        },
+                    )
+                  }
                   onResolved={resolved}
                   onClose={() => setReview(null)}
                 />
               )}
+              {/* Di luar ProofReview, karena panel itu dipasang ulang tiap ganti bukti. */}
+              <p aria-live="polite" className="sr-only">
+                {review &&
+                  current &&
+                  `Bukti ${review.index + 1} dari ${review.queue.length}: ${current.buyerName}`}
+              </p>
             </div>
           )}
         </>

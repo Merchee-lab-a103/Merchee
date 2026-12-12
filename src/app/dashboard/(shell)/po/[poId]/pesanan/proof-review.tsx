@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
-import { ChevronRightIcon, XIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 
 import { ImageViewer } from "@/components/image-viewer";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +24,7 @@ export function ProofReview({
   next,
   orderSummary,
   onSkip,
+  onPrev,
   onResolved,
   onClose,
 }: {
@@ -34,7 +35,10 @@ export function ProofReview({
   /** Bukti sesudah ini, `null` kalau ini yang terakhir. */
   next: ProofToReview | null;
   orderSummary?: string;
+  /** Ke bukti berikutnya tanpa memutuskan yang ini. */
   onSkip: () => void;
+  /** Ke bukti sebelumnya. */
+  onPrev: () => void;
   /** Sudah diterima/ditolak, induk lanjut ke bukti berikutnya. */
   onResolved: (orderId: string) => void;
   onClose: () => void;
@@ -67,20 +71,50 @@ export function ProofReview({
     }
   }
 
+  // Panah kiri/kanan untuk pindah bukti. Tidak aktif saat mengetik alasan
+  // (panah menggeser kursor), saat ada pop-up (mis. gambar diperbesar), atau
+  // saat fokus di komponen yang memakai panah sendiri (tab, menu, slider).
+  const canMove = total > 1 && !saving;
+  useEffect(() => {
+    if (!canMove) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (
+        target?.closest(
+          "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='tablist'], [role='radiogroup'], [role='listbox'], [role='menu'], [role='slider']",
+        )
+      )
+        return;
+      e.preventDefault();
+      if (e.key === "ArrowLeft") onPrev();
+      else onSkip();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canMove, onPrev, onSkip]);
+
   const counter = `${position} dari ${total}`;
-  const skip = total > 1 && (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label="Lewati, ke bukti berikutnya"
-      title="Lewati"
-      disabled={saving}
-      onClick={onSkip}
-      className="bg-muted rounded-full"
-    >
-      <ChevronRightIcon />
-    </Button>
-  );
+  const arrow = (direction: "prev" | "next") =>
+    total > 1 && (
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={
+          direction === "prev"
+            ? "Bukti sebelumnya"
+            : "Bukti berikutnya, lewati yang ini"
+        }
+        aria-keyshortcuts={direction === "prev" ? "ArrowLeft" : "ArrowRight"}
+        title={direction === "prev" ? "Sebelumnya (←)" : "Berikutnya (→)"}
+        disabled={saving}
+        onClick={direction === "prev" ? onPrev : onSkip}
+        className="bg-muted rounded-full"
+      >
+        {direction === "prev" ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+      </Button>
+    );
   const after = next
     ? `${next.buyerName} · ${total - 1} bukti lagi`
     : "Ini bukti terakhir.";
@@ -103,10 +137,13 @@ export function ProofReview({
           <XIcon />
         </Button>
         <h2 className="text-title-lg">Cek bukti</h2>
-        <span className="text-body-sm text-foreground-secondary ml-auto font-bold">
-          {counter}
+        <span className="ml-auto flex items-center gap-1.5">
+          {arrow("prev")}
+          <span className="text-body-sm text-foreground-secondary font-bold">
+            {counter}
+          </span>
+          {arrow("next")}
         </span>
-        {skip}
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 md:contents">
@@ -121,8 +158,9 @@ export function ProofReview({
             </p>
           </div>
           <div className="hidden items-center gap-2 md:flex">
+            {arrow("prev")}
             <Badge variant="warning">{counter}</Badge>
-            {skip}
+            {arrow("next")}
             <Button
               variant="ghost"
               size="icon-sm"
@@ -203,10 +241,22 @@ export function ProofReview({
         </Button>
       </div>
 
-      <p className="text-caption text-foreground-secondary hidden text-center md:block">
-        {next ? `Habis ini otomatis lanjut ke ${after}` : after}
-      </p>
+      {total > 1 && (
+        <p className="text-caption text-foreground-secondary hidden items-center justify-center gap-1 md:flex">
+          <Kbd>←</Kbd>
+          <Kbd>→</Kbd>
+          <span className="ml-0.5">pindah bukti</span>
+        </p>
+      )}
     </aside>
+  );
+}
+
+function Kbd({ children }: { children: string }) {
+  return (
+    <kbd className="bg-muted text-foreground inline-flex h-5 min-w-5 items-center justify-center rounded border px-1 font-sans text-[11px] font-bold">
+      {children}
+    </kbd>
   );
 }
 

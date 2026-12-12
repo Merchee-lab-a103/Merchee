@@ -140,6 +140,55 @@ export function getBuyerOrder(slug: string, buyerId: string) {
   });
 }
 
+/** Semua pesanan pembeli di semua PO, terbaru dulu, untuk halaman "Pesanan saya". */
+export function listBuyerOrders(buyerId: string) {
+  return prisma.order.findMany({
+    where: { buyerId },
+    select: {
+      id: true,
+      totalAmount: true,
+      status: true,
+      createdAt: true,
+      claimedAt: true,
+      po: {
+        select: {
+          publicSlug: true,
+          title: true,
+          orderDeadline: true,
+          distributionDate: true,
+          estimatedArrivalDate: true,
+          status: true,
+          sizeChangeDeadline: true,
+          organization: { select: { name: true } },
+        },
+      },
+      items: {
+        select: {
+          id: true,
+          quantity: true,
+          selectedOptions: true,
+          product: {
+            select: {
+              name: true,
+              variants: {
+                select: { typeName: true, options: true },
+                orderBy: { id: "asc" },
+              },
+            },
+          },
+          package: { select: { id: true, name: true } },
+        },
+        orderBy: { id: "asc" },
+      },
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
+}
+
+export type BuyerOrderListItem = Awaited<
+  ReturnType<typeof listBuyerOrders>
+>[number];
+
 export async function getBuyerOrderDetails(slug: string, buyerId: string) {
   const order = await prisma.order.findFirst({
     where: { buyerId, po: { publicSlug: slug } },

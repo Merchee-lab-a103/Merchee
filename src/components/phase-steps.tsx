@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { CheckIcon } from "lucide-react";
 
@@ -50,7 +52,7 @@ export function poPhase({ status, currentStep }: Omit<PoStage, "id">) {
  * dibuka hanya baca), lalu sisanya terbuka per kelompok:
  * - Dibuka: 1–2.
  * - Ditutup: 3 Rekap + 4 Bayar vendor bersamaan;
- *   5 Produksi setelah semua vendor terkirim (BE: `currentStep` ≥ 4);
+ *   5 Produksi setelah semua vendor dibayar (BE: `currentStep` ≥ 4);
  *   6 Pembagian + 7 Keuangan setelah barang ditandai datang (BE: `currentStep` ≥ 5).
  * - Selesai: semua, hanya baca.
  */
@@ -83,17 +85,37 @@ export function PhaseSteps({
   large?: boolean;
   className?: string;
 }) {
-  // Sampai mana PO berjalan; PO selesai berarti semua fase beres.
+  // Sampai mana PO berjalan; PO selesai berarti semua fase beres. Fase sebelum
+  // halaman yang dibuka juga dianggap beres, mis. Rekap saat di Bayar vendor
+  // (keduanya terbuka bersamaan dan Rekap tidak punya langkah penyelesaian).
   const reached = po
     ? po.status === "COMPLETED"
       ? phases.length + 1
-      : poPhase(po)
+      : Math.max(poPhase(po), current)
     : current;
+  // Stepper HP di header PO: kalau tidak muat, bisa digeser, dan tahap aktif
+  // langsung terlihat (digulir ke tengah).
+  const scroll = Boolean(po) && !large && !compact;
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const ol = list.current;
+    const active = ol?.querySelector<HTMLElement>("[aria-current=step]");
+    if (!scroll || !ol || !active || ol.scrollWidth <= ol.clientWidth) return;
+    const left = active.getBoundingClientRect().left;
+    ol.scrollLeft +=
+      left -
+      ol.getBoundingClientRect().left -
+      (ol.clientWidth - active.offsetWidth) / 2;
+  }, [scroll, current]);
   return (
     <ol
+      ref={list}
       className={cn(
         "flex items-center",
         compact ? "gap-1" : large ? "gap-2" : "gap-1.5",
+        // Ruang untuk cincin fokus, karena overflow memotong tepi.
+        scroll &&
+          "-m-1 [scrollbar-width:none] overflow-x-auto p-1 [&::-webkit-scrollbar]:hidden",
         className,
       )}
     >
@@ -111,12 +133,15 @@ export function PhaseSteps({
           <li
             key={label}
             className={cn(
-              "flex items-center",
+              "group/step flex items-center",
               compact ? "gap-1" : large ? "gap-2" : "gap-1.5",
+              // Fase yang di-hover naik ke atas, supaya pilnya menimpa tetangganya.
+              large && "relative focus-within:z-20 hover:z-20",
               !last && !large && "flex-1",
+              scroll && "shrink-0",
             )}
           >
-            <StepLink href={href} label={label}>
+            <StepLink href={href} label={label} large={large}>
               {active && !compact ? (
                 <span
                   className={cn(
@@ -142,6 +167,41 @@ export function PhaseSteps({
                     {label}
                   </span>
                 </span>
+              ) : large ? (
+                // Label fase lain muncul saat diarahkan kursor atau difokus, sebagai
+                // pil abu-abu yang melayang di atas tetangganya, jadi barisan tidak
+                // bergeser. Pil tidak menangkap kursor, jadi hover tetap mengikuti
+                // area asli tiap fase (titik + garisnya) dan pindah ke fase sebelah
+                // begitu kursor masuk ke areanya. Bingkai transparan menyamakan
+                // ukuran dengan pil aktif.
+                <span className="relative flex h-9.5 items-center rounded-full border border-transparent px-1.25">
+                  <Dot
+                    step={step}
+                    state={done ? "done" : "todo"}
+                    label={label}
+                    className={dot}
+                  />
+                  <span
+                    aria-hidden
+                    className="border-input bg-card pointer-events-none invisible absolute -top-px -left-px z-10 flex h-9.5 origin-left scale-95 items-center gap-2 rounded-full border pr-4.25 pl-1.25 opacity-0 shadow-[0_4px_10px_rgb(11_27_63/0.08)] transition duration-150 ease-out group-focus-within/step:visible group-focus-within/step:scale-104 group-focus-within/step:opacity-100 group-hover/step:visible group-hover/step:scale-104 group-hover/step:opacity-100 motion-reduce:transition-none"
+                  >
+                    <Dot
+                      step={step}
+                      state={done ? "done" : "todo"}
+                      className={dot}
+                    />
+                    <span
+                      className={cn(
+                        "text-body-sm whitespace-nowrap",
+                        done
+                          ? "text-foreground font-bold"
+                          : "text-foreground-secondary font-semibold",
+                      )}
+                    >
+                      {label}
+                    </span>
+                  </span>
+                </span>
               ) : (
                 <Dot
                   step={step}
@@ -156,6 +216,7 @@ export function PhaseSteps({
                 className={cn(
                   "h-0.5 rounded-full",
                   large ? "w-6" : "flex-1",
+                  scroll && "min-w-3",
                   step < reached
                     ? "bg-foreground"
                     : compact
@@ -175,10 +236,13 @@ export function PhaseSteps({
 function StepLink({
   href,
   label,
+  large,
   children,
 }: {
   href?: string;
   label: string;
+  /** Desktop sudah punya pil hover: tanpa tooltip bawaan dan tanpa efek pudar. */
+  large?: boolean;
   children: ReactNode;
 }) {
   if (!href) return children;
@@ -186,8 +250,11 @@ function StepLink({
     <Link
       href={href}
       aria-label={label}
-      title={label}
-      className="focus-visible:ring-ring rounded-full outline-none hover:opacity-80 focus-visible:ring-4"
+      title={large ? undefined : label}
+      className={cn(
+        "focus-visible:ring-ring rounded-full outline-none focus-visible:ring-4",
+        !large && "hover:opacity-80",
+      )}
     >
       {children}
     </Link>

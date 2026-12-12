@@ -25,6 +25,7 @@ import type {
   ProductBody,
   ProductVendorBody,
   ProofToReview,
+  QuoteRequestBody,
   Production,
   PublishResult,
   RecapBuyer,
@@ -33,15 +34,20 @@ import type {
   RecapSubsection,
   Schedule,
   ScheduleBody,
+  DistributionBody,
   Subsection,
   SubsectionBody,
+  PayVendorDpBody,
   SendVendorOrderBody,
   Shortage,
   UnpaidReminder,
   UploadResult,
   VerifyOrderBody,
+  VendorDirectory,
   VendorOrder,
+  VendorReviews,
 } from "./types";
+import type { QuoteRequest } from "@/lib/vendor-directory";
 
 const send = (method: string, body?: unknown): RequestInit => ({
   method,
@@ -122,8 +128,11 @@ export const updateSubsection = (
     send("PATCH", body),
   );
 
-export const updateSchedule = (poId: string, body: ScheduleBody) =>
-  apiFetch<Schedule & { poId: string }>(
+export const updateSchedule = (
+  poId: string,
+  body: ScheduleBody | DistributionBody,
+) =>
+  apiFetch<Omit<Schedule, "editable"> & { poId: string }>(
     `${po(poId)}/schedule`,
     send("PATCH", body),
   );
@@ -243,7 +252,7 @@ export const listVendorOrders = (poId: string) =>
 export const sendVendorOrder = (
   poId: string,
   vendorOrderId: string,
-  body: SendVendorOrderBody,
+  body: SendVendorOrderBody = {},
 ) =>
   apiFetch<{ allVendorsSent: boolean; sentAt: string }>(
     `${po(poId)}/vendor-orders/${encodeURIComponent(vendorOrderId)}/send`,
@@ -260,10 +269,24 @@ export const startProduction = (poId: string, estimatedArrivalDate?: string) =>
     `${po(poId)}/production`,
     send("POST", { estimatedArrivalDate }),
   );
-export const recordArrivals = (poId: string, items: ArrivalInput[]) =>
+export const recordArrivals = (
+  poId: string,
+  items: ArrivalInput[],
+  /** Tanggal datang "YYYY-MM-DD"; kosong = hari ini. */
+  arrivedOn?: string,
+) =>
   apiFetch<{ allArrived: boolean }>(
     `${po(poId)}/arrivals`,
-    send("POST", { items }),
+    send("POST", { items, arrivedOn }),
+  );
+export const payVendorDp = (
+  poId: string,
+  vendorOrderId: string,
+  body: PayVendorDpBody,
+) =>
+  apiFetch<{ vendorOrderId: string; paymentStatus: string; paidAt: string }>(
+    `${po(poId)}/vendor-orders/${encodeURIComponent(vendorOrderId)}/dp-payment`,
+    send("POST", body),
   );
 export const payVendor = (
   poId: string,
@@ -358,6 +381,51 @@ export const completePo = (poId: string, confirmOutstandingPayments: boolean) =>
     `${po(poId)}/complete`,
     send("POST", { confirmOutstandingPayments }),
   );
+/** Ulasan PIC untuk vendor saat menyelesaikan PO; kirim ulang menimpa ulasan sebelumnya. */
+export const reviewVendorOrder = (
+  poId: string,
+  vendorOrderId: string,
+  body: { stars: number; review?: string },
+) =>
+  apiFetch<{ vendorOrderId: string; stars: number; review: string | null }>(
+    `${po(poId)}/vendor-orders/${encodeURIComponent(vendorOrderId)}/review`,
+    send("POST", body),
+  );
 /** Salin barang, paket, bidang, dan metode pembayaran ke draf baru (judul & organisasi dari form). */
 export const duplicatePo = (poId: string, body: CreatePoBody) =>
   apiFetch<{ newPoId: string }>(`${po(poId)}/duplicate`, send("POST", body));
+
+/** Direktori vendor; dengan PO dan barang ikut status penawaran barang itu. */
+export const getVendorDirectory = (
+  poId: string | null,
+  productId: string | null,
+) =>
+  apiFetch<VendorDirectory>(
+    poId && productId
+      ? `/api/vendors/directory?${new URLSearchParams({ po: poId, product: productId })}`
+      : "/api/vendors/directory",
+  );
+export const listVendorReviews = (vendorId: string) =>
+  apiFetch<VendorReviews>(
+    `/api/vendors/${encodeURIComponent(vendorId)}/reviews`,
+  );
+/** Permintaan yang masih berjalan ke vendor yang sama dipakai lagi. */
+export const requestVendorQuote = (
+  poId: string,
+  productId: string,
+  body: QuoteRequestBody,
+) =>
+  apiFetch<QuoteRequest>(
+    `${po(poId)}/products/${encodeURIComponent(productId)}/quotes`,
+    send("POST", body),
+  );
+/** 409 `INVALID_STATUS` kalau penawaran belum masuk atau sudah berubah. */
+export const selectVendorQuote = (
+  poId: string,
+  productId: string,
+  quoteId: string,
+) =>
+  apiFetch<ProductVendorBody & { poId: string; productId: string }>(
+    `${po(poId)}/products/${encodeURIComponent(productId)}/quotes/${encodeURIComponent(quoteId)}/select`,
+    send("POST"),
+  );
