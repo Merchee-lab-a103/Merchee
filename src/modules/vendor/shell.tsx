@@ -65,14 +65,14 @@ function Brand({
   invitation?: boolean;
 }) {
   const size = mobile ? 28 : invitation ? 34 : 32;
-  const logo = mobile ? "mobile" : invitation ? "invitation" : "desktop";
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       <Image
-        src={`/vendor/logo-${logo}.svg`}
+        src="/logo.svg"
         alt=""
         width={size}
         height={size}
+        className="rounded-sm"
       />
       <span
         className={cn(
