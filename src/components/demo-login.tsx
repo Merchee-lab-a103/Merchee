@@ -1,11 +1,13 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { signOut } from "@/lib/auth-client";
 import type { demoAccounts } from "@/lib/demo";
 
 export function DemoLogin() {
+  const callbackUrl = useSearchParams().get("callbackUrl");
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -20,7 +22,11 @@ export function DemoLogin() {
       });
       if (!response.ok) throw new Error("Demo sign-in failed");
       const { redirectTo } = await response.json();
-      window.location.assign(redirectTo);
+      const destination =
+        role === "BUYER" && callbackUrl === "/pesanan"
+          ? "/pesanan"
+          : redirectTo;
+      window.location.assign(destination);
     } catch {
       setFailed(true);
       setPending(false);
@@ -76,11 +82,11 @@ export function DemoSignOut() {
   }
 
   return (
-    <div className="mb-4 flex items-center justify-end gap-2">
+    <>
       {failed && <p role="alert">Gagal keluar. Coba lagi.</p>}
       <Button variant="outline" disabled={pending} onClick={logout}>
         Keluar
       </Button>
-    </div>
+    </>
   );
 }

@@ -1,15 +1,34 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 
 import { DemoSignOut } from "@/components/demo-login";
-import { isDemoEnabled } from "@/lib/demo";
+import { Button } from "@/components/ui/button";
+import { getServerSession } from "@/lib/auth-session";
+import { demoAccounts, isDemoEnabled } from "@/lib/demo";
 import { BuyerTopBar, TopBar } from "./buyer-top-bar";
 
 export const instant = false;
 
 async function BuyerDemoControls() {
   await connection();
-  return isDemoEnabled() ? <DemoSignOut /> : null;
+  if (!isDemoEnabled()) return null;
+
+  const session = await getServerSession();
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+      {session?.user.id === demoAccounts.BUYER.id && (
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<Link href="/pesanan" />}
+        >
+          Pesanan saya
+        </Button>
+      )}
+      <DemoSignOut />
+    </div>
+  );
 }
 
 export default function BuyerLayout({

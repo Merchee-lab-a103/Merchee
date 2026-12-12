@@ -11,6 +11,7 @@ import {
   hasEditableSize,
   isRecord,
 } from "@/lib/buyer-variants";
+import { demoAccounts, demoPoSlug, isDemoEnabled } from "@/lib/demo";
 import { rupiah, shortDate, shortDateTime } from "@/lib/format";
 import { hasPaymentDeadlinePassed } from "@/lib/payment-proof";
 import { cn } from "@/lib/utils";
@@ -40,6 +41,8 @@ export default async function BuyerOrdersPage() {
   if (!session?.user) redirect("/login?callbackUrl=%2Fpesanan");
 
   const orders = await listBuyerOrders(session.user.id);
+  const isDemoBuyer =
+    isDemoEnabled() && session.user.id === demoAccounts.BUYER.id;
   const ongoing = orders.filter(({ status }) => status !== "PICKED_UP");
   const done = orders.filter(({ status }) => status === "PICKED_UP");
 
@@ -52,6 +55,15 @@ export default async function BuyerOrdersPage() {
             Pesananmu muncul di sini setelah kamu pesan lewat link PO dari
             panitia.
           </p>
+          {isDemoBuyer && (
+            <Button
+              className="mt-2"
+              nativeButton={false}
+              render={<Link href={`/po/${demoPoSlug}`} />}
+            >
+              Buka PO demo
+            </Button>
+          )}
         </Card>
       ) : (
         <>
