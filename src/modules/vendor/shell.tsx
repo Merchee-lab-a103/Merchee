@@ -12,8 +12,7 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer";
-import { toast } from "@/components/ui/toast";
-import { signOut } from "@/lib/auth-client";
+import { useSignOut } from "@/lib/use-sign-out";
 import { cn } from "@/lib/utils";
 
 const menu = [
@@ -23,19 +22,7 @@ const menu = [
 ];
 
 function VendorSignOut({ mobile = false }: { mobile?: boolean }) {
-  const [pending, setPending] = useState(false);
-
-  async function logout() {
-    setPending(true);
-    try {
-      const { error } = await signOut();
-      if (error) throw error;
-      window.location.replace(new URL("/login", window.location.origin).href);
-    } catch {
-      setPending(false);
-      toast.add({ title: "Gagal keluar. Coba lagi.", type: "error" });
-    }
-  }
+  const { logout, pending } = useSignOut();
 
   return (
     <Button

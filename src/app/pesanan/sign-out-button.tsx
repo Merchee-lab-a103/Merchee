@@ -1,27 +1,11 @@
 "use client";
 
-import { useState } from "react";
-
 import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
-import { signOut } from "@/lib/auth-client";
+import { useSignOut } from "@/lib/use-sign-out";
 
 /** Sama seperti tombol keluar portal vendor: link di HP, tombol kecil di desktop. */
 export function SignOutButton() {
-  const [pending, setPending] = useState(false);
-
-  async function logout() {
-    setPending(true);
-    try {
-      const { error } = await signOut();
-      if (error) throw error;
-      // Muat ulang supaya halaman yang butuh login tidak tersisa di cache.
-      window.location.replace(new URL("/login", window.location.origin).href);
-    } catch {
-      setPending(false);
-      toast.add({ title: "Gagal keluar. Coba lagi.", type: "error" });
-    }
-  }
+  const { logout, pending } = useSignOut();
 
   return (
     <>

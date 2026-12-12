@@ -10,6 +10,13 @@ export async function getServerSession() {
   });
 }
 
+export function checkSession(requestHeaders: Headers) {
+  return auth.api.getSession({
+    headers: requestHeaders,
+    query: { disableCookieCache: true, disableRefresh: true },
+  });
+}
+
 /**
  * Wajib login (validasi sesi BetterAuth)
  */

@@ -1,24 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { LockKeyholeIcon } from "lucide-react";
 
 import { PublicShell, SignedInAs } from "@/components/public-shell";
 import { Button } from "@/components/ui/button";
-import { signOut, useSession } from "@/lib/auth-client";
+import { useSession } from "@/lib/auth-client";
+import { useSignOut } from "@/lib/use-sign-out";
 
 /** Tampilkan saat API membalas 403 (mis. dashboard PO milik orang lain). */
 export function NoAccess() {
-  const router = useRouter();
+  const { logout, pending } = useSignOut({ switchAccount: true });
   const email = useSession().data?.user.email;
-
-  async function switchAccount() {
-    await signOut();
-    router.replace(
-      `/login?callbackUrl=${encodeURIComponent(location.pathname)}`,
-    );
-  }
 
   return (
     <PublicShell email={email}>
@@ -42,7 +35,12 @@ export function NoAccess() {
           >
             Lihat pesanan saya
           </Button>
-          <Button size="lg" variant="outline" onClick={switchAccount}>
+          <Button
+            size="lg"
+            variant="outline"
+            disabled={pending}
+            onClick={logout}
+          >
             Masuk dengan akun lain
           </Button>
         </div>

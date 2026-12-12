@@ -3,7 +3,7 @@
 import { Suspense, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   LogOutIcon,
   MenuIcon,
@@ -16,7 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { useMe } from "@/lib/api/use-me";
-import { signOut } from "@/lib/auth-client";
+import { useSignOut } from "@/lib/use-sign-out";
 import { cn } from "@/lib/utils";
 
 const VENDOR = "/dashboard/vendor";
@@ -221,14 +221,9 @@ function Account({
   mobile?: boolean;
   className?: string;
 }) {
-  const router = useRouter();
+  const { logout, pending } = useSignOut();
   const { data: me } = useMe();
   if (!me) return null;
-
-  async function logout() {
-    await signOut();
-    router.replace("/login");
-  }
 
   const logoutButton = (
     <Button
@@ -237,6 +232,7 @@ function Account({
       aria-label="Keluar"
       title="Keluar"
       className="text-foreground-secondary shrink-0 rounded-md"
+      disabled={pending}
       onClick={logout}
     >
       <LogOutIcon className="size-4.5" />
@@ -266,7 +262,12 @@ function Account({
         </p>
       </div>
       {mobile ? (
-        <Button variant="link" className="text-body-sm" onClick={logout}>
+        <Button
+          variant="link"
+          className="text-body-sm"
+          disabled={pending}
+          onClick={logout}
+        >
           Keluar
         </Button>
       ) : (

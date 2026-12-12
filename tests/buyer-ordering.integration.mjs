@@ -1135,6 +1135,32 @@ async function verifyBrowser(
     oauth.setDefaultTimeout(25_000);
     let oauthState;
     try {
+      const sessionCookie = session.cookies.find(({ name }) =>
+        name.endsWith(".session_token"),
+      );
+      assert.ok(sessionCookie);
+      await oauth
+        .context()
+        .addCookies([
+          { name: sessionCookie.name, value: "stale-cookie", url: base },
+        ]);
+      await oauth.goto(`${base}/login?callbackUrl=%2Fpesanan%3Ftab%3Daktif`);
+      await oauth
+        .getByRole("button", { name: "Masuk dengan Google", exact: true })
+        .and(oauth.locator("button:enabled"))
+        .waitFor();
+      assert.equal(new URL(oauth.url()).pathname, "/login");
+      assert.equal(
+        new URL(oauth.url()).searchParams.get("callbackUrl"),
+        "/pesanan?tab=aktif",
+      );
+      assert.ok(
+        !(await oauth.context().cookies()).some(
+          ({ name }) => name === sessionCookie.name,
+        ),
+        "The login page must expire an invalid session cookie before sign-in.",
+      );
+
       await oauth.route("https://accounts.google.com/**", (route) => {
         oauthState = new URL(route.request().url()).searchParams.get("state");
         return route.fulfill({

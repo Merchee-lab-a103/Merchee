@@ -4,9 +4,21 @@ export const DEFAULT_AFTER_LOGIN = "/pilih-peran";
 
 // Hanya izinkan path internal
 export function safeCallback(raw: string | null | undefined) {
-  return raw && raw.startsWith("/") && !raw.startsWith("//")
-    ? raw
-    : DEFAULT_AFTER_LOGIN;
+  if (!raw?.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) {
+    return DEFAULT_AFTER_LOGIN;
+  }
+  const origin = "https://merchee.invalid";
+  const { origin: destination, pathname, search, hash } = new URL(raw, origin);
+  if (
+    destination !== origin ||
+    pathname.startsWith("//") ||
+    pathname === "/" ||
+    pathname === "/login" ||
+    pathname.startsWith("/login/")
+  ) {
+    return DEFAULT_AFTER_LOGIN;
+  }
+  return `${pathname}${search}${hash}`;
 }
 
 // Peran dari link asal

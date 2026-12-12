@@ -1,2 +1,5 @@
-// /login menampilkan halaman yang sama dengan "/" (middleware mengarahkan ke /login).
-export { default } from "../page";
+import { LoginView } from "./login-view";
+
+export default function LoginPage({ searchParams }: PageProps<"/login">) {
+  return <LoginView searchParams={searchParams} isLogin />;
+}

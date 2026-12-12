@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
-import { isDemoEnabled } from "@/lib/demo";
 
 // Rute halaman & API yang boleh diakses tanpa login
 const PUBLIC_PATHS = [
@@ -28,39 +27,12 @@ function isPublicPath(pathname: string): boolean {
 
 export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
-  const sessionCookie = getSessionCookie(req);
-  const rawCallback = req.nextUrl.searchParams.get("callbackUrl");
-  // Buyer and vendor entry pages validate the session before showing private data.
-  const isPortalLogin =
-    pathname === "/login" &&
-    (rawCallback?.startsWith("/po/") ||
-      rawCallback === "/vendor" ||
-      rawCallback?.startsWith("/vendor/"));
-
-  // 1. Jika sudah login dan membuka / atau /login -> arahkan ke callbackUrl atau /pilih-peran
-  if (
-    (pathname === "/" || pathname === "/login") &&
-    sessionCookie &&
-    !isPortalLogin &&
-    !(pathname === "/login" && isDemoEnabled())
-  ) {
-    const safeCallback =
-      rawCallback &&
-      rawCallback.startsWith("/") &&
-      !rawCallback.startsWith("//")
-        ? rawCallback
-        : "/pilih-peran";
-
-    return NextResponse.redirect(new URL(safeCallback, req.url));
-  }
-
-  // 2. Izinkan rute publik
   if (isPublicPath(pathname)) {
     return NextResponse.next();
   }
 
-  // 3. Jika rute privat diakses tanpa sesi login
-  if (!sessionCookie) {
+  // Pemeriksaan awal sebelum halaman atau API memvalidasi sesi di server.
+  if (!getSessionCookie(req)) {
     // Jika request ke API, kembalikan JSON 401 (bukan redirect HTML)
     if (pathname.startsWith("/api/")) {
       return NextResponse.json(
