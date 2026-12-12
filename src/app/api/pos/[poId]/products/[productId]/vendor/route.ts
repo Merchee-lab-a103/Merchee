@@ -46,8 +46,20 @@ export async function PUT(
       costPerPiece: true,
       sampleStatus: true,
     } as const;
-    const product = await tx.product.findUnique({ where, select: fields });
+    const product = await tx.product.findUnique({
+      where,
+      select: { ...fields, vendor: { select: { userId: true } } },
+    });
     if (!product) return fail("Barang tidak ditemukan.", 404, "NOT_FOUND");
+    // Vendor Merchee hanya dari Cari vendor (punya akun portal); nama diganti
+    // manual atau jenis lain = bukan lagi vendor dari Cari vendor.
+    const renamed =
+      product.vendorName?.trim().toLowerCase() !==
+      data.vendorName.toLowerCase();
+    const portal = Boolean(product.vendor?.userId);
+    const merchee = data.vendorSource.toLowerCase() === "vendor merchee";
+    if (po.status === "DRAFT" && merchee && (renamed || !portal))
+      return fail("Pilih Vendor Merchee lewat Cari vendor.");
     const [saved] = await tx.product.updateManyAndReturn({
       where: {
         ...where,
@@ -57,9 +69,7 @@ export async function PUT(
         po.status === "DRAFT"
           ? {
               ...data,
-              // Nama diganti manual = bukan lagi vendor dari Cari vendor.
-              ...(product.vendorName?.trim().toLowerCase() !==
-                data.vendorName.toLowerCase() && { vendorId: null }),
+              ...((renamed || (portal && !merchee)) && { vendorId: null }),
             }
           : {
               costPerPiece: data.costPerPiece,
