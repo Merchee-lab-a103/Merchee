@@ -2,24 +2,23 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { StarIcon } from "lucide-react";
 
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { ApiError } from "@/lib/api/client";
 import {
-  completePo,
-  listVendorOrders,
-  reviewVendorOrder,
-} from "@/lib/api/endpoints";
-import type { Finance, VendorOrder } from "@/lib/api/types";
+  reviewable,
+  sendReviews,
+  useRatings,
+  VendorReviewCard,
+} from "@/components/vendor-review";
+import { ApiError } from "@/lib/api/client";
+import { completePo, listVendorOrders } from "@/lib/api/endpoints";
+import type { Finance } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { useIsDesktop } from "@/lib/use-is-desktop";
-import { cn } from "@/lib/utils";
 
 import { usePo } from "../po-context";
 
@@ -41,14 +40,12 @@ function outstandingLines({
   ].filter((line): line is string => Boolean(line));
 }
 
-type Rating = { stars: number; review: string };
-
 /**
  * Konfirmasi "Selesaikan PO". Aturannya mengikuti BE: barang tanpa modal dan vendor
  * yang belum lunas memblokir; pembayaran pembeli yang belum beres boleh, tapi
- * dikonfirmasi dulu. Kalau ada vendor yang
- * dipakai (selain toko online), PIC diminta memberi ulasan dulu (hi-fi 40) dan boleh
- * melewatinya.
+ * dikonfirmasi dulu. Kalau ada vendor yang dipakai (selain toko online), PIC
+ * diminta memberi ulasan dulu (hi-fi 40) dan boleh melewatinya; ulasan bisa
+ * diberikan nanti dari Keuangan atau layar ringkasan.
  */
 export function CompletePoDialog({
   open,
@@ -66,7 +63,7 @@ export function CompletePoDialog({
   const router = useRouter();
   const desktop = useIsDesktop();
   const [saving, setSaving] = useState(false);
-  const [ratings, setRatings] = useState<Record<string, Rating>>({});
+  const [ratings, rate] = useRatings();
   const vendors = useApi(`vendor-orders:${po.id}`, () =>
     listVendorOrders(po.id),
   );
@@ -85,34 +82,13 @@ export function CompletePoDialog({
   const loading = !missingCosts && !vendors.data && !vendors.error;
   const toReview = blocked
     ? []
-    : (vendors.data?.orders.filter(
-        (v) =>
-          v.paymentScheme !== "ONLINE_STORE" && v.vendorStatus === "ACCEPTED",
-      ) ?? []);
+    : (vendors.data?.orders.filter(reviewable) ?? []);
   const asking = toReview.length > 0;
-
-  function rate(id: string, change: Partial<Rating>) {
-    setRatings((prev) => ({
-      ...prev,
-      [id]: { ...(prev[id] ?? { stars: 0, review: "" }), ...change },
-    }));
-  }
 
   async function complete(withReviews: boolean) {
     setSaving(true);
     try {
-      if (withReviews)
-        await Promise.all(
-          toReview.flatMap((v) => {
-            const r = ratings[v.id];
-            return r?.stars
-              ? reviewVendorOrder(po.id, v.id, {
-                  stars: r.stars,
-                  review: r.review.trim() || undefined,
-                })
-              : [];
-          }),
-        );
+      if (withReviews) await sendReviews(po.id, toReview, ratings);
       await completePo(po.id, outstanding.length > 0);
       reload();
       router.push(`/dashboard/po/${po.id}/selesai`);
@@ -251,68 +227,5 @@ export function CompletePoDialog({
         </Button>
       </div>
     </ResponsiveSheet>
-  );
-}
-
-/** Satu vendor di pop-up ulasan: nama & barangnya, bintang 1–5, ulasan singkat. */
-function VendorReviewCard({
-  vendor,
-  rating,
-  disabled,
-  onChange,
-}: {
-  vendor: VendorOrder;
-  rating: Rating | undefined;
-  disabled: boolean;
-  onChange: (change: Partial<Rating>) => void;
-}) {
-  const stars = rating?.stars ?? 0;
-  return (
-    <li className="flex flex-col gap-3 rounded-xl border p-3.5">
-      <div className="flex gap-2.5 max-md:flex-col md:items-start md:justify-between">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="text-body-sm font-extrabold">{vendor.vendorName}</p>
-          <p className="text-caption text-foreground-secondary">
-            {vendor.items
-              .map((item) => `${item.productName} ${item.qty}`)
-              .join(" · ")}
-          </p>
-        </div>
-        <div
-          role="group"
-          aria-label={`Bintang untuk ${vendor.vendorName}`}
-          className="flex shrink-0 gap-1"
-        >
-          {[1, 2, 3, 4, 5].map((n) => (
-            <button
-              key={n}
-              type="button"
-              disabled={disabled}
-              aria-label={`${n} bintang`}
-              aria-pressed={n === stars}
-              // Klik bintang yang sama lagi untuk mengosongkan (vendor dilewati).
-              onClick={() => onChange({ stars: n === stars ? 0 : n })}
-              className="focus-visible:ring-ring rounded-sm p-0.5 outline-none focus-visible:ring-3 disabled:opacity-50"
-            >
-              <StarIcon
-                aria-hidden
-                className={cn(
-                  "size-7 md:size-6",
-                  n <= stars ? "fill-rating text-rating" : "text-input",
-                )}
-              />
-            </button>
-          ))}
-        </div>
-      </div>
-      <Textarea
-        value={rating?.review ?? ""}
-        onChange={(e) => onChange({ review: e.target.value })}
-        disabled={disabled}
-        maxLength={500}
-        aria-label={`Ulasan untuk ${vendor.vendorName}`}
-        placeholder="Ceritakan singkat (opsional)"
-      />
-    </li>
   );
 }

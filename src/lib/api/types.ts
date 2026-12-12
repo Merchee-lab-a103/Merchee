@@ -398,6 +398,8 @@ export type VendorOrder = {
   vendorAccount: boolean;
   proofUrl: string | null;
   finalProofUrl?: string | null;
+  /** PIC sudah memberi ulasan untuk vendor ini (diisi saat atau setelah PO selesai). */
+  reviewed: boolean;
 };
 
 export type ArrivalInput = {

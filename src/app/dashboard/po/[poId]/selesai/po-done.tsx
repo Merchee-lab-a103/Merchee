@@ -12,6 +12,7 @@ import { LoadError } from "@/components/load-failed";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { VendorReviewPrompt } from "@/components/vendor-review";
 import { getDistribution, getFinance, getPo } from "@/lib/api/endpoints";
 import { useApi } from "@/lib/api/use-api";
 import { rupiah, shortDate } from "@/lib/format";
@@ -137,6 +138,7 @@ export function PoDone() {
             Buat PO baru dari yang ini
           </Button>
         </div>
+        <VendorReviewPrompt poId={poId} />
         <ExportReportDialog
           poId={poId}
           finance={finance}

@@ -74,7 +74,11 @@ export async function getVendorOrders(
 ) {
   const [orders, saved] = await Promise.all([
     getWorkflowOrders(tx, poId),
-    tx.vendorOrder.findMany({ where: { poId }, orderBy: { id: "asc" } }),
+    tx.vendorOrder.findMany({
+      where: { poId },
+      orderBy: { id: "asc" },
+      include: { review: { select: { id: true } } },
+    }),
   ]);
   // Jawaban vendor Merchee (terima/tolak) dan status bayarnya dari portal.
   const portals = saved.length
@@ -250,6 +254,8 @@ export async function getVendorOrders(
           vendorAccount: Boolean(group.vendorUserId),
           proofUrl: record?.dpProofUrl ?? null,
           finalProofUrl: record?.finalProofUrl ?? null,
+          /** PIC sudah memberi ulasan untuk vendor ini. */
+          reviewed: Boolean(record?.review),
         },
       };
     })
@@ -550,8 +556,8 @@ export const reviewable = (view: {
 }) => view.paymentScheme !== "ONLINE_STORE" && view.vendorStatus === "ACCEPTED";
 
 /**
- * Bintang dan ulasan singkat PIC untuk satu vendor, diisi sebelum PO diselesaikan.
- * Kirim ulang menimpa ulasan sebelumnya.
+ * Bintang dan ulasan singkat PIC untuk satu vendor, diisi saat PO diselesaikan atau
+ * sesudahnya. Kirim ulang menimpa ulasan sebelumnya.
  */
 export async function reviewVendor(
   poId: string,
@@ -574,8 +580,9 @@ export async function reviewVendor(
   return prisma.$transaction(async (tx) => {
     const po = await lockPo(tx, poId);
     if (!po) return missing();
-    if (po.status === "COMPLETED") return poCompleted();
-    if (po.status !== "CLOSED") return invalidStage();
+    // Saat menyelesaikan PO, atau nanti setelah Selesai kalau tadi dilewati.
+    if (po.status !== "CLOSED" && po.status !== "COMPLETED")
+      return invalidStage();
     const { result } = await getVendorOrders(tx, poId);
     const match = result.find(({ view }) => view.id === vendorOrderId);
     if (!match?.record) return missing();
