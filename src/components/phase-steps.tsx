@@ -113,12 +113,14 @@ export function PhaseSteps({
           <li
             key={label}
             className={cn(
-              "flex items-center",
+              "group/step flex items-center",
               compact ? "gap-1" : large ? "gap-2" : "gap-1.5",
+              // Fase yang di-hover naik ke atas, supaya pilnya menimpa tetangganya.
+              large && "relative focus-within:z-20 hover:z-20",
               !last && !large && "flex-1",
             )}
           >
-            <StepLink href={href} label={label}>
+            <StepLink href={href} label={label} large={large}>
               {active && !compact ? (
                 <span
                   className={cn(
@@ -145,8 +147,13 @@ export function PhaseSteps({
                   </span>
                 </span>
               ) : large ? (
-                // Uji coba: label tiap fase ikut tampil di desktop lebar.
-                <span className="flex items-center gap-2">
+                // Label fase lain muncul saat diarahkan kursor atau difokus, sebagai
+                // pil abu-abu yang melayang di atas tetangganya, jadi barisan tidak
+                // bergeser. Pil tidak menangkap kursor, jadi hover tetap mengikuti
+                // area asli tiap fase (titik + garisnya) dan pindah ke fase sebelah
+                // begitu kursor masuk ke areanya. Bingkai transparan menyamakan
+                // ukuran dengan pil aktif.
+                <span className="relative flex h-9.5 items-center rounded-full border border-transparent px-1.25">
                   <Dot
                     step={step}
                     state={done ? "done" : "todo"}
@@ -155,14 +162,23 @@ export function PhaseSteps({
                   />
                   <span
                     aria-hidden
-                    className={cn(
-                      "text-body-sm hidden whitespace-nowrap xl:inline",
-                      done
-                        ? "text-foreground font-bold"
-                        : "text-foreground-secondary font-semibold",
-                    )}
+                    className="border-input bg-card pointer-events-none invisible absolute -top-px -left-px z-10 flex h-9.5 origin-left scale-95 items-center gap-2 rounded-full border pr-4.25 pl-1.25 opacity-0 shadow-[0_4px_10px_rgb(11_27_63/0.08)] transition duration-150 ease-out group-focus-within/step:visible group-focus-within/step:scale-104 group-focus-within/step:opacity-100 group-hover/step:visible group-hover/step:scale-104 group-hover/step:opacity-100 motion-reduce:transition-none"
                   >
-                    {label}
+                    <Dot
+                      step={step}
+                      state={done ? "done" : "todo"}
+                      className={dot}
+                    />
+                    <span
+                      className={cn(
+                        "text-body-sm whitespace-nowrap",
+                        done
+                          ? "text-foreground font-bold"
+                          : "text-foreground-secondary font-semibold",
+                      )}
+                    >
+                      {label}
+                    </span>
                   </span>
                 </span>
               ) : (
@@ -198,10 +214,13 @@ export function PhaseSteps({
 function StepLink({
   href,
   label,
+  large,
   children,
 }: {
   href?: string;
   label: string;
+  /** Desktop sudah punya pil hover: tanpa tooltip bawaan dan tanpa efek pudar. */
+  large?: boolean;
   children: ReactNode;
 }) {
   if (!href) return children;
@@ -209,8 +228,11 @@ function StepLink({
     <Link
       href={href}
       aria-label={label}
-      title={label}
-      className="focus-visible:ring-ring rounded-full outline-none hover:opacity-80 focus-visible:ring-4"
+      title={large ? undefined : label}
+      className={cn(
+        "focus-visible:ring-ring rounded-full outline-none focus-visible:ring-4",
+        !large && "hover:opacity-80",
+      )}
     >
       {children}
     </Link>
