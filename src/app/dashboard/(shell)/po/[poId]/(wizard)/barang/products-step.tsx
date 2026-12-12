@@ -557,7 +557,7 @@ function ProductEditor({
             className="text-body-sm self-start"
             onClick={() => setNewVariant(true)}
           >
-            + Jenis varian lain
+            + Jenis varian
           </Button>
         )}
       </div>
@@ -830,7 +830,7 @@ function NewVariant({
             onAdd({ typeName: typeName.trim(), options: allOptions })
           }
         >
-          Tambah varian
+          Simpan varian
         </Button>
       </div>
     </fieldset>
