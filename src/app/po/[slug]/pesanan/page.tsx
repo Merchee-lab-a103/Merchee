@@ -15,6 +15,7 @@ import { rupiah, shortDateTime, waLink } from "@/lib/format";
 import { hasPaymentDeadlinePassed } from "@/lib/payment-proof";
 import { checkWhatsapp } from "@/lib/po-rules";
 import { cn } from "@/lib/utils";
+import { buyerProduction } from "@/lib/vendor-portal-link";
 
 import {
   BuyerBrand,
@@ -127,6 +128,19 @@ export default async function BuyerOrderPage({
   const whatsapp =
     hrWhatsapp && !checkWhatsapp(hrWhatsapp) ? waLink(hrWhatsapp) : null;
   const { claimedAt } = order;
+  // Tahap dari portal vendor Merchee; vendor manual hanya punya perkiraan PIC.
+  const production =
+    order.status === "IN_PRODUCTION"
+      ? await buyerProduction(order.id, order.po.id)
+      : null;
+  const arrival = production
+    ? new Date(`${production.dueDate}T00:00:00+07:00`)
+    : order.estimatedArrivalDate;
+  const stageText = production
+    ? production.stage
+      ? `${production.stage} · tahap ${production.step} dari ${production.total}`
+      : "Menunggu vendor mulai mengerjakan"
+    : null;
   const deadline = order.po.orderDeadline;
   const deadlinePassed = hasPaymentDeadlinePassed(deadline);
   const sizeDeadline = order.po.sizeChangeDeadline;
@@ -228,6 +242,25 @@ export default async function BuyerOrderPage({
               >
                 Unggah ulang bukti
               </Button>
+            </Card>
+          )}
+          {order.status === "IN_PRODUCTION" && (
+            <Card className="gap-1.5 p-4">
+              <p className="font-extrabold">
+                {stageText ?? "Pesananmu sedang dibuat vendor"}
+              </p>
+              <p className="text-foreground-secondary">
+                {arrival ? (
+                  <>
+                    Perkiraan sampai ke panitia{" "}
+                    <time dateTime={arrival.toISOString()}>
+                      {scheduleDate.format(arrival)}
+                    </time>
+                  </>
+                ) : (
+                  "Perkiraan sampai ke panitia belum tersedia."
+                )}
+              </p>
             </Card>
           )}
           {(order.status === "READY_FOR_PICKUP" ||
@@ -358,13 +391,14 @@ export default async function BuyerOrderPage({
                     )}
                     {active && status === "IN_PRODUCTION" && (
                       <p className="text-caption text-muted-foreground">
-                        {order.estimatedArrivalDate ? (
+                        {stageText && (
+                          <span className="block">{stageText}</span>
+                        )}
+                        {arrival ? (
                           <>
                             Perkiraan sampai ke panitia{" "}
-                            <time
-                              dateTime={order.estimatedArrivalDate.toISOString()}
-                            >
-                              {scheduleDate.format(order.estimatedArrivalDate)}
+                            <time dateTime={arrival.toISOString()}>
+                              {scheduleDate.format(arrival)}
                             </time>
                           </>
                         ) : (
