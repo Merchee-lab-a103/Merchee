@@ -50,7 +50,7 @@ export function poPhase({ status, currentStep }: Omit<PoStage, "id">) {
  * dibuka hanya baca), lalu sisanya terbuka per kelompok:
  * - Dibuka: 1–2.
  * - Ditutup: 3 Rekap + 4 Bayar vendor bersamaan;
- *   5 Produksi setelah semua vendor terkirim (BE: `currentStep` ≥ 4);
+ *   5 Produksi setelah semua vendor dibayar (BE: `currentStep` ≥ 4);
  *   6 Pembagian + 7 Keuangan setelah barang ditandai datang (BE: `currentStep` ≥ 5).
  * - Selesai: semua, hanya baca.
  */
@@ -83,11 +83,13 @@ export function PhaseSteps({
   large?: boolean;
   className?: string;
 }) {
-  // Sampai mana PO berjalan; PO selesai berarti semua fase beres.
+  // Sampai mana PO berjalan; PO selesai berarti semua fase beres. Fase sebelum
+  // halaman yang dibuka juga dianggap beres, mis. Rekap saat di Bayar vendor
+  // (keduanya terbuka bersamaan dan Rekap tidak punya langkah penyelesaian).
   const reached = po
     ? po.status === "COMPLETED"
       ? phases.length + 1
-      : poPhase(po)
+      : Math.max(poPhase(po), current)
     : current;
   return (
     <ol
@@ -137,6 +139,27 @@ export function PhaseSteps({
                       large
                         ? "text-body-sm font-bold"
                         : "text-label font-extrabold",
+                    )}
+                  >
+                    {label}
+                  </span>
+                </span>
+              ) : large ? (
+                // Uji coba: label tiap fase ikut tampil di desktop lebar.
+                <span className="flex items-center gap-2">
+                  <Dot
+                    step={step}
+                    state={done ? "done" : "todo"}
+                    label={label}
+                    className={dot}
+                  />
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "text-body-sm hidden whitespace-nowrap xl:inline",
+                      done
+                        ? "text-foreground font-bold"
+                        : "text-foreground-secondary font-semibold",
                     )}
                   >
                     {label}
