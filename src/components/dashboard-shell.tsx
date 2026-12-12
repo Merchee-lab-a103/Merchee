@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  Suspense,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -13,8 +8,6 @@ import {
   LogOutIcon,
   MenuIcon,
   PackageIcon,
-  PanelLeftCloseIcon,
-  PanelLeftOpenIcon,
   SettingsIcon,
   StoreIcon,
   XIcon,
@@ -35,61 +28,18 @@ const menu = [
   { label: "Pengaturan", icon: SettingsIcon },
 ] as const;
 
-// Status sidebar kecil (ikon saja) disimpan di localStorage.
-const COLLAPSED_KEY = "merchee:sidebar-collapsed";
-
-function subscribeCollapsed(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  return () => window.removeEventListener("storage", onChange);
-}
-
-function useCollapsed() {
-  const collapsed = useSyncExternalStore(
-    subscribeCollapsed,
-    () => localStorage.getItem(COLLAPSED_KEY) === "1",
-    () => false,
-  );
-  function toggle() {
-    localStorage.setItem(COLLAPSED_KEY, collapsed ? "0" : "1");
-    // Event "storage" tidak jalan di tab yang sama, jadi dikirim manual.
-    window.dispatchEvent(new StorageEvent("storage"));
-  }
-  return [collapsed, toggle] as const;
-}
-
 /** Kerangka halaman PIC: sidebar di desktop, header + menu kiri atas di HP. */
 export function DashboardShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [collapsed, toggleCollapsed] = useCollapsed();
 
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
-      <aside
-        className={cn(
-          "bg-card sticky top-0 hidden h-dvh shrink-0 flex-col gap-7 border-r py-6 md:flex",
-          collapsed ? "w-19 items-center px-3" : "w-61 px-4",
-        )}
-      >
-        <div
-          className={cn(
-            "flex items-center justify-between gap-2",
-            collapsed ? "flex-col" : "pl-2",
-          )}
-        >
-          <Brand iconOnly={collapsed} />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={collapsed ? "Lebarkan menu" : "Kecilkan menu"}
-            title={collapsed ? "Lebarkan menu" : "Kecilkan menu"}
-            className="text-foreground-secondary rounded-md"
-            onClick={toggleCollapsed}
-          >
-            {collapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
-          </Button>
+      <aside className="bg-card sticky top-0 hidden h-dvh w-61 shrink-0 flex-col gap-7 border-r px-4 py-6 md:flex">
+        <div className="px-2">
+          <Brand />
         </div>
-        <Nav iconOnly={collapsed} />
-        <Account iconOnly={collapsed} className="mt-auto" />
+        <Nav />
+        <Account className="mt-auto" />
       </aside>
 
       <header className="bg-card sticky top-0 z-40 flex items-center gap-2.5 border-b px-4 py-2.5 md:hidden">
@@ -138,11 +88,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
 function Brand({
   size = "md",
-  iconOnly = false,
   className,
 }: {
   size?: "sm" | "md";
-  iconOnly?: boolean;
   className?: string;
 }) {
   const px = size === "sm" ? 28 : 32;
@@ -159,7 +107,6 @@ function Brand({
         className={cn(
           "font-extrabold tracking-[-0.02em]",
           size === "sm" ? "text-[18px]" : "text-[21px]",
-          iconOnly && "sr-only",
         )}
       >
         Merchee
@@ -170,7 +117,6 @@ function Brand({
 
 type NavProps = {
   mobile?: boolean;
-  iconOnly?: boolean;
   onNavigate?: () => void;
 };
 
@@ -190,7 +136,6 @@ function CurrentNav(props: NavProps) {
 
 function NavList({
   mobile = false,
-  iconOnly = false,
   onNavigate,
   pathname,
 }: NavProps & { pathname: string }) {
@@ -206,23 +151,16 @@ function NavList({
         const className = cn(
           "flex items-center gap-2.5 rounded-md px-3 py-[11px] text-body-sm font-semibold text-foreground-secondary",
           mobile && "rounded-[14px] px-3.5 py-3 text-body-lg text-foreground",
-          iconOnly && "size-11 justify-center p-0",
         );
         const content = (
           <>
             {!mobile && <item.icon className="size-4.5" />}
-            <span className={cn(iconOnly && "sr-only")}>{item.label}</span>
+            <span>{item.label}</span>
           </>
         );
-        const title = iconOnly ? item.label : undefined;
         if (!("href" in item))
           return (
-            <span
-              key={item.label}
-              aria-disabled
-              title={title}
-              className={className}
-            >
+            <span key={item.label} aria-disabled className={className}>
               {content}
             </span>
           );
@@ -234,10 +172,11 @@ function NavList({
             href={item.href}
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
-            title={title}
             className={cn(
               className,
-              active && "bg-accent text-accent-foreground font-bold",
+              active
+                ? "bg-accent text-accent-foreground font-bold"
+                : "hover:bg-muted",
               active && mobile && "font-extrabold",
             )}
           >
@@ -256,18 +195,14 @@ function initialOf(name: string | undefined) {
 function Avatar({
   size = "sm",
   className,
-  "aria-label": label,
 }: {
   size?: "sm" | "md";
   className?: string;
-  "aria-label"?: string;
 }) {
   const { data: me } = useMe();
   return (
     <span
-      aria-hidden={!label}
-      aria-label={label}
-      title={label}
+      aria-hidden
       className={cn(
         "text-accent-foreground flex shrink-0 items-center justify-center rounded-full bg-[#c9d8ff] font-extrabold",
         size === "sm" ? "text-body-sm size-9" : "text-body-lg size-10",
@@ -281,11 +216,9 @@ function Avatar({
 
 function Account({
   mobile = false,
-  iconOnly = false,
   className,
 }: {
   mobile?: boolean;
-  iconOnly?: boolean;
   className?: string;
 }) {
   const router = useRouter();
@@ -309,14 +242,6 @@ function Account({
       <LogOutIcon className="size-4.5" />
     </Button>
   );
-
-  if (iconOnly)
-    return (
-      <div className={cn("flex flex-col items-center gap-2", className)}>
-        <Avatar aria-label={me.name} />
-        {logoutButton}
-      </div>
-    );
 
   return (
     <div
