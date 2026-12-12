@@ -28,6 +28,7 @@ import { ArrivalDialog } from "./arrival-dialog";
 import {
   chatLink,
   progressLabel,
+  ProofLink,
   VendorProgressCard,
   type ProductionVendor,
 } from "./vendor-progress";
@@ -456,16 +457,7 @@ function StoreCard({
         <span className="text-primary text-body-sm font-bold">
           {store.paymentStatus === "PAID" ? "✓ Lunas" : "Belum dibayar"}
         </span>
-        {store.proofUrl && (
-          <a
-            href={store.proofUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="text-primary text-body-sm font-bold hover:underline"
-          >
-            Lihat bukti
-          </a>
-        )}
+        <ProofLink url={store.proofUrl} alt={`Struk ${store.vendorName}`} />
       </div>
     </article>
   );

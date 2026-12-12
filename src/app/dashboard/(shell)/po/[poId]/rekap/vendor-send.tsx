@@ -57,7 +57,6 @@ export function VendorSend({
     null,
   );
   const vendors = orders.filter((v) => v.paymentScheme !== "ONLINE_STORE");
-  const stores = orders.length - vendors.length;
   if (!vendors.length) return null;
 
   async function send(vo: VendorOrder) {
@@ -69,7 +68,7 @@ export function VendorSend({
       if (!vo.vendorAccount) downloadUrl(vendorSpecUrl(po.id, vo.id));
       setSent({ vo, at: result.sentAt });
       onChange();
-      // Status pembeli bisa naik ke "Dikirim ke vendor".
+      // Status pembeli bisa naik ke "Dipesan ke vendor".
       reload();
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return;
@@ -85,10 +84,6 @@ export function VendorSend({
     <section className="flex flex-col gap-2.5">
       <div>
         <h2 className="text-h6">Kirim ke vendor</h2>
-        <p className="text-label text-foreground-secondary">
-          Bayar vendor terbuka setelah vendor menerima pesanannya.
-          {stores > 0 && ` Toko online (${stores}) dibeli di Bayar vendor.`}
-        </p>
       </div>
       <div className="flex flex-col gap-3 md:grid md:grid-cols-2 md:items-start xl:grid-cols-1">
         {vendors.map((vo) => (
@@ -184,8 +179,8 @@ function VendorCard({
         </>
       ) : vo.vendorStatus === "WAITING" ? (
         <p className="text-caption text-foreground-secondary">
-          Dikirim {vo.sentAt && shortDateTime(vo.sentAt)}. Menunggu{" "}
-          {vo.vendorName} menerima pesanan.
+          Dikirim {vo.sentAt && shortDateTime(vo.sentAt)}. <br />
+          Menunggu {vo.vendorName} menerima pesanan.
         </p>
       ) : vo.vendorStatus === "REJECTED" ? (
         <>
@@ -281,8 +276,9 @@ function SentResult({
         </dl>
         <p className="text-label text-foreground-secondary">
           {vo.vendorAccount
-            ? `Pesanan, rincian ukuran, dan file desain sudah masuk ke akun ${vo.vendorName} di Merchee. Setelah diterima, bayar ${payment}-nya di Bayar vendor.`
-            : `Kirim file rincian ukuran yang baru terunduh ke ${vo.vendorName} lewat chat. Setelah sepakat, bayar ${payment}-nya di Bayar vendor.`}
+            ? "Setelah pesanan diterima"
+            : `Kirim file rincian ukuran yang baru terunduh ke ${vo.vendorName} lewat chat. Setelah sepakat`}
+          , bayar {payment}-nya di <b>Bayar vendor</b>.
         </p>
         <ol className="bg-card flex flex-col gap-3 rounded-xl border p-3.5 md:border-0 md:p-0">
           <li className="flex gap-3">

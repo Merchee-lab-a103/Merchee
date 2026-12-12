@@ -30,7 +30,7 @@ const timeline = [
   ["UNPAID", "Belum bayar"],
   ["PENDING_VERIFICATION", "Menunggu verifikasi"],
   ["PAID", "Lunas"],
-  ["SENT_TO_VENDOR", "Dikirim ke vendor"],
+  ["SENT_TO_VENDOR", "Dipesan ke vendor"],
   ["IN_PRODUCTION", "Diproduksi"],
   ["READY_FOR_PICKUP", "Siap diambil"],
   ["PICKED_UP", "Sudah diambil"],

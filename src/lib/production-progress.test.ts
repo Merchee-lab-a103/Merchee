@@ -25,7 +25,7 @@ test("tahap memakai tanggal dari riwayat portal", () => {
       ["Pesanan diterima", "2026-11-20"],
       ["DP dikonfirmasi", "2026-11-21"],
       ["Bahan", "2026-11-24"],
-      ["Jahit & sablon", "2026-11-26"],
+      ["Produksi", "2026-11-26"],
     ]),
   );
   assert.equal(p.current, 2);

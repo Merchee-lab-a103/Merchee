@@ -35,8 +35,8 @@ const stamp = (value: string | Date) =>
 
 const nextActions: Record<string, string> = {
   RECEIVED: "Mulai siapkan bahan →",
-  MATERIALS: "Bahan siap, lanjut Jahit & sablon →",
-  SEWING: "Jahit & sablon selesai, lanjut QC →",
+  MATERIALS: "Bahan siap, lanjut  Produksi →",
+  SEWING: "Produksi selesai, lanjut QC →",
   QC: "QC lolos, tandai Dikirim →",
 };
 

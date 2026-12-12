@@ -1,14 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { CheckIcon, UploadIcon } from "lucide-react";
+import { useState } from "react";
+import { CheckIcon } from "lucide-react";
 
+import { ImageViewer } from "@/components/image-viewer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { FieldError } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/client";
-import { payVendor, uploadFile } from "@/lib/api/endpoints";
+import { payVendor } from "@/lib/api/endpoints";
 import type { Production } from "@/lib/api/types";
 import { copyText } from "@/lib/copy-text";
 import { rupiah, shortDate, shortDateTime, waLink } from "@/lib/format";
@@ -16,11 +16,7 @@ import type { PaymentState, VendorProgress } from "@/lib/production-progress";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 
-import {
-  PROOF_INVALID,
-  PROOF_TOO_LARGE,
-  proofFileProblem,
-} from "../bayar-vendor/vendor-panel";
+import { ProofPicker } from "../bayar-vendor/vendor-panel";
 
 export type ProductionVendor = Production["vendorOrders"][number];
 
@@ -69,7 +65,7 @@ export function VendorProgressCard({
           </p>
         )}
       </div>
-      <dl className="text-body-sm grid max-w-80 grid-cols-[1fr_auto] gap-x-6 gap-y-1.5">
+      <dl className="text-body-sm grid w-fit max-w-full grid-cols-[auto_auto] gap-x-6 gap-y-1.5">
         {vendor.items.map((item) => (
           <div key={item.productName} className="contents">
             <dt className="text-foreground-secondary">{item.productName}</dt>
@@ -157,7 +153,10 @@ export function VendorProgressCard({
                 {paymentText[progress?.dp.status ?? "PENDING"]}
               </Badge>
             )}
-            <ProofLink url={vendor.proofUrl} />
+            <ProofLink
+              url={vendor.proofUrl}
+              alt={`Bukti bayar ${vendor.vendorName}`}
+            />
           </div>
           <VendorNote payment={progress?.dp} />
         </div>
@@ -172,21 +171,24 @@ function StageTrack({ progress }: { progress: VendorProgress }) {
   const since = stages[current]?.at;
   return (
     <div className="flex flex-col gap-2.5">
+      {/* Garis jadi item sendiri supaya semua sama panjang, apa pun lebar pil aktifnya. */}
       <ol className="hidden items-center md:flex" aria-label="Tahap produksi">
-        {stages.map((stage, i) => (
+        {stages.map((stage, i) => [
+          i > 0 && (
+            <li
+              key={`${stage.label}-line`}
+              aria-hidden
+              className={cn(
+                "mx-2 h-0.5 flex-1",
+                i <= current ? "bg-foreground" : "bg-border",
+              )}
+            />
+          ),
           <li
             key={stage.label}
-            className={cn("flex items-center", i > 0 && "flex-1")}
+            className="flex shrink-0 items-center"
             aria-current={i === current ? "step" : undefined}
           >
-            {i > 0 && (
-              <span
-                className={cn(
-                  "mx-2 h-0.5 flex-1",
-                  i <= current ? "bg-foreground" : "bg-border",
-                )}
-              />
-            )}
             {i < current || progress.state === "DONE" ? (
               <span
                 title={`${stage.label}${stage.at ? ` · ${shortDate(stage.at)}` : ""}`}
@@ -209,8 +211,8 @@ function StageTrack({ progress }: { progress: VendorProgress }) {
                 {i + 1}
               </span>
             )}
-          </li>
-        ))}
+          </li>,
+        ])}
       </ol>
       <p className="text-caption text-foreground-secondary hidden md:block">
         {current < 0
@@ -276,14 +278,25 @@ function StageTrack({ progress }: { progress: VendorProgress }) {
   );
 }
 
-function ProofLink({
+/**
+ * Bukti dibuka sebagai pop-up (seperti "Lihat bukti" di Pesanan). URL unggahan tidak
+ * berekstensi, jadi PDF baru ketahuan di pop-up; hanya URL lama berakhiran .pdf
+ * yang langsung dibuka di tab baru.
+ */
+export function ProofLink({
   url,
+  alt,
   label = "Lihat bukti",
 }: {
   url: string | null | undefined;
+  alt: string;
   label?: string;
 }) {
   if (!url) return null;
+  if (!/\.pdf$/i.test(url))
+    return (
+      <ImageViewer src={url} alt={alt} label={label} className="self-start" />
+    );
   return (
     <a
       href={url}
@@ -340,7 +353,7 @@ function DpBox({ vendor }: { vendor: ProductionVendor }) {
             : paymentText[dp.status]}
       </p>
       <VendorNote payment={dp} />
-      <ProofLink url={vendor.proofUrl} />
+      <ProofLink url={vendor.proofUrl} alt={`Bukti DP ${vendor.vendorName}`} />
     </div>
   );
 }
@@ -358,9 +371,11 @@ function FinalBox({
   readOnly: boolean;
   onPaid: () => void;
 }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Bukti yang sudah diunggah tapi belum dikirim; bisa diganti dulu.
+  const [proof, setProof] = useState<{ url: string; name: string } | null>(
+    null,
+  );
+  const [sending, setSending] = useState(false);
   const final = vendor.progress?.final;
   const paid = final
     ? final.status === "CONFIRMED"
@@ -372,14 +387,12 @@ function FinalBox({
     vendor.progress?.state !== "REJECTED" &&
     (!final || final.status === "UNPAID" || final.status === "NOT_RECEIVED");
 
-  async function upload(file: File) {
-    const problem = proofFileProblem(file);
-    setError(problem);
-    if (problem) return;
-    setUploading(true);
+  async function send() {
+    if (!proof || sending) return;
+    setSending(true);
     try {
-      const f = await uploadFile(file, poId, "VENDOR_PROOF");
-      await payVendor(poId, vendor.id, f.fileUrl);
+      await payVendor(poId, vendor.id, proof.url);
+      setProof(null);
       toast.add({
         title: vendor.progress
           ? `Bukti pelunasan terkirim ke ${vendor.vendorName}`
@@ -389,45 +402,46 @@ function FinalBox({
       onPaid();
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return;
-      if (e instanceof ApiError && e.code === "FILE_TOO_LARGE")
-        setError(PROOF_TOO_LARGE);
-      else if (e instanceof ApiError && e.code === "INVALID_FILE")
-        setError(PROOF_INVALID);
-      else if (e instanceof ApiError && e.status === 409) {
+      if (e instanceof ApiError && e.status === 409) {
         toast.add({ title: e.message, type: "error" });
         onPaid();
-      } else toastSaveFailed(() => upload(file));
+      } else toastSaveFailed(send);
     } finally {
-      setUploading(false);
+      setSending(false);
     }
   }
 
   const account = vendor.bankAccount;
   return (
     <div className="flex flex-col gap-3 rounded-lg border p-4">
-      <div className="flex items-start justify-between gap-3">
+      {/* Badge panjang turun ke baris bawah, bukan keluar kartu. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div>
           <p className="text-caption text-foreground-secondary">Pelunasan</p>
           <p className="text-h5 md:text-h4">
             {rupiah(vendor.totalCost - vendor.payNowAmount)}
           </p>
+          {/* Sudah lunas: teks seperti kotak DP, bukan badge. */}
+          {paid && (
+            <p className="text-label text-primary mt-1 font-bold">
+              {`✓ ${final ? "Dikonfirmasi" : "Lunas"}${final?.at ? ` ${shortDate(final.at)}` : ""}`}
+            </p>
+          )}
         </div>
-        <Badge
-          variant={
-            paid
-              ? "info"
-              : final?.status === "PENDING"
+        {!paid && (
+          <Badge
+            variant={
+              final?.status === "PENDING"
                 ? "warning"
                 : final?.status === "NOT_RECEIVED"
                   ? "destructive"
                   : "outline"
-          }
-          className="h-auto min-h-6 text-center whitespace-normal"
-        >
-          {paid
-            ? `✓ ${final ? "Dikonfirmasi" : "Lunas"}${final?.at ? ` ${shortDate(final.at)}` : ""}`
-            : paymentText[final?.status ?? "UNPAID"]}
-        </Badge>
+            }
+            className="h-auto min-h-6 text-center whitespace-normal"
+          >
+            {paymentText[final?.status ?? "UNPAID"]}
+          </Badge>
+        )}
       </div>
       <VendorNote payment={final} />
       {account && !paid && (
@@ -456,34 +470,34 @@ function FinalBox({
           </p>
         ) : (
           <>
-            <input
-              ref={input}
-              type="file"
-              accept="image/jpeg,image/png,application/pdf"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (file) upload(file);
-              }}
-            />
-            <Button
-              variant="dashed"
-              disabled={uploading}
-              onClick={() => input.current?.click()}
-              className="text-primary"
-            >
-              <UploadIcon />
-              {uploading
-                ? "Mengunggah…"
-                : final?.status === "NOT_RECEIVED"
+            <ProofPicker
+              poId={poId}
+              proofUrl={proof?.url}
+              proofName={proof?.name}
+              alt={`Bukti pelunasan ${vendor.vendorName}`}
+              label={
+                final?.status === "NOT_RECEIVED"
                   ? "Upload ulang bukti pelunasan"
-                  : "Upload bukti pelunasan"}
-            </Button>
-            {error && <FieldError>{error}</FieldError>}
+                  : "Upload bukti pelunasan"
+              }
+              onUploaded={(url, name) => setProof({ url, name })}
+            />
+            {proof && (
+              <Button disabled={sending} onClick={send}>
+                {sending
+                  ? "Mengirim…"
+                  : vendor.progress
+                    ? "Kirim bukti pelunasan"
+                    : "Catat pelunasan"}
+              </Button>
+            )}
           </>
         ))}
-      <ProofLink url={vendor.finalProofUrl} label="Lihat bukti pelunasan" />
+      <ProofLink
+        url={vendor.finalProofUrl}
+        alt={`Bukti pelunasan ${vendor.vendorName}`}
+        label="Lihat bukti pelunasan"
+      />
     </div>
   );
 }

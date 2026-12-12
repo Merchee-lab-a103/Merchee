@@ -552,11 +552,45 @@ function ProofUpload({
   className?: string;
 }) {
   const { po } = usePo();
+  return (
+    <ProofPicker
+      poId={po.id}
+      proofUrl={withDraft(vo, draft).proofUrl}
+      proofName={draft?.proofName}
+      alt={`Bukti bayar ${vo.vendorName}`}
+      label={label}
+      onUploaded={(proofUrl, proofName) =>
+        onDraft(vo.id, { proofUrl, proofName })
+      }
+      className={className}
+    />
+  );
+}
+
+/**
+ * Pilih bukti bayar: diunggah dulu, lalu tampil pratinjau (gambar bisa diperbesar)
+ * dan bisa diganti sebelum dikirim. Dipakai di Bayar vendor dan pelunasan Produksi.
+ */
+export function ProofPicker({
+  poId,
+  proofUrl,
+  proofName,
+  alt,
+  label,
+  onUploaded,
+  className,
+}: {
+  poId: string;
+  proofUrl: string | null | undefined;
+  proofName?: string | null;
+  alt: string;
+  label: string;
+  onUploaded: (proofUrl: string, proofName: string) => void;
+  className?: string;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const proofUrl = withDraft(vo, draft).proofUrl;
-  const alt = `Bukti bayar ${vo.vendorName}`;
 
   async function upload(file: File) {
     // Dicek dulu di sini supaya berkas yang pasti ditolak BE tidak sempat dikirim.
@@ -565,8 +599,8 @@ function ProofUpload({
     if (problem) return;
     setUploading(true);
     try {
-      const f = await uploadFile(file, po.id, "VENDOR_PROOF");
-      onDraft(vo.id, { proofUrl: f.fileUrl, proofName: f.fileName });
+      const f = await uploadFile(file, poId, "VENDOR_PROOF");
+      onUploaded(f.fileUrl, f.fileName);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return;
       if (e instanceof ApiError && e.code === "FILE_TOO_LARGE")
@@ -594,7 +628,7 @@ function ProofUpload({
       />
       {proofUrl ? (
         <div className="bg-muted flex min-w-0 flex-col gap-2 rounded-lg border p-2">
-          {isImageFile(draft?.proofName ?? proofUrl) && (
+          {isImageFile(proofName ?? proofUrl) && (
             <span className="bg-card relative block h-40 overflow-hidden rounded-md border">
               <Image
                 src={proofUrl}
@@ -607,7 +641,7 @@ function ProofUpload({
             </span>
           )}
           <div className="flex items-center gap-2.5">
-            {!isImageFile(draft?.proofName ?? proofUrl) && (
+            {!isImageFile(proofName ?? proofUrl) && (
               <span className="bg-card text-caption flex size-10 shrink-0 items-center justify-center rounded-md border font-extrabold">
                 PDF
               </span>
@@ -617,7 +651,7 @@ function ProofUpload({
               strokeWidth={3}
             />
             <span className="text-body-sm min-w-0 flex-1 truncate font-bold">
-              {draft?.proofName ?? "Bukti diunggah"}
+              {proofName ?? "Bukti diunggah"}
             </span>
             <Button
               variant="outline"

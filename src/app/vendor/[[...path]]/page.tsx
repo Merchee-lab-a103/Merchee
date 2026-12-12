@@ -10,6 +10,7 @@ import { ProfileForm } from "@/modules/vendor/profile";
 import { QuoteDetail } from "@/modules/vendor/quote";
 import {
   displayDate,
+  displayLongDate,
   stateLabel,
   type Item,
   type ProductRule,
@@ -230,11 +231,18 @@ export default async function VendorPage({
                         (sum, item) => sum + item.qty,
                         0,
                       )}{" "}
-                      pcs · Sampai sebelum {displayDate(row.dueDate)}
+                      pcs · Sampai sebelum {displayLongDate(row.dueDate)}
                     </p>
                   </div>
                   <div className="flex items-center gap-2.5">
-                    <Badge variant={row.state === "NEW" ? "warning" : "info"}>
+                    {/* Kuning = perlu dijawab vendor (pesanan/permintaan baru). */}
+                    <Badge
+                      variant={
+                        row.state === "NEW" || row.state === "OPEN"
+                          ? "warning"
+                          : "info"
+                      }
+                    >
                       {stateLabel(row.state)}
                     </Badge>
                     <ChevronRightIcon className="size-4" aria-hidden="true" />

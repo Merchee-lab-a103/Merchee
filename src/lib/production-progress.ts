@@ -28,7 +28,7 @@ export type PaymentState = {
 export type VendorProgress = {
   state: string;
   dueDate: string;
-  /** Diterima, Bahan, Jahit & sablon, QC, Dikirim beserta tanggal tercapainya. */
+  /** Diterima, Bahan, Produksi, QC, Dikirim beserta tanggal tercapainya. */
   stages: { label: string; at: string | null }[];
   /** Indeks tahap sekarang; -1 = belum diterima vendor. */
   current: number;
