@@ -11,6 +11,7 @@ import {
 import { lockPo, poCompleted } from "@/lib/po-lifecycle";
 import { requireSameOrigin } from "@/lib/po-workflow";
 import { prisma } from "@/lib/prisma";
+import { copyAsset, rejectedOrderIds } from "@/lib/vendor-portal-link";
 import { jakartaDay, validDate, type Item } from "@/modules/vendor/model";
 
 /** Minta penawaran barang PO ke satu vendor portal; muncul di menu Penawaran vendor. */
@@ -40,12 +41,24 @@ export async function POST(
     const locked = await lockPo(tx, poId);
     if (!locked) return fail("PO tidak ditemukan.", 404, "NOT_FOUND");
     if (locked.status === "COMPLETED") return poCompleted();
-    // Vendor per barang hanya bisa diganti selama PO masih draf.
-    if (locked.status !== "DRAFT") return poNotEditable();
+    // Vendor per barang hanya bisa diganti selama PO masih draf, atau setelah
+    // ditutup kalau vendor lamanya menolak pesanan.
+    if (
+      locked.status !== "DRAFT" &&
+      !(
+        locked.status === "CLOSED" &&
+        (await rejectedOrderIds(tx, poId, productId)).length
+      )
+    )
+      return poNotEditable();
     const [product, vendor] = await Promise.all([
       tx.product.findFirst({
         where: { id: productId, poId },
-        select: { name: true, variants: { select: { options: true } } },
+        select: {
+          name: true,
+          designFileUrl: true,
+          variants: { select: { options: true } },
+        },
       }),
       tx.portalVendorProfile.findUnique({
         where: { userId: vendorId },
@@ -62,7 +75,8 @@ export async function POST(
       select: { id: true, state: true, offer: true },
     });
     if (active) return ok(active);
-    // shortcut: file desain belum ikut terkirim karena portal vendor menyimpan aset sendiri; sambungkan saat penawaran butuh desain.
+    // File desain ikut, supaya vendor bisa menghitung harga sablonnya.
+    const designKey = await copyAsset(tx, product.designFileUrl);
     const items: Item[] = [
       {
         name: product.name,
@@ -70,6 +84,7 @@ export async function POST(
           product.variants.map((v) => v.options.join("/")).join(" · ") ||
           "Tanpa varian",
         qty: quantity,
+        ...(designKey && { designKey }),
       },
     ];
     const quote = await tx.portalVendorQuote.create({

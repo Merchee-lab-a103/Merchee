@@ -67,7 +67,9 @@ export function VendorDirectoryPage() {
       <LoadError error={error} title="Vendor gagal dimuat" onRetry={reload} />
     );
   if (!data) return <DirectorySkeleton />;
-  return <Directory key={key} data={data} reload={reload} />;
+  // Dari Rekap (vendor menolak): jumlah pesanan sudah pasti, jadi langsung terisi.
+  const ordered = Number(params.get("jumlah")) || null;
+  return <Directory key={key} data={data} reload={reload} ordered={ordered} />;
 }
 
 export function DirectorySkeleton() {
@@ -88,9 +90,11 @@ export function DirectorySkeleton() {
 function Directory({
   data,
   reload,
+  ordered,
 }: {
   data: VendorDirectory;
   reload: () => void;
+  ordered: number | null;
 }) {
   const { context, vendors } = data;
   const names = itemNames(vendors);
@@ -100,7 +104,7 @@ function Directory({
   );
   const [query, setQuery] = useState("");
   // Belum ada pesanan selama PO draf, jadi jumlah diisi perkiraan oleh PIC.
-  const [quantity, setQuantity] = useState<number | null>(null);
+  const [quantity, setQuantity] = useState<number | null>(ordered);
   const [before, setBefore] = useState(() =>
     context?.distributionDate
       ? shiftDate(
@@ -122,10 +126,13 @@ function Directory({
     sort,
     today,
   });
-  // Vendor per barang hanya bisa diganti selama PO draf, sama dengan langkah Vendor.
-  const editable = context?.poStatus === "DRAFT";
+  // Vendor per barang hanya bisa diganti selama PO draf, sama dengan langkah Vendor,
+  // atau setelah ditutup kalau vendor lamanya menolak (kembali ke Rekap).
+  const rejected = Boolean(context?.vendorRejected);
+  const editable = context?.poStatus === "DRAFT" || rejected;
   const canRequest = Boolean(quantity && before > today);
-  const back = context && `/dashboard/po/${context.poId}/vendor`;
+  const back =
+    context && `/dashboard/po/${context.poId}/${rejected ? "rekap" : "vendor"}`;
 
   async function run(
     row: VendorRow,
@@ -165,8 +172,16 @@ function Directory({
     const state = row.request?.state;
     if (state === "OPEN" || state === "REJECTED")
       return (
-        <span className="text-body-sm text-muted-foreground">
+        <span className="text-body-sm text-muted-foreground flex max-w-60 flex-col">
           {state === "OPEN" ? "Menunggu penawaran" : "Penawaran ditolak"}
+          {state === "REJECTED" && row.request?.rejectReason && (
+            <span
+              title={row.request.rejectReason}
+              className="text-label line-clamp-2 wrap-break-word"
+            >
+              Alasan: {row.request.rejectReason}
+            </span>
+          )}
         </span>
       );
     const size = mobile ? "default" : "sm";
@@ -268,7 +283,7 @@ function Directory({
                 ← {context.poTitle}
               </Link>
               <p className="text-label text-foreground-secondary hidden font-semibold md:block">
-                {context.poTitle} / Vendor
+                {context.poTitle} / {rejected ? "Rekap" : "Vendor"}
               </p>
             </>
           )}
@@ -291,6 +306,13 @@ function Directory({
           </Button>
         )}
       </header>
+
+      {rejected && (
+        <p className="bg-warning-tint text-warning text-body-sm rounded-xl p-4 font-bold">
+          Vendor sebelumnya menolak pesanan barang ini. Pilih vendor lain, lalu
+          kirim ulang pesanannya dari halaman Rekap.
+        </p>
+      )}
 
       <InputGroup className="h-12 rounded-full md:h-14">
         <InputGroupAddon className="pl-4">

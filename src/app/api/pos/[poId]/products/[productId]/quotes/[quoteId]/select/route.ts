@@ -6,6 +6,8 @@ import { poNotEditable } from "@/lib/po-api";
 import { lockPo, poCompleted } from "@/lib/po-lifecycle";
 import { requireSameOrigin } from "@/lib/po-workflow";
 import { prisma } from "@/lib/prisma";
+import { dropRejected } from "@/lib/vendor-orders";
+import { rejectedOrderIds } from "@/lib/vendor-portal-link";
 import type { Item, Offer } from "@/modules/vendor/model";
 
 /** Pilih vendor dari penawarannya: vendor, jenis, dan modal per pcs barang ikut terisi. */
@@ -25,7 +27,12 @@ export async function POST(
     const locked = await lockPo(tx, poId);
     if (!locked) return fail("PO tidak ditemukan.", 404, "NOT_FOUND");
     if (locked.status === "COMPLETED") return poCompleted();
-    if (locked.status !== "DRAFT") return poNotEditable();
+    // Setelah PO ditutup, vendor hanya bisa diganti kalau vendor lama menolak.
+    const rejected =
+      locked.status === "CLOSED"
+        ? await rejectedOrderIds(tx, poId, productId)
+        : [];
+    if (locked.status !== "DRAFT" && !rejected.length) return poNotEditable();
     const quote = await tx.portalVendorQuote.findFirst({
       where: { id: quoteId, poId, productId, state: "SENT" },
     });
@@ -38,7 +45,13 @@ export async function POST(
     const [profile, exists] = await Promise.all([
       tx.portalVendorProfile.findUnique({
         where: { userId: quote.ownerId },
-        select: { name: true },
+        select: {
+          name: true,
+          whatsapp: true,
+          provider: true,
+          accountNumber: true,
+          accountName: true,
+        },
       }),
       tx.product.count({ where: { id: productId, poId } }),
     ]);
@@ -53,14 +66,17 @@ export async function POST(
     // Total penawaran = harga tingkat yang berlaku × jumlah, jadi hasil baginya bulat.
     const costPerPiece = Math.round(offer.total / quantity);
     const vendorSource = "Vendor Merchee";
+    // Rekening dan WhatsApp dari profil vendor, dipakai Bayar vendor dan "Chat vendor".
+    // Format rekening mengikuti `bankDetails` ("BCA 123 a.n. Nama").
+    const contact = {
+      name: profile.name,
+      whatsapp: profile.whatsapp,
+      bankAccount: `${profile.provider.toUpperCase()} ${profile.accountNumber} a.n. ${profile.accountName}`,
+    };
     const vendor = await tx.vendor.upsert({
       where: { userId: quote.ownerId },
-      create: {
-        userId: quote.ownerId,
-        name: profile.name,
-        category: vendorSource,
-      },
-      update: { name: profile.name },
+      create: { userId: quote.ownerId, category: vendorSource, ...contact },
+      update: contact,
       select: { id: true, name: true },
     });
     const product = await tx.product.update({
@@ -79,6 +95,8 @@ export async function POST(
         sampleStatus: true,
       },
     });
+    // Pesanan yang ditolak dihapus; barangnya dikirim ulang dari Rekap.
+    await dropRejected(tx, rejected);
     return ok({ poId, productId, ...product });
   });
 }
