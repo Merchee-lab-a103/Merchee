@@ -170,7 +170,8 @@ export function RecapPage() {
       )}
       <div className="flex flex-col gap-3.5 md:gap-5 xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
         <div className="flex min-w-0 flex-col gap-3.5 md:gap-5">
-          <nav className="bg-card flex w-full rounded-full border p-1.25 md:w-fit">
+          {/* HP: pil segmented; desktop: tab bergaris seperti sub-langkah Atur produk. */}
+          <nav className="max-md:bg-card flex w-full max-md:rounded-full max-md:border max-md:p-1.25 md:w-fit md:gap-1 md:border-b">
             {tabs.map((t) => (
               <button
                 key={t.key}
@@ -178,10 +179,10 @@ export function RecapPage() {
                 aria-pressed={tab === t.key}
                 onClick={() => setTab(t.key)}
                 className={cn(
-                  "text-body-sm flex-1 rounded-full px-4 py-2.25 whitespace-nowrap md:flex-none md:px-4.5",
+                  "text-body-sm focus-visible:ring-ring whitespace-nowrap outline-none focus-visible:ring-4 max-md:flex-1 max-md:rounded-full max-md:px-4 max-md:py-2.25 md:-mb-px md:rounded-t-md md:border-b-3 md:px-3.5 md:pt-1 md:pb-3",
                   tab === t.key
-                    ? "bg-foreground text-primary-foreground font-bold"
-                    : "text-foreground-secondary font-semibold",
+                    ? "max-md:bg-foreground max-md:text-primary-foreground md:border-primary font-bold"
+                    : "text-foreground-secondary hover:text-foreground md:hover:border-input font-semibold md:border-transparent",
                 )}
               >
                 {t.label}
