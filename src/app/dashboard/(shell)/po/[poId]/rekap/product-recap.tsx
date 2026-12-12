@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-
 import { ProductThumb } from "@/components/product-thumb";
 import type { RecapProduct } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { variantTable } from "@/lib/variant-table";
 
 import type { ProductSources } from "./package-recap";
 
@@ -138,10 +137,11 @@ function SimpleItem({
   );
 }
 
-/**
- * Tabel jenis varian pertama × kedua. Jenis ketiga dst. jadi chip di atas tabel:
- * "Semua" menjumlahkan semuanya, jadi total kartu tidak berubah; chip lain menyaring isi tabel.
- */
+/** Kolom nama tetap di kiri saat tabel digeser (HP); latarnya ikut baris. */
+const labelCell =
+  "sticky left-0 z-10 bg-inherit pr-2 pl-3 text-left whitespace-nowrap md:pl-2.5";
+
+/** Tabel varian (aturan di `variantTable`): kolom ukuran, baris kombinasi jenis lain. */
 function MatrixCard({
   product,
   source,
@@ -149,130 +149,82 @@ function MatrixCard({
   product: RecapProduct;
   source?: Source;
 }) {
-  const [rowType, colType, ...extra] = product.variants;
-  const [picked, setPicked] = useState<Record<string, string>>({});
-
-  const rows = product.breakdown.filter((b) =>
-    extra.every(
-      (t) =>
-        !picked[t.typeName] || b.options[t.typeName] === picked[t.typeName],
-    ),
-  );
-  const qty = (row?: string, col?: string) =>
-    sum(
-      rows.filter(
-        (b) =>
-          (row === undefined || b.options[rowType.typeName] === row) &&
-          (col === undefined || b.options[colType.typeName] === col),
-      ),
-    );
+  const table = variantTable(product);
+  if (!table) return null;
 
   return (
     <section className="md:bg-card md:shadow-card flex flex-col gap-3 pb-3 max-md:border-b md:gap-4 md:rounded-2xl md:border md:p-6">
       <Heading product={product} source={source} />
 
-      {extra.map((type) => (
-        <div key={type.typeName} className="flex flex-wrap gap-1.5">
-          <Chip
-            active={!picked[type.typeName]}
-            onClick={() =>
-              setPicked((all) => {
-                const next = { ...all };
-                delete next[type.typeName];
-                return next;
-              })
-            }
-          >
-            Semua {type.typeName.toLowerCase()}
-          </Chip>
-          {type.options.map((option) => (
-            <Chip
-              key={option}
-              active={picked[type.typeName] === option}
-              onClick={() =>
-                setPicked((all) => ({ ...all, [type.typeName]: option }))
-              }
-            >
-              {option}{" "}
-              <span className="font-semibold opacity-70">
-                {sum(
-                  product.breakdown.filter(
-                    (b) => b.options[type.typeName] === option,
-                  ),
-                )}
-              </span>
-            </Chip>
-          ))}
-        </div>
-      ))}
-
       <div className="overflow-x-auto max-md:rounded-lg max-md:border">
         <table className="w-full text-center tabular-nums">
-          <thead className="text-caption text-foreground-secondary max-md:bg-muted font-bold tracking-[0.06em] uppercase">
-            <tr className="md:border-b">
-              <th className="py-2.5 font-bold">{rowType.typeName}</th>
-              {colType.options.map((col) => (
-                <th key={col} className="px-2 py-2.5 font-bold">
-                  {col}
+          <thead className="text-caption text-foreground-secondary font-bold tracking-[0.06em] uppercase">
+            <tr className="bg-muted md:bg-card md:border-b">
+              <th scope="col" className={cn(labelCell, "py-2.5 font-bold")}>
+                {table.rowHeader}
+              </th>
+              {table.columns.map((col) => (
+                <th key={col} scope="col" className="px-1.5 py-2.5 md:px-2">
+                  <span className="md:bg-accent md:text-accent-foreground md:text-body-sm inline-flex justify-center rounded-full font-bold md:min-w-9 md:px-2.5 md:py-1 md:font-extrabold md:tracking-normal">
+                    {col}
+                  </span>
                 </th>
               ))}
-              <th className="px-2 py-2.5 font-bold">Total</th>
+              <th scope="col" className="px-2 py-2.5 font-bold">
+                Total
+              </th>
             </tr>
           </thead>
           <tbody className="text-body md:text-h6 divide-y">
-            {rowType.options.map((row) => (
-              <tr key={row}>
-                <th className="py-2 md:py-2.5">
-                  <span className="md:bg-accent md:text-accent-foreground text-body-sm inline-flex min-w-9 justify-center rounded-full px-2 py-1 font-extrabold">
-                    {row}
-                  </span>
-                </th>
-                {colType.options.map((col) => (
-                  <td key={col} className="font-semibold md:font-extrabold">
-                    {qty(row, col)}
-                  </td>
-                ))}
-                <td className="font-extrabold">{qty(row)}</td>
-              </tr>
-            ))}
+            {table.rows.map((row) => {
+              const child = row.kind === "child";
+              const weight = child
+                ? "text-foreground-secondary font-semibold md:font-bold"
+                : "font-extrabold";
+              return (
+                <tr
+                  key={row.key}
+                  className={row.kind === "group" ? "bg-muted" : "bg-card"}
+                >
+                  <th
+                    scope="row"
+                    className={cn(
+                      labelCell,
+                      "text-body-sm md:text-body py-2 md:py-2.5",
+                      weight,
+                      child && "pl-6 md:pl-7",
+                    )}
+                  >
+                    {row.label}
+                  </th>
+                  {row.qty.map((qty, i) => (
+                    <td key={table.columns[i]} className={cn("px-1.5", weight)}>
+                      {qty}
+                    </td>
+                  ))}
+                  <td className={cn("px-2", weight)}>{row.total}</td>
+                </tr>
+              );
+            })}
           </tbody>
-          <tfoot className="text-body md:text-h6 max-md:bg-muted border-foreground border-t-2 font-extrabold max-md:border-t">
-            <tr>
-              <th className="text-body-sm py-2.5 font-bold">Total</th>
-              {colType.options.map((col) => (
-                <td key={col}>{qty(undefined, col)}</td>
+          <tfoot className="text-body md:text-h6 border-foreground border-t-2 font-extrabold max-md:border-t">
+            <tr className="bg-muted md:bg-card">
+              <th
+                scope="row"
+                className={cn(labelCell, "text-body-sm py-2.5 font-bold")}
+              >
+                Total
+              </th>
+              {table.totals.map((qty, i) => (
+                <td key={table.columns[i]} className="px-1.5">
+                  {qty}
+                </td>
               ))}
-              <td>{qty()}</td>
+              <td className="px-2">{table.total}</td>
             </tr>
           </tfoot>
         </table>
       </div>
     </section>
-  );
-}
-
-function Chip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "text-label focus-visible:ring-ring h-8 rounded-full border px-3 font-bold outline-none focus-visible:ring-4",
-        active
-          ? "bg-foreground text-primary-foreground border-foreground"
-          : "bg-card",
-      )}
-    >
-      {children}
-    </button>
   );
 }
