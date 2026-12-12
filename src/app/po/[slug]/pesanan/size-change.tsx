@@ -25,6 +25,13 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ApiError, apiFetch } from "@/lib/api/client";
 import { shortDateTime } from "@/lib/format";
 import { useIsDesktop } from "@/lib/use-is-desktop";
@@ -163,30 +170,38 @@ export function SizeChange({
     <form className="flex min-h-0 flex-col" onSubmit={submit}>
       <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-3 md:px-6">
         {items.length > 1 && (
-          <label className="block space-y-1">
-            <span className="font-extrabold">Barang</span>
-            <select
-              className="border-input bg-card text-foreground focus-visible:ring-ring min-h-11 w-full rounded-md border px-3 focus-visible:ring-4"
+          <div className="space-y-1">
+            <label htmlFor="size-change-item" className="block font-extrabold">
+              Barang
+            </label>
+            <Select
+              items={items.map((line) => ({
+                value: line.id,
+                label: itemLabel(line),
+              }))}
               value={item.id}
               disabled={saving}
-              onChange={(event) => {
-                const selected = items.find(
-                  ({ id }) => id === event.target.value,
-                );
+              onValueChange={(id) => {
+                const selected = items.find((line) => line.id === id);
                 if (selected) selectItem(selected);
               }}
             >
-              {items.map((line) => (
-                <option key={line.id} value={line.id}>
-                  {[
-                    line.name,
-                    line.packageName ?? "Beli satuan",
-                    ...Object.values(line.current),
-                  ].join(" · ")}
-                </option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger
+                id="size-change-item"
+                size="sm"
+                className="text-body w-full min-w-0"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                {items.map((line) => (
+                  <SelectItem key={line.id} value={line.id}>
+                    {itemLabel(line)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         )}
         {item.quantity > 1 && (
           <p className="text-foreground-secondary">
@@ -288,4 +303,13 @@ export function SizeChange({
       )}
     </div>
   );
+}
+
+/** "Kaos · Paket Staff · L": nama barang, paketnya, lalu pilihan sekarang. */
+function itemLabel(line: SizeChangeItem) {
+  return [
+    line.name,
+    line.packageName ?? "Beli satuan",
+    ...Object.values(line.current),
+  ].join(" · ");
 }

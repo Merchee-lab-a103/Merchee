@@ -6,6 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getServerSession } from "@/lib/auth-session";
 import { type BuyerOrderListItem, listBuyerOrders } from "@/lib/buyer-orders";
+import {
+  canChangeOrderOptions,
+  hasEditableSize,
+  isRecord,
+} from "@/lib/buyer-variants";
 import { rupiah, shortDate, shortDateTime } from "@/lib/format";
 import { hasPaymentDeadlinePassed } from "@/lib/payment-proof";
 import { cn } from "@/lib/utils";
@@ -85,6 +90,9 @@ function OrderSection({
   );
 }
 
+/** Baris barang yang ditampilkan di kartu; sisanya cukup dihitung. */
+const MAX_LINES = 3;
+
 function OrderCard({ order }: { order: BuyerOrderListItem }) {
   const [label, variant] = statusBadge[order.status];
   const { po } = order;
@@ -95,17 +103,22 @@ function OrderCard({ order }: { order: BuyerOrderListItem }) {
       order.items.map((line) => line.package?.name ?? line.product.name),
     ),
   ];
-  const name = groups.length
-    ? groups[0] + (groups.length > 1 ? ` +${groups.length - 1} lainnya` : "")
-    : "Pesanan";
-  const items = order.items
-    .map((line) =>
-      [
-        line.product.name + (line.quantity > 1 ? ` × ${line.quantity}` : ""),
-        ...summaryOptions(line.selectedOptions, line.product.variants),
-      ].join(" · "),
-    )
-    .join(", ");
+  const lines = order.items.map((line) => ({
+    id: line.id,
+    name: line.product.name + (line.quantity > 1 ? ` × ${line.quantity}` : ""),
+    options: summaryOptions(line.selectedOptions, line.product.variants),
+  }));
+  // Satu barang tanpa varian: cukup di judul, tidak perlu diulang di daftar.
+  const [only] = lines;
+  const single =
+    lines.length === 1 && !only.options.length && !order.items[0].package;
+  const name = single
+    ? only.name
+    : groups.length
+      ? groups[0] + (groups.length > 1 ? ` +${groups.length - 1} lainnya` : "")
+      : "Pesanan";
+  const shown = single ? [] : lines.slice(0, MAX_LINES);
+  const hidden = single ? 0 : lines.length - shown.length;
 
   const [note, tone] = orderNote(order);
   return (
@@ -121,10 +134,24 @@ function OrderCard({ order }: { order: BuyerOrderListItem }) {
           {label}
         </Badge>
       </div>
-      {items && (
-        <p className="text-body-sm text-foreground-secondary line-clamp-2">
-          {items}
-        </p>
+      {shown.length > 0 && (
+        <ul className="text-body-sm space-y-0.5">
+          {shown.map((line) => (
+            <li key={line.id} className="flex min-w-0 items-baseline gap-2">
+              <span className="text-foreground-secondary max-w-3/5 shrink-0 truncate font-semibold">
+                {line.name}
+              </span>
+              {line.options.length > 0 && (
+                <span className="text-muted-foreground min-w-0 truncate">
+                  {line.options.join(" · ")}
+                </span>
+              )}
+            </li>
+          ))}
+          {hidden > 0 && (
+            <li className="text-muted-foreground">+{hidden} barang lain</li>
+          )}
+        </ul>
       )}
       <div className="mt-auto flex flex-col gap-3 border-t pt-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
@@ -134,6 +161,7 @@ function OrderCard({ order }: { order: BuyerOrderListItem }) {
           <p
             className={cn(
               "text-body-sm text-foreground-secondary",
+              tone === "primary" && "text-primary font-semibold",
               tone === "warning" && "text-warning",
               tone === "destructive" && "text-destructive",
             )}
@@ -160,7 +188,7 @@ function OrderCard({ order }: { order: BuyerOrderListItem }) {
 /** Satu keterangan singkat sesuai status, mirip isi halaman status pesanan. */
 function orderNote(
   order: BuyerOrderListItem,
-): [string, "warning" | "destructive" | null] {
+): [string, "primary" | "warning" | "destructive" | null] {
   const { po } = order;
   const ordered = `Dipesan ${shortDate(order.createdAt.toISOString())}`;
   switch (order.status) {
@@ -178,6 +206,13 @@ function orderNote(
           ];
     case "PENDING_VERIFICATION":
       return ["Panitia sedang mengecek bukti bayar", null];
+    case "PAID":
+      return po.sizeChangeDeadline && canChangeSize(order)
+        ? [
+            `Bisa ganti ukuran sampai ${shortDateTime(po.sizeChangeDeadline.toISOString())}`,
+            "primary",
+          ]
+        : [ordered, null];
     case "REJECTED":
       return ["Unggah ulang bukti bayar", "destructive"];
     case "IN_PRODUCTION":
@@ -198,4 +233,19 @@ function orderNote(
     default:
       return [ordered, null];
   }
+}
+
+/**
+ * Aturan sama dengan tombol "Ganti ukuran" di halaman status: pesanan lunas, PO masih
+ * dibuka, batas ganti ukuran belum lewat, dan ada barang dengan ukuran lain yang bisa dipilih.
+ */
+function canChangeSize(order: BuyerOrderListItem) {
+  if (!canChangeOrderOptions(order.status, order.po)) return false;
+  return order.items.some(({ product: { variants }, selectedOptions }) => {
+    if (!hasEditableSize(variants)) return false;
+    const saved = isRecord(selectedOptions) ? selectedOptions : {};
+    return variants.some(({ typeName, options }) =>
+      options.some((option) => option !== saved[typeName]),
+    );
+  });
 }

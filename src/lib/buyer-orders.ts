@@ -157,6 +157,8 @@ export function listBuyerOrders(buyerId: string) {
           orderDeadline: true,
           distributionDate: true,
           estimatedArrivalDate: true,
+          status: true,
+          sizeChangeDeadline: true,
           organization: { select: { name: true } },
         },
       },
@@ -168,7 +170,10 @@ export function listBuyerOrders(buyerId: string) {
           product: {
             select: {
               name: true,
-              variants: { select: { typeName: true }, orderBy: { id: "asc" } },
+              variants: {
+                select: { typeName: true, options: true },
+                orderBy: { id: "asc" },
+              },
             },
           },
           package: { select: { id: true, name: true } },
