@@ -11,13 +11,6 @@ import { ProductThumb } from "@/components/product-thumb";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
-  Combobox,
-  ComboboxContent,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "@/components/ui/combobox";
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -40,7 +33,8 @@ import { useVendors } from "../vendor-context";
 const COLUMNS =
   "md:grid-cols-[minmax(0,1fr)_9rem_minmax(0,1fr)_minmax(0,1fr)_11.5rem] md:gap-3";
 const MERCHEE = "Vendor Merchee";
-const VENDOR_TYPES = [MERCHEE, "Percetakan", "Toko online"];
+/** Jenis vendor: vendor Merchee (lewat Cari vendor) atau dibeli di toko online. */
+const VENDOR_TYPES = [MERCHEE, "Toko online"];
 const SAMPLE_OPTIONS: {
   value: ProductVendorBody["sampleStatus"];
   label: string;
@@ -53,10 +47,10 @@ const same = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * Jenis vendor (di WBS: sumber): pilih dari daftar, atau ketik sendiri lalu pilih
- * "Pakai …" supaya jenis baru ikut tersimpan.
+ * Jenis vendor (di WBS: sumber): dropdown seperti Contoh barang. Jenis lama di luar
+ * daftar (mis. "Percetakan") tetap ditampilkan sampai diganti.
  */
-function VendorSourceCombobox({
+function VendorSourceSelect({
   id,
   value,
   onChange,
@@ -67,36 +61,32 @@ function VendorSourceCombobox({
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
-  const [query, setQuery] = useState("");
-  const typed = query.trim();
-  const items = [...VENDOR_TYPES];
-  if (value && !items.some((t) => same(t, value))) items.push(value);
-  if (typed && !items.some((t) => same(t, typed))) items.push(typed);
+  const current = VENDOR_TYPES.find((t) => same(t, value)) ?? value.trim();
+  const items = [
+    { value: null, label: "Pilih jenis" },
+    ...VENDOR_TYPES.map((t) => ({ value: t, label: t })),
+    ...(current && !VENDOR_TYPES.includes(current)
+      ? [{ value: current, label: current }]
+      : []),
+  ];
   return (
-    <Combobox
+    <Select
       items={items}
-      value={value || null}
-      onValueChange={(next) => onChange(next ?? "")}
-      onInputValueChange={setQuery}
-      autoHighlight
+      value={current || null}
+      onValueChange={(next) => next && onChange(next)}
       disabled={disabled}
     >
-      <ComboboxInput
-        id={id}
-        placeholder="Pilih atau ketik"
-        disabled={disabled}
-        className="h-11 w-full"
-      />
-      <ComboboxContent>
-        <ComboboxList>
-          {(item: string) => (
-            <ComboboxItem key={item} value={item}>
-              {item === typed && item !== value ? `Pakai "${item}"` : item}
-            </ComboboxItem>
-          )}
-        </ComboboxList>
-      </ComboboxContent>
-    </Combobox>
+      <SelectTrigger id={id} size="sm" className="w-full">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {VENDOR_TYPES.map((type) => (
+          <SelectItem key={type} value={type}>
+            {type}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -297,11 +287,11 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                {/* Di WBS namanya "sumber". Pilih dari daftar atau ketik sendiri. */}
+                {/* Di WBS namanya "sumber": Vendor Merchee atau Toko online. */}
                 <Label htmlFor={`source-${id}`} required className={label}>
                   Jenis vendor
                 </Label>
-                <VendorSourceCombobox
+                <VendorSourceSelect
                   id={`source-${id}`}
                   value={row.vendorSource}
                   onChange={(vendorSource) => changeSource(row, vendorSource)}
