@@ -172,22 +172,27 @@ export function RecapPage() {
         <div className="flex min-w-0 flex-col gap-3.5 md:gap-5">
           {/* HP: pil segmented; desktop: tab bergaris seperti sub-langkah Atur produk. */}
           <nav className="max-md:bg-card flex w-full max-md:rounded-full max-md:border max-md:p-1.25 md:w-fit md:gap-1 md:border-b">
-            {tabs.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                aria-pressed={tab === t.key}
-                onClick={() => setTab(t.key)}
-                className={cn(
-                  "text-body-sm focus-visible:ring-ring whitespace-nowrap outline-none focus-visible:ring-4 max-md:flex-1 max-md:rounded-full max-md:px-4 max-md:py-2.25 md:-mb-px md:rounded-t-md md:border-b-3 md:px-3.5 md:pt-1 md:pb-3",
-                  tab === t.key
-                    ? "max-md:bg-foreground max-md:text-primary-foreground md:border-primary font-bold"
-                    : "text-foreground-secondary hover:text-foreground md:hover:border-input font-semibold md:border-transparent",
-                )}
-              >
-                {t.label}
-              </button>
-            ))}
+            {tabs
+              // PO umum tidak punya bidang.
+              .filter(
+                (t) => po.targetType === "STAFF" || t.key !== "subsection",
+              )
+              .map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  aria-pressed={tab === t.key}
+                  onClick={() => setTab(t.key)}
+                  className={cn(
+                    "text-body-sm focus-visible:ring-ring whitespace-nowrap outline-none focus-visible:ring-4 max-md:flex-1 max-md:rounded-full max-md:px-4 max-md:py-2.25 md:-mb-px md:rounded-t-md md:border-b-3 md:px-3.5 md:pt-1 md:pb-3",
+                    tab === t.key
+                      ? "max-md:bg-foreground max-md:text-primary-foreground md:border-primary font-bold"
+                      : "text-foreground-secondary hover:text-foreground md:hover:border-input font-semibold md:border-transparent",
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
           </nav>
           <div>
             {loadError ? (
@@ -421,6 +426,7 @@ function ItemsText({ items }: { items: RecapBuyer["items"] }) {
 }
 
 function BuyerTab({ buyers: data }: { buyers: RecapBuyer[] }) {
+  const staff = usePo().po.targetType === "STAFF";
   const [search, setSearch] = useState("");
 
   const q = search.trim().toLowerCase();
@@ -450,7 +456,7 @@ function BuyerTab({ buyers: data }: { buyers: RecapBuyer[] }) {
             <thead className="bg-muted text-caption text-foreground-secondary text-left font-bold tracking-[0.06em] uppercase">
               <tr>
                 <th className="py-3 pl-4.5 font-bold">Nama</th>
-                <th className="py-3 font-bold">Bidang</th>
+                {staff && <th className="py-3 font-bold">Bidang</th>}
                 <th className="py-3 pr-4.5 font-bold">Pesanan</th>
               </tr>
             </thead>
@@ -460,9 +466,11 @@ function BuyerTab({ buyers: data }: { buyers: RecapBuyer[] }) {
                   <td className="text-body py-3.5 pl-4.5 font-bold">
                     {b.buyerName}
                   </td>
-                  <td className="text-body-sm text-foreground-secondary py-3.5">
-                    {b.subsectionName}
-                  </td>
+                  {staff && (
+                    <td className="text-body-sm text-foreground-secondary py-3.5">
+                      {b.subsectionName}
+                    </td>
+                  )}
                   <td className="text-body-sm py-3.5 pr-4.5">
                     <ItemsText items={b.items} />
                   </td>
@@ -477,9 +485,11 @@ function BuyerTab({ buyers: data }: { buyers: RecapBuyer[] }) {
                 className="bg-card shadow-card flex flex-col gap-1 rounded-xl border p-3.5"
               >
                 <p className="text-body-lg font-extrabold">{b.buyerName}</p>
-                <p className="text-label text-foreground-secondary">
-                  {b.subsectionName}
-                </p>
+                {staff && (
+                  <p className="text-label text-foreground-secondary">
+                    {b.subsectionName}
+                  </p>
+                )}
                 <p className="text-body-sm">
                   <ItemsText items={b.items} />
                 </p>

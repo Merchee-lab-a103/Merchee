@@ -29,6 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import {
   completeSubsection,
+  distributionExportUrl,
   getDistribution,
   getDistributionDetail,
   setOrderClaim,
@@ -45,6 +46,7 @@ import { useIsDesktop } from "@/lib/use-is-desktop";
 import { cn } from "@/lib/utils";
 
 import { ListSkeleton, usePo } from "../po-context";
+import { GeneralDistribution } from "./general-distribution";
 
 /** Tahap 5 "Pembagian" (hi-fi 35). Semuanya di satu halaman; jam tidak ditampilkan. */
 export function DistributionPage() {
@@ -87,6 +89,11 @@ export function DistributionPage() {
         />
       ) : !list.data ? (
         <ListSkeleton />
+      ) : po.targetType === "GENERAL" ? (
+        <GeneralDistribution
+          members={list.data.members ?? []}
+          onChanged={list.reload}
+        />
       ) : (
         <div className="flex flex-col gap-3.5 md:grid md:grid-cols-[minmax(0,1fr)_27rem] md:items-start md:gap-5">
           <div className="flex min-w-0 flex-col gap-3.5 md:gap-4">
@@ -183,19 +190,34 @@ function Header() {
   ]
     .filter(Boolean)
     .join(" · ");
-  const print = (
-    <Button
-      variant="outline"
-      size="lg"
-      nativeButton={false}
-      render={
-        <Link href={`/dashboard/po/${po.id}/cetak-pembagian`} target="_blank" />
-      }
-      className="md:h-12"
-    >
-      Cetak daftar per bidang
-    </Button>
-  );
+  // PO umum: daftar diunduh sebagai spreadsheet, seperti Rekap.
+  const print =
+    po.targetType === "GENERAL" ? (
+      <Button
+        variant="outline"
+        size="lg"
+        nativeButton={false}
+        render={<a href={distributionExportUrl(po.id)} download />}
+        className="md:h-12"
+      >
+        Export daftar
+      </Button>
+    ) : (
+      <Button
+        variant="outline"
+        size="lg"
+        nativeButton={false}
+        render={
+          <Link
+            href={`/dashboard/po/${po.id}/cetak-pembagian`}
+            target="_blank"
+          />
+        }
+        className="md:h-12"
+      >
+        Cetak daftar per bidang
+      </Button>
+    );
 
   return (
     <header className="flex flex-col gap-3 md:gap-5">

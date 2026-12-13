@@ -574,6 +574,8 @@ function OrdersTable({
   /** PO Selesai: tanpa cek bukti dan pengingat. */
   readOnly?: boolean;
 }) {
+  // PO umum tidak punya bidang: filter dan nama bidang tidak ditampilkan.
+  const general = usePo().po.targetType === "GENERAL";
   const action = (o: PicOrder) => (
     <OrderAction
       order={o}
@@ -614,44 +616,49 @@ function OrdersTable({
               />
             </div>
             <div className="flex gap-2">
-              <Select
-                items={[
-                  { value: null, label: "Semua bidang" },
-                  ...subsections.map((s) => ({ value: s.name, label: s.name })),
-                ]}
-                value={subsection}
-                onValueChange={onSubsection}
-              >
-                <SelectTrigger
-                  size="sm"
-                  aria-label="Filter bidang"
-                  className="text-body-sm min-w-0 flex-1 rounded-full md:w-48 md:flex-none"
+              {!general && (
+                <Select
+                  items={[
+                    { value: null, label: "Semua bidang" },
+                    ...subsections.map((s) => ({
+                      value: s.name,
+                      label: s.name,
+                    })),
+                  ]}
+                  value={subsection}
+                  onValueChange={onSubsection}
                 >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={null}>Semua bidang</SelectItem>
-                  {subsections.map((s) => (
-                    <SelectItem key={s.name} value={s.name}>
-                      <span className="flex flex-1 items-center justify-between gap-4">
-                        {s.name}
-                        <span
-                          className={cn(
-                            "text-caption font-bold",
-                            s.unpaid > 0
-                              ? "text-destructive"
-                              : s.pending > 0
-                                ? "text-warning"
-                                : "text-accent-foreground",
-                          )}
-                        >
-                          {statText(s)}
+                  <SelectTrigger
+                    size="sm"
+                    aria-label="Filter bidang"
+                    className="text-body-sm min-w-0 flex-1 rounded-full md:w-48 md:flex-none"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={null}>Semua bidang</SelectItem>
+                    {subsections.map((s) => (
+                      <SelectItem key={s.name} value={s.name}>
+                        <span className="flex flex-1 items-center justify-between gap-4">
+                          {s.name}
+                          <span
+                            className={cn(
+                              "text-caption font-bold",
+                              s.unpaid > 0
+                                ? "text-destructive"
+                                : s.pending > 0
+                                  ? "text-warning"
+                                  : "text-accent-foreground",
+                            )}
+                          >
+                            {statText(s)}
+                          </span>
                         </span>
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
               <Select
                 items={cards.map(({ key, label }) => ({
                   value: key,
@@ -712,9 +719,11 @@ function OrdersTable({
                   >
                     <td className="py-3.5 pl-4.5">
                       <p className="text-body font-bold">{o.buyerName}</p>
-                      <p className="text-label text-foreground-secondary">
-                        {o.subsectionName}
-                      </p>
+                      {!general && (
+                        <p className="text-label text-foreground-secondary">
+                          {o.subsectionName}
+                        </p>
+                      )}
                     </td>
                     <td className="text-body-sm py-3.5 pr-4">
                       <p className="font-bold">{first}</p>
@@ -753,7 +762,8 @@ function OrdersTable({
                   <div className="min-w-0">
                     <p className="text-body-lg font-extrabold">{o.buyerName}</p>
                     <p className="text-label text-foreground-secondary">
-                      {o.subsectionName} · {o.orderSummary}
+                      {!general && `${o.subsectionName} · `}
+                      {o.orderSummary}
                       {o.note && ` · ${o.note}`}
                     </p>
                   </div>

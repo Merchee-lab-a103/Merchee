@@ -17,7 +17,8 @@ const notFound = () =>
   fail("Bidang atau pesanan tidak ditemukan.", 404, "NOT_FOUND");
 type Scope = { poId: string; subsectionId?: string } | { token: string };
 
-function member(order: WorkflowOrder) {
+/** Satu pembeli di daftar pembagian; juga dipakai export daftar pengambilan. */
+export function member(order: WorkflowOrder) {
   return {
     orderId: order.id,
     buyerName: order.fullName,
@@ -122,6 +123,19 @@ export async function readPicDistribution(poId: string, subsectionId?: string) {
           po.status !== "COMPLETED")
       )
         return invalidStage();
+      // PO umum tidak punya bidang: PIC menandai sendiri tiap pembeli yang mengambil.
+      if (po.targetType === "GENERAL") {
+        if (subsectionId) return notFound();
+        const members = (await getWorkflowOrders(tx, poId)).map(member);
+        return ok({
+          completedSubsections: 0,
+          totalSubsections: 0,
+          claimedMembers: members.filter((m) => m.claimed).length,
+          totalMembers: members.length,
+          subsections: [],
+          members,
+        });
+      }
       const sections = await readDistribution(tx, poId);
       if (subsectionId) {
         const section = sections.find((s) => s.id === subsectionId);
@@ -353,10 +367,12 @@ export function updateClaim(
       });
       if (!section.hrReceivedAt) return invalidStage();
     }
+    // HR hanya untuk bidangnya; PIC boleh semua pesanan di PO-nya, termasuk
+    // pesanan tanpa bidang di PO umum.
     const where = {
       id: orderId ?? undefined,
       poId,
-      subsectionId: subsectionId ?? { not: null },
+      ...(subsectionId && { subsectionId }),
     };
     if (orderId) {
       const order = await tx.order.findFirst({
