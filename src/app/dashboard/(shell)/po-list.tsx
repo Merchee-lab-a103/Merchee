@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listPos } from "@/lib/api/endpoints";
-import type { PoListItem, PoStatus } from "@/lib/api/types";
+import type { PoListItem, PoStatus, PoTargetType } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
 import { useMe } from "@/lib/api/use-me";
 import { cn } from "@/lib/utils";
@@ -37,6 +37,13 @@ const statusBadge: Record<
   COMPLETED: { label: "Selesai", variant: "info" },
 };
 
+/** Filter jenis PO: staff (per bidang lewat HR) atau umum (ambil sendiri). */
+const targetFilters: { value: PoTargetType | null; label: string }[] = [
+  { value: null, label: "Semua" },
+  { value: "STAFF", label: "Staff" },
+  { value: "GENERAL", label: "Umum" },
+];
+
 const shortDate = new Intl.DateTimeFormat("id-ID", {
   day: "numeric",
   month: "short",
@@ -47,6 +54,8 @@ export function PoList() {
   const { data: me } = useMe();
   const { data: pos, error, reload } = useApi("pos", listPos);
   const org = me?.organizations[0]?.name;
+  const [target, setTarget] = useState<PoTargetType | null>(null);
+  const shown = pos?.filter((po) => !target || po.targetType === target) ?? [];
 
   return (
     <div className="flex flex-1 flex-col gap-3.5 pb-24 md:gap-7 md:pb-0">
@@ -78,11 +87,56 @@ export function PoList() {
       ) : pos.length === 0 ? (
         <EmptyCard />
       ) : (
-        <div className="grid gap-3.5 md:grid-cols-2 md:gap-5">
-          {pos.map((po) => (
-            <PoCard key={po.id} po={po} />
-          ))}
-        </div>
+        <>
+          <div
+            role="group"
+            aria-label="Jenis PO"
+            className="-mt-1 flex gap-2 overflow-x-auto md:-mt-3"
+          >
+            {targetFilters.map((f) => {
+              const count = f.value
+                ? pos.filter((po) => po.targetType === f.value).length
+                : pos.length;
+              return (
+                <button
+                  key={f.label}
+                  type="button"
+                  aria-pressed={f.value === target}
+                  onClick={() => setTarget(f.value)}
+                  className={cn(
+                    "text-body-sm focus-visible:ring-ring flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-4 font-bold outline-none focus-visible:ring-4 md:h-11",
+                    f.value === target
+                      ? "bg-foreground text-primary-foreground border-foreground"
+                      : "bg-card hover:bg-muted",
+                  )}
+                >
+                  {f.label}
+                  <span
+                    className={cn(
+                      "text-label font-semibold",
+                      f.value === target
+                        ? "opacity-70"
+                        : "text-foreground-secondary",
+                    )}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {shown.length ? (
+            <div className="grid gap-3.5 md:grid-cols-2 md:gap-5">
+              {shown.map((po) => (
+                <PoCard key={po.id} po={po} />
+              ))}
+            </div>
+          ) : (
+            <p className="text-body-sm text-foreground-secondary bg-card rounded-xl border p-6 text-center">
+              Belum ada PO {target === "GENERAL" ? "umum" : "staff"}.
+            </p>
+          )}
+        </>
       )}
 
       <BottomBar>
