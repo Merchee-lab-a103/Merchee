@@ -230,6 +230,12 @@ export function ProductionPage() {
             <ArrivalCard
               data={data}
               disabled={readOnly || !data.allVendorsSent}
+              // Lokasi wajib sebelum barang dicatat datang (email Siap diambil memuatnya).
+              locationHref={
+                po.schedule.distributionLocation?.trim()
+                  ? undefined
+                  : `/dashboard/po/${po.id}/bidang`
+              }
               onRecord={() => setRecording(true)}
             />
           </div>
@@ -347,10 +353,13 @@ function StatusChip({ status }: { status: ArrivalStatus }) {
 function ArrivalCard({
   data,
   disabled,
+  locationHref,
   onRecord,
 }: {
   data: Production;
   disabled: boolean;
+  /** Diisi kalau lokasi pembagian masih kosong: link untuk mengisinya. */
+  locationHref?: string;
   onRecord: () => void;
 }) {
   const products = groupProducts(data.arrivalChecklist);
@@ -411,10 +420,18 @@ function ArrivalCard({
           </tbody>
         </table>
       )}
-      <div className="px-4 pt-2 pb-4 md:px-5.5 md:pb-5.5">
+      <div className="flex flex-col gap-2.5 px-4 pt-2 pb-4 md:px-5.5 md:pb-5.5">
+        {locationHref && (
+          <p className="bg-warning-tint text-warning text-body-sm rounded-lg p-3">
+            Isi lokasi pembagian dulu sebelum mencatat barang datang.{" "}
+            <Link href={locationHref} className="font-bold underline">
+              Atur lokasi
+            </Link>
+          </p>
+        )}
         <Button
           className="bg-foreground hover:bg-foreground/90 w-full"
-          disabled={disabled || products.length === 0}
+          disabled={disabled || products.length === 0 || Boolean(locationHref)}
           onClick={onRecord}
         >
           Catat barang datang

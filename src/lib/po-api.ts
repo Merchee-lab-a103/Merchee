@@ -81,6 +81,8 @@ export function publishReadiness(po: any) {
     missingItems.push("productsOrPackages");
   if (!po.orderDeadline) missingItems.push("orderDeadline");
   if (!po.sizeChangeDeadline) missingItems.push("sizeChangeDeadline");
+  // Dipakai tenggat vendor, filter Cari vendor, dan info pengambilan pembeli.
+  if (!po.distributionDate) missingItems.push("distributionDate");
   if ((po._count?.paymentMethods ?? 0) === 0)
     missingItems.push("paymentMethods");
   if (po.targetType === "STAFF" && (po._count?.subsections ?? 0) === 0)
@@ -89,7 +91,8 @@ export function publishReadiness(po: any) {
     hasProductsOrPackages: !missingItems.includes("productsOrPackages"),
     hasSchedule:
       !missingItems.includes("orderDeadline") &&
-      !missingItems.includes("sizeChangeDeadline"),
+      !missingItems.includes("sizeChangeDeadline") &&
+      !missingItems.includes("distributionDate"),
     hasPaymentMethods: !missingItems.includes("paymentMethods"),
     missingItems,
   };

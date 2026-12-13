@@ -364,6 +364,20 @@ export async function sendVendor(
       );
     if (view.totalCost > 2147483647)
       return fail("Total biaya vendor terlalu besar.");
+    // Tenggat pesanan di portal vendor dihitung dari tanggal pembagian; tanpa
+    // tanggal, tenggatnya bisa jatuh ke hari ini.
+    if (!store && group.vendorUserId) {
+      const { distributionDate } = await tx.preOrder.findUniqueOrThrow({
+        where: { id: poId },
+        select: { distributionDate: true },
+      });
+      if (!distributionDate)
+        return fail(
+          "Isi tanggal pembagian dulu di Atur PO.",
+          409,
+          "VENDOR_ORDER_INCOMPLETE",
+        );
+    }
     const now = new Date();
     const payload = {
       vendorId: group.vendorId,

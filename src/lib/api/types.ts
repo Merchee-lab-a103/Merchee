@@ -82,6 +82,7 @@ export type PublishMissingItem =
   | "productsOrPackages"
   | "orderDeadline"
   | "sizeChangeDeadline"
+  | "distributionDate"
   | "subsections"
   | "paymentMethods";
 

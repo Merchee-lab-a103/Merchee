@@ -84,6 +84,14 @@ export function PoOpened() {
             </p>
           </div>
 
+          {/* Lokasi boleh menyusul, tapi wajib sebelum barang dicatat datang. */}
+          {!po.schedule.distributionLocation?.trim() && (
+            <p className="bg-warning-tint text-warning text-body-sm rounded-lg p-3.5">
+              Lokasi pembagian belum diisi. Isi sebelum barang datang supaya
+              pembeli tahu tempat mengambilnya.
+            </p>
+          )}
+
           {po.status === "OPEN" && (
             <Button
               variant="outline"

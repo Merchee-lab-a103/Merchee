@@ -65,6 +65,7 @@ const missingLabel: Record<PublishMissingItem, string> = {
   productsOrPackages: "Barang & paket",
   orderDeadline: "Batas pesan & bayar",
   sizeChangeDeadline: "Batas ganti ukuran",
+  distributionDate: "Tanggal pembagian",
   paymentMethods: "Metode pembayaran",
   subsections: "Bidang",
 };
@@ -85,8 +86,10 @@ async function stepProblems(
   if (po.publishReadiness.missingItems.includes("subsections"))
     problems.push("Simpan minimal satu bidang.");
   const { orderDeadline, sizeChangeDeadline, distributionDate } = po.schedule;
-  if (!orderDeadline || !sizeChangeDeadline)
-    problems.push("Isi batas pesan & bayar dan batas ganti ukuran.");
+  if (!orderDeadline || !sizeChangeDeadline || !distributionDate)
+    problems.push(
+      "Isi batas pesan & bayar, batas ganti ukuran, dan tanggal pembagian.",
+    );
   else {
     const errors = scheduleErrors(
       {
