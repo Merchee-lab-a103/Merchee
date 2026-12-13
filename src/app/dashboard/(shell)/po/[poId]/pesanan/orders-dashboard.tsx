@@ -452,8 +452,20 @@ function Header({
       </div>
 
       {/* Tahap 1 sudah lewat dan wizard tidak bisa dibuka lagi setelah PO dibuka. */}
-      <PhaseSteps current={2} po={po} className="md:hidden" />
-      <PhaseSteps current={2} large po={po} className="hidden md:flex" />
+      {/* Rekap: konfirmasi Tutup PO yang sama dengan tombol biru. */}
+      <PhaseSteps
+        current={2}
+        po={po}
+        onNext={closed || empty ? undefined : onClose}
+        className="md:hidden"
+      />
+      <PhaseSteps
+        current={2}
+        large
+        po={po}
+        onNext={closed || empty ? undefined : onClose}
+        className="hidden md:flex"
+      />
     </header>
   );
 }

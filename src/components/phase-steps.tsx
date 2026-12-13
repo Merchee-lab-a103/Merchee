@@ -74,6 +74,7 @@ export function canOpenPhase(po: Omit<PoStage, "id">, phase: number) {
 export function PhaseSteps({
   current,
   po,
+  onNext,
   compact = false,
   large = false,
   className,
@@ -81,6 +82,11 @@ export function PhaseSteps({
   /** 1-based */
   current: number;
   po?: PoStage;
+  /**
+   * Fase berikutnya yang belum terbuka bisa diklik, mis. membuka konfirmasi
+   * "Tutup PO" atau "Buka PO" yang sama dengan tombol utama halaman.
+   */
+  onNext?: () => void;
   compact?: boolean;
   large?: boolean;
   className?: string;
@@ -141,7 +147,12 @@ export function PhaseSteps({
               scroll && "shrink-0",
             )}
           >
-            <StepLink href={href} label={label} large={large}>
+            <StepLink
+              href={href}
+              onClick={!href && step === current + 1 ? onNext : undefined}
+              label={label}
+              large={large}
+            >
               {active && !compact ? (
                 <span
                   className={cn(
@@ -232,29 +243,44 @@ export function PhaseSteps({
   );
 }
 
-/** Tahap yang punya halaman jadi link; sisanya tampil biasa. */
+/** Tahap yang punya halaman jadi link, fase berikutnya bisa jadi tombol; sisanya tampil biasa. */
 function StepLink({
   href,
+  onClick,
   label,
   large,
   children,
 }: {
   href?: string;
+  onClick?: () => void;
   label: string;
   /** Desktop sudah punya pil hover: tanpa tooltip bawaan dan tanpa efek pudar. */
   large?: boolean;
   children: ReactNode;
 }) {
+  const className = cn(
+    "focus-visible:ring-ring rounded-full outline-none focus-visible:ring-4",
+    !large && "hover:opacity-80",
+  );
+  if (onClick)
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={label}
+        title={large ? undefined : label}
+        className={cn(className, "cursor-pointer")}
+      >
+        {children}
+      </button>
+    );
   if (!href) return children;
   return (
     <Link
       href={href}
       aria-label={label}
       title={large ? undefined : label}
-      className={cn(
-        "focus-visible:ring-ring rounded-full outline-none focus-visible:ring-4",
-        !large && "hover:opacity-80",
-      )}
+      className={className}
     >
       {children}
     </Link>
