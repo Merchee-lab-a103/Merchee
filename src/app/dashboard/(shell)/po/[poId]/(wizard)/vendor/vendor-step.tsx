@@ -101,6 +101,54 @@ type Row = {
   dirty: boolean;
 };
 
+/**
+ * Isian yang belum disimpan, per PO. Disimpan di sessionStorage supaya tidak hilang
+ * saat PIC membuka direktori vendor (di luar wizard) lalu kembali.
+ */
+type Draft = Pick<
+  Row,
+  "vendorName" | "vendorSource" | "picked" | "costPerPiece" | "sampleStatus"
+> & {
+  /** Vendor barang di server saat isian dibuat, untuk tahu kalau sudah diganti. */
+  baseVendorId: string | null;
+  baseVendorName: string;
+};
+const draftKey = (poId: string) => `merchee:vendor-draft:${poId}`;
+
+function readDrafts(poId: string): Record<string, Draft> {
+  try {
+    return JSON.parse(sessionStorage.getItem(draftKey(poId)) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+function writeDrafts(poId: string, rows: Row[]) {
+  try {
+    const drafts = Object.fromEntries(
+      rows
+        .filter((r) => r.dirty)
+        .map((r): [string, Draft] => [
+          r.product.id,
+          {
+            vendorName: r.vendorName,
+            vendorSource: r.vendorSource,
+            picked: r.picked,
+            costPerPiece: r.costPerPiece,
+            sampleStatus: r.sampleStatus,
+            baseVendorId: r.product.vendorId ?? null,
+            baseVendorName: r.product.vendorName ?? "",
+          },
+        ]),
+    );
+    if (Object.keys(drafts).length)
+      sessionStorage.setItem(draftKey(poId), JSON.stringify(drafts));
+    else sessionStorage.removeItem(draftKey(poId));
+  } catch {
+    // sessionStorage tidak tersedia (mis. mode privat ketat): isian tidak diingat.
+  }
+}
+
 const isMerchee = (r: Pick<Row, "vendorSource">) =>
   same(r.vendorSource, MERCHEE);
 /** Vendor Merchee dari Cari vendor: barang punya vendor dan jenisnya Vendor Merchee. */
@@ -144,10 +192,11 @@ export function VendorStep() {
 function Rows({ poId, products }: { poId: string; products: Product[] }) {
   // Simpanan terakhir di langkah ini, karena data barang di cache bisa ketinggalan.
   const { vendors, setVendor } = useVendors();
-  const [rows, setRows] = useState<Row[]>(() =>
-    products.map((product) => {
+  const [rows, setRows] = useState<Row[]>(() => {
+    const drafts = readDrafts(poId);
+    return products.map((product) => {
       const v = vendors[product.id];
-      return {
+      const row: Row = {
         product,
         vendorName: v?.vendorName ?? product.vendorName ?? "",
         vendorSource: v?.vendorSource ?? product.vendorSource ?? "",
@@ -156,8 +205,26 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
         sampleStatus: v?.sampleStatus ?? product.sampleStatus ?? "WAITING",
         dirty: false,
       };
-    }),
-  );
+      // Isian yang belum disimpan dipulihkan, kecuali vendornya baru saja
+      // dipilih di direktori: data server lebih baru.
+      const draft = drafts[product.id];
+      if (
+        !draft ||
+        draft.baseVendorId !== (product.vendorId ?? null) ||
+        draft.baseVendorName !== (product.vendorName ?? "")
+      )
+        return row;
+      return {
+        ...row,
+        vendorName: draft.vendorName,
+        vendorSource: draft.vendorSource,
+        picked: draft.picked,
+        costPerPiece: draft.costPerPiece,
+        sampleStatus: draft.sampleStatus,
+        dirty: true,
+      };
+    });
+  });
   const { po } = usePo();
   const [saving, setSaving] = useState(false);
   // Setelah PO dibuka, data vendor hanya bisa dilihat.
@@ -167,6 +234,8 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
   useEffect(() => {
     latest.current = rows;
   });
+  // Ingat isian yang belum disimpan; dihapus begitu semuanya tersimpan.
+  useEffect(() => writeDrafts(poId, rows), [poId, rows]);
 
   function patch(id: string, value: Partial<Row>) {
     setRows((all) =>
