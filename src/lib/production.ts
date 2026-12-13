@@ -195,6 +195,14 @@ export async function recordArrivals(poId: string, body: unknown) {
     if (!po || po.status !== "CLOSED")
       return po?.status === "COMPLETED" ? poCompleted() : invalidStage();
     const state = await tx.preOrder.findUniqueOrThrow({ where: { id: poId } });
+    // Begitu barang datang, pesanan bisa siap diambil dan email ke pembeli memuat
+    // lokasinya, jadi lokasi pembagian wajib ada lebih dulu.
+    if (!state.distributionLocation?.trim())
+      return fail(
+        "Isi lokasi pembagian dulu di Atur PO.",
+        409,
+        "DISTRIBUTION_LOCATION_REQUIRED",
+      );
     if (!state.productionStartedAt && !(await beginProduction(tx, poId)))
       return invalidStage();
     const current = await arrivalChecklist(tx, poId);

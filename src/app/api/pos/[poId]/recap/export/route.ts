@@ -18,6 +18,8 @@ export async function GET(
   if (po.status !== "CLOSED" && po.status !== "COMPLETED")
     return invalidStage();
   const { orders, subsections } = await readRecap(poId);
+  // PO umum tidak punya bidang: tanpa sheet dan kolom bidang.
+  const staff = po.targetType === "STAFF";
   return downloadReport(
     `Rekap ${po.title}`,
     [
@@ -34,29 +36,40 @@ export async function GET(
             ]),
         ),
       },
-      {
-        name: "Per bidang",
-        headers: ["Bidang", "Paket", "Barang", "Varian", "Jumlah"],
-        rows: summarizeSubsections(orders, subsections).flatMap((s) => [
-          [s.name, s.packageCount, null, null, null],
-          ...s.products.flatMap((p) =>
-            p.breakdown.map((r) => [
-              s.name,
-              null,
-              p.name,
-              describeOptions(r.options),
-              r.qty,
-            ]),
-          ),
-        ]),
-      },
+      ...(staff
+        ? [
+            {
+              name: "Per bidang",
+              headers: ["Bidang", "Paket", "Barang", "Varian", "Jumlah"],
+              rows: summarizeSubsections(orders, subsections).flatMap((s) => [
+                [s.name, s.packageCount, null, null, null],
+                ...s.products.flatMap((p) =>
+                  p.breakdown.map((r) => [
+                    s.name,
+                    null,
+                    p.name,
+                    describeOptions(r.options),
+                    r.qty,
+                  ]),
+                ),
+              ]),
+            },
+          ]
+        : []),
       {
         name: "Per orang",
-        headers: ["Pembeli", "Bidang", "Paket", "Barang", "Varian", "Jumlah"],
+        headers: [
+          "Pembeli",
+          ...(staff ? ["Bidang"] : []),
+          "Paket",
+          "Barang",
+          "Varian",
+          "Jumlah",
+        ],
         rows: summarizeBuyers(orders).flatMap((buyer) =>
           buyer.items.map((item) => [
             buyer.buyerName,
-            buyer.subsectionName,
+            ...(staff ? [buyer.subsectionName] : []),
             item.packageName,
             item.productName,
             describeOptions(item.options),

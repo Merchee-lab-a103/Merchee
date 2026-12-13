@@ -21,7 +21,6 @@ import { BuyerOrdersShell } from "./shell";
 
 type Status = BuyerOrderListItem["status"];
 
-/** Label sama dengan halaman status pesanan (/po/[slug]/pesanan). */
 const statusBadge: Record<
   Status,
   [string, "default" | "info" | "warning" | "destructive" | "outline"]
@@ -91,9 +90,9 @@ function OrderSection({
           {orders.length}
         </span>
       </h2>
-      <ul className="grid gap-3 lg:grid-cols-2 lg:gap-6">
+      <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-6">
         {orders.map((order) => (
-          <li key={order.id}>
+          <li key={order.id} className="min-w-0">
             <OrderCard order={order} />
           </li>
         ))}
@@ -102,7 +101,7 @@ function OrderSection({
   );
 }
 
-/** Baris barang yang ditampilkan di kartu; sisanya cukup dihitung. */
+/** Baris barang yang ditampilkan di kartu*/
 const MAX_LINES = 3;
 
 function OrderCard({ order }: { order: BuyerOrderListItem }) {
@@ -237,7 +236,12 @@ function orderNote(
     case "READY_FOR_PICKUP":
       return po.distributionDate
         ? [`Ambil ${shortDate(po.distributionDate.toISOString())}`, null]
-        : ["Ambil dari HR bidangmu", null];
+        : [
+            order.subsectionId
+              ? "Ambil dari HR bidangmu"
+              : "Ambil di lokasi pembagian",
+            null,
+          ];
     case "PICKED_UP":
       return order.claimedAt
         ? [`Diambil ${shortDate(order.claimedAt.toISOString())}`, null]
@@ -247,10 +251,6 @@ function orderNote(
   }
 }
 
-/**
- * Aturan sama dengan tombol "Ganti ukuran" di halaman status: pesanan lunas, PO masih
- * dibuka, batas ganti ukuran belum lewat, dan ada barang dengan ukuran lain yang bisa dipilih.
- */
 function canChangeSize(order: BuyerOrderListItem) {
   if (!canChangeOrderOptions(order.status, order.po)) return false;
   return order.items.some(({ product: { variants }, selectedOptions }) => {

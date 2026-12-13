@@ -150,6 +150,7 @@ export function listBuyerOrders(buyerId: string) {
       status: true,
       createdAt: true,
       claimedAt: true,
+      subsectionId: true,
       po: {
         select: {
           publicSlug: true,
@@ -201,6 +202,7 @@ export async function getBuyerOrderDetails(slug: string, buyerId: string) {
           ...buyerOrder.po.select,
           id: true,
           status: true,
+          targetType: true,
           sizeChangeDeadline: true,
           distributionDate: true,
           distributionLocation: true,
@@ -269,10 +271,12 @@ export function validateBuyerOrder(catalog: BuyerCatalog, body: unknown) {
   ) {
     return { error: "Isi nama lengkap kamu.", code: "INVALID_NAME" } as const;
   }
-  const subsection = catalog.subsections.find(
-    ({ id }) => id === body.subsectionId,
-  );
-  if (!subsection)
+  // PO umum tidak punya bidang; bidang yang ikut terkirim diabaikan.
+  const subsection =
+    catalog.targetType === "GENERAL"
+      ? null
+      : catalog.subsections.find(({ id }) => id === body.subsectionId);
+  if (catalog.targetType !== "GENERAL" && !subsection)
     return { error: "Pilih bidang kamu.", code: "INVALID_SUBSECTION" } as const;
 
   const invalidItems = {
@@ -363,7 +367,7 @@ export function validateBuyerOrder(catalog: BuyerCatalog, body: unknown) {
 
   return {
     fullName: body.fullName.trim(),
-    subsectionId: subsection.id,
+    subsectionId: subsection?.id ?? null,
     items: [...items, ...standalone.values()],
     totalAmount,
   };

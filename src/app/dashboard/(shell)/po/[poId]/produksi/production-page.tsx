@@ -97,6 +97,22 @@ export function ProductionPage() {
   const vendors = data?.vendorOrders ?? [];
   const makers = vendors.filter((v) => v.paymentScheme !== "ONLINE_STORE");
   const stores = vendors.filter((v) => v.paymentScheme === "ONLINE_STORE");
+  const storesSection = (className?: string) =>
+    stores.length > 0 && (
+      <section className={cn("flex flex-col gap-3", className)}>
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-h5">Toko online</h2>
+          <span className="text-body-sm text-foreground-secondary">
+            {stores.length} toko
+          </span>
+        </div>
+        <div className="grid gap-3 md:grid-cols-2 md:gap-4">
+          {stores.map((store) => (
+            <StoreCard key={store.id} store={store} status={statusOf(store)} />
+          ))}
+        </div>
+      </section>
+    );
   const selected = makers.find((v) => v.id === selectedId) ?? makers[0];
   const chat = selected && chatLink(selected, po.title);
   const deadline = vendors
@@ -204,35 +220,27 @@ export function ProductionPage() {
                   reload();
                 }}
               />
+            ) : stores.length > 0 ? (
+              // Hanya toko online: isi kolom kiri supaya tidak kosong. Di HP tetap
+              // di bawah kartu Barang datang.
+              storesSection("max-md:order-last")
             ) : (
               <div className="hidden md:block" />
             )}
             <ArrivalCard
               data={data}
               disabled={readOnly || !data.allVendorsSent}
+              // Lokasi wajib sebelum barang dicatat datang (email Siap diambil memuatnya).
+              locationHref={
+                po.schedule.distributionLocation?.trim()
+                  ? undefined
+                  : `/dashboard/po/${po.id}/bidang`
+              }
               onRecord={() => setRecording(true)}
             />
           </div>
 
-          {stores.length > 0 && (
-            <section className="flex flex-col gap-3">
-              <div className="flex items-baseline justify-between">
-                <h2 className="text-h5">Toko online</h2>
-                <span className="text-body-sm text-foreground-secondary">
-                  {stores.length} toko
-                </span>
-              </div>
-              <div className="grid gap-3 md:grid-cols-2 md:gap-4">
-                {stores.map((store) => (
-                  <StoreCard
-                    key={store.id}
-                    store={store}
-                    status={statusOf(store)}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
+          {selected && storesSection()}
         </>
       )}
 
@@ -345,10 +353,13 @@ function StatusChip({ status }: { status: ArrivalStatus }) {
 function ArrivalCard({
   data,
   disabled,
+  locationHref,
   onRecord,
 }: {
   data: Production;
   disabled: boolean;
+  /** Diisi kalau lokasi pembagian masih kosong: link untuk mengisinya. */
+  locationHref?: string;
   onRecord: () => void;
 }) {
   const products = groupProducts(data.arrivalChecklist);
@@ -409,10 +420,18 @@ function ArrivalCard({
           </tbody>
         </table>
       )}
-      <div className="px-4 pt-2 pb-4 md:px-5.5 md:pb-5.5">
+      <div className="flex flex-col gap-2.5 px-4 pt-2 pb-4 md:px-5.5 md:pb-5.5">
+        {locationHref && (
+          <p className="bg-warning-tint text-warning text-body-sm rounded-lg p-3">
+            Isi lokasi pembagian dulu sebelum mencatat barang datang.{" "}
+            <Link href={locationHref} className="font-bold underline">
+              Atur lokasi
+            </Link>
+          </p>
+        )}
         <Button
           className="bg-foreground hover:bg-foreground/90 w-full"
-          disabled={disabled || products.length === 0}
+          disabled={disabled || products.length === 0 || Boolean(locationHref)}
           onClick={onRecord}
         >
           Catat barang datang

@@ -31,6 +31,8 @@ export async function POST(
   const { po, errorResponse } = await requirePoOwner(poId);
   if (errorResponse || !po) return errorResponse!;
   if (po.status !== "DRAFT" && po.status !== "OPEN") return poNotEditable();
+  if (po.targetType === "GENERAL")
+    return fail("PO umum tidak memakai bidang.", 400, "GENERAL_PO");
 
   const fields = subsectionFields(await parseBody(req));
   if (!fields)

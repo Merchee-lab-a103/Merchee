@@ -57,8 +57,10 @@ export async function POST(req: NextRequest) {
   }>(req);
   if (!validNonEmptyString(body.title)) return fail("Judul PO wajib diisi.");
   const title = body.title.trim();
-  if (body.targetType !== "STAFF")
-    return fail("Target GENERAL belum tersedia.", 400, "TARGET_NOT_SUPPORTED");
+  if (body.targetType !== "STAFF" && body.targetType !== "GENERAL")
+    return fail("Pilih untuk siapa PO ini.", 400, "INVALID_TARGET");
+  // STAFF: dibagi per bidang lewat HR. GENERAL: tanpa bidang, pembeli ambil sendiri.
+  const targetType = body.targetType;
   const hasId = validNonEmptyString(body.organizationId);
   const hasName = validNonEmptyString(body.organizationName);
   if (hasId === hasName)
@@ -90,7 +92,7 @@ export async function POST(req: NextRequest) {
           organizationId: organization.id,
           picId: session.user.id,
           title,
-          targetType: "STAFF",
+          targetType,
           publicSlug: slugFor(title),
         },
         include: { organization: true },
@@ -103,7 +105,7 @@ export async function POST(req: NextRequest) {
       organizationId,
       picId: session.user.id,
       title,
-      targetType: "STAFF",
+      targetType,
       publicSlug: slugFor(title),
     },
     include: { organization: true },

@@ -17,6 +17,7 @@ import type {
   PaymentMethodBody,
   PaymentProvider,
   PicOrder,
+  PicOrderDetail,
   PoDetail,
   PoStatus,
   PoListItem,
@@ -307,6 +308,9 @@ export const getDistributionDetail = (poId: string, subsectionId: string) =>
   apiFetch<DistributionDetail>(
     `${distribution(poId)}/subsections/${encodeURIComponent(subsectionId)}`,
   );
+/** Satu pesanan untuk halaman hasil scan QR pembagian. */
+export const getPicOrder = (poId: string, orderId: string) =>
+  apiFetch<PicOrderDetail>(`${orders(poId)}/${encodeURIComponent(orderId)}`);
 /** Centang klaim anggota (bisa dibatalkan). */
 export const setOrderClaim = (
   poId: string,
@@ -316,6 +320,15 @@ export const setOrderClaim = (
   apiFetch<{ claimed: boolean }>(
     `${orders(poId)}/${encodeURIComponent(orderId)}/claim`,
     send("PATCH", { claimed }),
+  );
+/** File XLSX daftar pengambilan (nama, isi pesanan, status diambil). */
+export const distributionExportUrl = (poId: string) =>
+  `${distribution(poId)}/export`;
+/** PO umum: tandai semua pembeli yang siap diambil sudah mengambil. */
+export const claimAllOrders = (poId: string) =>
+  apiFetch<{ claimed: boolean; updatedCount: number }>(
+    `${distribution(poId)}/claim-all`,
+    send("POST"),
   );
 /** "Tandai sudah diambil": bidang jadi Selesai. */
 export const completeSubsection = (poId: string, subsectionId: string) =>

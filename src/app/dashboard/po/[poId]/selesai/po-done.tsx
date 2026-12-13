@@ -103,10 +103,13 @@ export function PoDone() {
           </div>
           <Stat label="Pesanan">
             {finance.totalOrders}
-            <span className="text-label text-foreground-secondary font-semibold max-md:block md:ml-1.5">
-              <span className="hidden md:inline">· </span>
-              {finance.totalSubsections} bidang
-            </span>
+            {/* PO umum tidak punya bidang. */}
+            {po.targetType === "STAFF" && (
+              <span className="text-label text-foreground-secondary font-semibold max-md:block md:ml-1.5">
+                <span className="hidden md:inline">· </span>
+                {finance.totalSubsections} bidang
+              </span>
+            )}
           </Stat>
           <Stat label="Dari buka sampai selesai">{days} hari</Stat>
         </div>

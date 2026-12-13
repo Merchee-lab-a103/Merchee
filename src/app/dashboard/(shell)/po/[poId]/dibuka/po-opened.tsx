@@ -72,7 +72,9 @@ export function PoOpened() {
               PO sudah dibuka
             </h1>
             <p className="text-body-lg text-foreground-secondary md:text-body">
-              Bagikan link ini ke grup staff. PO tutup otomatis{" "}
+              Bagikan link ini ke{" "}
+              {po.targetType === "GENERAL" ? "calon pembeli" : "grup staff"}. PO
+              tutup otomatis{" "}
               {po.orderDeadline && (
                 <b className="text-foreground">
                   {shortDateTime(po.orderDeadline)}
@@ -82,13 +84,23 @@ export function PoOpened() {
             </p>
           </div>
 
+          {/* Lokasi boleh menyusul, tapi wajib sebelum barang dicatat datang. */}
+          {!po.schedule.distributionLocation?.trim() && (
+            <p className="bg-warning-tint text-warning text-body-sm rounded-lg p-3.5">
+              Lokasi pembagian belum diisi. Isi sebelum barang datang supaya
+              pembeli tahu tempat mengambilnya.
+            </p>
+          )}
+
           {po.status === "OPEN" && (
             <Button
               variant="outline"
               nativeButton={false}
               render={<Link href={`/dashboard/po/${po.id}/bidang`} />}
             >
-              Atur bidang
+              {po.targetType === "GENERAL"
+                ? "Atur tanggal & lokasi"
+                : "Atur bidang"}
             </Button>
           )}
 

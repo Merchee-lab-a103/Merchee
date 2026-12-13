@@ -1,6 +1,8 @@
 import { CheckIcon } from "lucide-react";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import QRCode from "qrcode";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -128,6 +130,18 @@ export default async function BuyerOrderPage({
   const whatsapp =
     hrWhatsapp && !checkWhatsapp(hrWhatsapp) ? waLink(hrWhatsapp) : null;
   const { claimedAt } = order;
+  // PO umum: pembeli menunjukkan QR, panitia memindainya dengan kamera HP dan
+  // langsung membuka halaman "Tandai diambil" (hi-fi 25b dan 35e).
+  const pickupQr =
+    order.po.targetType === "GENERAL" && order.status === "READY_FOR_PICKUP"
+      ? await QRCode.toString(
+          new URL(
+            `/dashboard/po/${encodeURIComponent(order.po.id)}/pembagian/ambil/${encodeURIComponent(order.id)}`,
+            await appOrigin(),
+          ).href,
+          { type: "svg", margin: 0, errorCorrectionLevel: "M" },
+        )
+      : null;
   // Tahap dari portal vendor Merchee; vendor manual hanya punya perkiraan PIC.
   const production =
     order.status === "IN_PRODUCTION"
@@ -263,64 +277,94 @@ export default async function BuyerOrderPage({
               </p>
             </Card>
           )}
-          {(order.status === "READY_FOR_PICKUP" ||
-            order.status === "PICKED_UP") && (
-            <Card className="bg-foreground text-card gap-3 border-transparent p-5 wrap-break-word">
-              {order.status === "READY_FOR_PICKUP" ? (
-                <>
-                  <h2 className="font-extrabold">
-                    {order.subsection
-                      ? `Ambil dari HR ${order.subsection.name}`
-                      : "Informasi pengambilan"}
-                  </h2>
-                  {hrName && <p>{hrName}</p>}
-                  {distributionDate || pickupLocation ? (
-                    <p>
-                      {distributionDate && (
-                        <time dateTime={distributionDate.toISOString()}>
-                          {scheduleDate.format(distributionDate)}
-                        </time>
-                      )}
-                      {distributionDate && pickupLocation && " · "}
-                      {pickupLocation}
-                    </p>
-                  ) : (
-                    <p>Jadwal dan lokasi pengambilan belum tersedia.</p>
-                  )}
-                </>
-              ) : (
-                <>
-                  <h2 className="font-extrabold">Pengambilan tercatat</h2>
-                  {claimedAt && (
-                    <p>
-                      Diambil{" "}
-                      <time dateTime={claimedAt.toISOString()}>
-                        {shortDateTime(claimedAt.toISOString())}
-                      </time>
-                    </p>
-                  )}
-                  {order.subsection && hrName && (
-                    <p>
-                      HR {order.subsection.name} · {hrName}
-                    </p>
-                  )}
-                </>
-              )}
-              {whatsapp && (
-                <a
-                  href={whatsapp}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={cn(
-                    buttonVariants({ variant: "secondary", size: "md" }),
-                    "h-auto min-h-11 self-start py-2 whitespace-normal",
-                  )}
-                >
-                  Chat {hrName || "HR"} di WhatsApp
-                </a>
-              )}
+          {pickupQr && (
+            <Card className="bg-foreground text-card gap-4 border-transparent p-5 wrap-break-word">
+              <div className="space-y-0.5">
+                <p className="text-label opacity-80">Ambil di</p>
+                <h2 className="text-h3">
+                  {pickupLocation || "Lokasi pembagian"}
+                </h2>
+                {distributionDate && (
+                  <p className="text-body-sm">
+                    <time dateTime={distributionDate.toISOString()}>
+                      {scheduleDate.format(distributionDate)}
+                    </time>
+                  </p>
+                )}
+              </div>
+              <div className="bg-card text-foreground flex flex-col items-center gap-3 rounded-xl p-5">
+                <div
+                  role="img"
+                  aria-label="QR pengambilan pesanan"
+                  className="aspect-square w-full max-w-56 [&_svg]:size-full"
+                  // SVG dibuat sendiri dari link internal, bukan dari isian pengguna.
+                  dangerouslySetInnerHTML={{ __html: pickupQr }}
+                />
+                <p className="text-label text-foreground-secondary">
+                  Tunjukkan ke panitia
+                </p>
+              </div>
             </Card>
           )}
+          {!pickupQr &&
+            (order.status === "READY_FOR_PICKUP" ||
+              order.status === "PICKED_UP") && (
+              <Card className="bg-foreground text-card gap-3 border-transparent p-5 wrap-break-word">
+                {order.status === "READY_FOR_PICKUP" ? (
+                  <>
+                    <h2 className="font-extrabold">
+                      {order.subsection
+                        ? `Ambil dari HR ${order.subsection.name}`
+                        : "Informasi pengambilan"}
+                    </h2>
+                    {hrName && <p>{hrName}</p>}
+                    {distributionDate || pickupLocation ? (
+                      <p>
+                        {distributionDate && (
+                          <time dateTime={distributionDate.toISOString()}>
+                            {scheduleDate.format(distributionDate)}
+                          </time>
+                        )}
+                        {distributionDate && pickupLocation && " · "}
+                        {pickupLocation}
+                      </p>
+                    ) : (
+                      <p>Jadwal dan lokasi pengambilan belum tersedia.</p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <h2 className="font-extrabold">Pengambilan tercatat</h2>
+                    {claimedAt && (
+                      <p>
+                        Diambil{" "}
+                        <time dateTime={claimedAt.toISOString()}>
+                          {shortDateTime(claimedAt.toISOString())}
+                        </time>
+                      </p>
+                    )}
+                    {order.subsection && hrName && (
+                      <p>
+                        HR {order.subsection.name} · {hrName}
+                      </p>
+                    )}
+                  </>
+                )}
+                {whatsapp && (
+                  <a
+                    href={whatsapp}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={cn(
+                      buttonVariants({ variant: "secondary", size: "md" }),
+                      "h-auto min-h-11 self-start py-2 whitespace-normal",
+                    )}
+                  >
+                    Chat {hrName || "HR"} di WhatsApp
+                  </a>
+                )}
+              </Card>
+            )}
         </div>
         <Card className="gap-3 p-4 lg:col-span-2 lg:row-start-1 lg:gap-5 lg:p-6">
           <h2 className="text-title lg:text-h5">Status</h2>
@@ -429,5 +473,17 @@ export default async function BuyerOrderPage({
         />
       </div>
     </div>
+  );
+}
+
+/** Alamat app untuk link di QR: dari request (ikut host yang sedang dipakai), atau env. */
+async function appOrigin() {
+  const all = await headers();
+  const host = all.get("x-forwarded-host") ?? all.get("host");
+  if (host) return `${all.get("x-forwarded-proto") ?? "http"}://${host}`;
+  return (
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.BETTER_AUTH_URL ||
+    "http://localhost:3000"
   );
 }

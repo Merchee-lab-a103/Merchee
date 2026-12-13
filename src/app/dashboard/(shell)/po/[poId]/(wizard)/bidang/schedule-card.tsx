@@ -139,7 +139,9 @@ export function ScheduleCard() {
       {/* Garis pemisah: tanggal pemesanan di atas, pembagian di bawah. */}
       <div className="grid grid-cols-2 gap-3 border-t pt-3.5 md:pt-4">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="distribution-date">Tanggal pembagian</Label>
+          <Label htmlFor="distribution-date" required>
+            Tanggal pembagian
+          </Label>
           <DateField
             id="distribution-date"
             title="Pembagian"
@@ -241,7 +243,9 @@ export function PublishedScheduleCard() {
       <div className="grid grid-cols-2 gap-3 border-t pt-3.5 md:pt-4">
         {editable.distributionDate ? (
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="distribution-date">Tanggal pembagian</Label>
+            <Label htmlFor="distribution-date" required>
+              Tanggal pembagian
+            </Label>
             <DateField
               id="distribution-date"
               title="Pembagian"
@@ -287,8 +291,8 @@ export function PublishedScheduleCard() {
         {(editable.distributionDate || editable.distributionLocation) && (
           <p className="text-caption text-foreground-secondary col-span-2">
             {editable.distributionDate
-              ? "Tanggal pembagian bisa diubah sampai PO ditutup, lokasi sampai ada pesanan yang siap diambil."
-              : "Lokasi masih bisa diubah sampai ada pesanan yang siap diambil."}
+              ? "Tanggal pembagian bisa diubah sampai PO ditutup. Lokasi wajib diisi sebelum barang dicatat datang, dan bisa diubah sampai ada pesanan yang siap diambil."
+              : "Lokasi wajib diisi sebelum barang dicatat datang, dan bisa diubah sampai ada pesanan yang siap diambil."}
           </p>
         )}
         {error && <FieldError className="col-span-2">{error}</FieldError>}

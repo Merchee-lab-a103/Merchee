@@ -43,7 +43,13 @@ export async function GET(_request: Request, context: Context) {
         {
           name: "Rincian ukuran",
           headers: ["Barang", "Varian", "Jumlah"],
-          rows: items.map((item) => [item.name, item.variant, item.qty]),
+          kinds: ["text", "text", "number"],
+          // Barang tanpa varian tampil "–", bukan "Tanpa varian".
+          rows: items.map((item) => [
+            item.name,
+            item.variant === "Tanpa varian" ? null : item.variant,
+            item.qty,
+          ]),
         },
       ],
       "PDF",

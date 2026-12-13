@@ -48,11 +48,24 @@ const steps = [
   { slug: "vendor", tab: "Vendor", short: "Vendor", next: null },
 ] as const;
 
+type Step = (typeof steps)[number];
+
+/** PO umum tidak punya bidang, jadi langkah ketiga cukup tanggal dan pembayaran. */
+function stepText(step: Step, general: boolean) {
+  if (!general) return step;
+  if (step.slug === "bidang")
+    return { ...step, tab: "Tanggal & pembayaran", short: "Tanggal" };
+  if (step.slug === "paket")
+    return { ...step, next: "Lanjut ke tanggal & pembayaran →" };
+  return step;
+}
+
 // Label data yang kurang saat publish ditolak server.
 const missingLabel: Record<PublishMissingItem, string> = {
   productsOrPackages: "Barang & paket",
   orderDeadline: "Batas pesan & bayar",
   sizeChangeDeadline: "Batas ganti ukuran",
+  distributionDate: "Tanggal pembagian",
   paymentMethods: "Metode pembayaran",
   subsections: "Bidang",
 };
@@ -73,8 +86,10 @@ async function stepProblems(
   if (po.publishReadiness.missingItems.includes("subsections"))
     problems.push("Simpan minimal satu bidang.");
   const { orderDeadline, sizeChangeDeadline, distributionDate } = po.schedule;
-  if (!orderDeadline || !sizeChangeDeadline)
-    problems.push("Isi batas pesan & bayar dan batas ganti ukuran.");
+  if (!orderDeadline || !sizeChangeDeadline || !distributionDate)
+    problems.push(
+      "Isi batas pesan & bayar, batas ganti ukuran, dan tanggal pembagian.",
+    );
   else {
     const errors = scheduleErrors(
       {
@@ -120,9 +135,9 @@ export async function resumeStep(poId: string) {
   return steps[incomplete?.index ?? steps.length - 1].slug;
 }
 
-function toastIncomplete(index: number, problems: string[]) {
+function toastIncomplete(index: number, problems: string[], general = false) {
   toast.add({
-    title: `Langkah ${steps[index].tab} belum selesai`,
+    title: `Langkah ${stepText(steps[index], general).tab} belum selesai`,
     description: problems.join(" "),
     type: "error",
   });
@@ -138,8 +153,9 @@ export function WizardHeader() {
     0,
     steps.findIndex((s) => pathname.endsWith(`/${s.slug}`)),
   );
-  const step = steps[index];
-  const prev = steps[index - 1];
+  const general = po.targetType === "GENERAL";
+  const step = stepText(steps[index], general);
+  const prev = index > 0 ? stepText(steps[index - 1], general) : undefined;
   const next = steps[index + 1];
   // Setelah PO dibuka, wizard hanya untuk dilihat. Header tetap sama; di langkah
   // terakhir "Buka PO" diganti tombol ke halaman Pesanan.
@@ -154,7 +170,7 @@ export function WizardHeader() {
     try {
       const incomplete = await firstIncomplete(index, target, po.id);
       if (incomplete) {
-        toastIncomplete(incomplete.index, incomplete.problems);
+        toastIncomplete(incomplete.index, incomplete.problems, general);
         if (incomplete.index !== index)
           router.push(`${base}/${steps[incomplete.index].slug}`);
         return;
@@ -240,38 +256,44 @@ export function WizardHeader() {
         <PhaseSteps current={1} large po={po} className="hidden md:flex" />
 
         <nav className="bg-card flex w-full rounded-full border p-1.25 md:w-fit">
-          {steps.map((s, i) => (
-            <Link
-              key={s.slug}
-              href={`${base}/${s.slug}`}
-              onClick={(e) => {
-                if (i <= index) return;
-                e.preventDefault();
-                go(i);
-              }}
-              aria-current={i === index ? "step" : undefined}
-              className={cn(
-                "text-body-sm flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-2.25 whitespace-nowrap md:flex-none md:px-4.5",
-                i === index
-                  ? "bg-foreground text-primary-foreground font-bold"
-                  : "text-foreground-secondary font-semibold",
-              )}
-            >
-              {i < index ? (
-                <CheckIcon className="size-3.5" strokeWidth={3} />
-              ) : (
-                `${i + 1} `
-              )}
-              <span className="md:hidden">{s.short}</span>
-              <span className="hidden md:inline">{s.tab}</span>
-            </Link>
-          ))}
+          {steps
+            .map((step) => stepText(step, general))
+            .map((s, i) => (
+              <Link
+                key={s.slug}
+                href={`${base}/${s.slug}`}
+                onClick={(e) => {
+                  if (i <= index) return;
+                  e.preventDefault();
+                  go(i);
+                }}
+                aria-current={i === index ? "step" : undefined}
+                className={cn(
+                  "text-body-sm flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-2.25 whitespace-nowrap md:flex-none md:px-4.5",
+                  i === index
+                    ? "bg-foreground text-primary-foreground font-bold"
+                    : "text-foreground-secondary font-semibold",
+                )}
+              >
+                {i < index ? (
+                  <CheckIcon className="size-3.5" strokeWidth={3} />
+                ) : (
+                  `${i + 1} `
+                )}
+                <span className="md:hidden">{s.short}</span>
+                <span className="hidden md:inline">{s.tab}</span>
+              </Link>
+            ))}
         </nav>
         {readOnly && (
           <p className="text-body-sm text-foreground-secondary">
-            {po.status === "OPEN"
-              ? "PO sudah dimulai, jadi barang, paket, dan vendor hanya bisa dilihat. Bidang baru masih bisa ditambah, tanggal pembagian dan lokasi masih bisa diubah."
-              : "PO sudah dimulai, jadi barang, paket, bidang, dan vendor hanya bisa dilihat."}
+            {general
+              ? po.status === "OPEN"
+                ? "PO sudah dimulai, jadi barang, paket, dan vendor hanya bisa dilihat. Tanggal pembagian dan lokasi masih bisa diubah."
+                : "PO sudah dimulai, jadi barang, paket, dan vendor hanya bisa dilihat."
+              : po.status === "OPEN"
+                ? "PO sudah dimulai, jadi barang, paket, dan vendor hanya bisa dilihat. Bidang baru masih bisa ditambah, tanggal pembagian dan lokasi masih bisa diubah."
+                : "PO sudah dimulai, jadi barang, paket, bidang, dan vendor hanya bisa dilihat."}
           </p>
         )}
       </header>
@@ -299,7 +321,11 @@ function PublishButton() {
       const incomplete = await firstIncomplete(0, steps.length - 1, po.id);
       if (incomplete) {
         setSaving(false);
-        toastIncomplete(incomplete.index, incomplete.problems);
+        toastIncomplete(
+          incomplete.index,
+          incomplete.problems,
+          po.targetType === "GENERAL",
+        );
         router.push(`/dashboard/po/${po.id}/${steps[incomplete.index].slug}`);
         return;
       }
@@ -307,9 +333,11 @@ function PublishButton() {
       const products = await listProducts(po.id);
       if (products.some((p) => !p.costPerPiece || !p.vendorName)) {
         setSaving(false);
-        toastIncomplete(steps.length - 1, [
-          "Isi vendor dan modal per pcs untuk semua barang.",
-        ]);
+        toastIncomplete(
+          steps.length - 1,
+          ["Isi vendor dan modal per pcs untuk semua barang."],
+          po.targetType === "GENERAL",
+        );
         return;
       }
       await publishPo(po.id);

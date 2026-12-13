@@ -16,6 +16,8 @@ import type { ProofToReview } from "@/lib/api/types";
 import { rupiah, shortDateTime } from "@/lib/format";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 
+import { usePo } from "../po-context";
+
 export function ProofReview({
   poId,
   proof,
@@ -43,6 +45,8 @@ export function ProofReview({
   onResolved: (orderId: string) => void;
   onClose: () => void;
 }) {
+  // PO umum tidak punya bidang.
+  const general = usePo().po.targetType === "GENERAL";
   const [reason, setReason] = useState("");
   const [reasonMissing, setReasonMissing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -151,9 +155,12 @@ export function ProofReview({
           <div className="min-w-0 flex-1">
             <p className="text-h4 md:text-h6">{proof.buyerName}</p>
             <p className="text-body-sm text-foreground-secondary">
-              {proof.subsectionName}
+              {!general && proof.subsectionName}
               {orderSummary && (
-                <span className="md:hidden"> · {orderSummary}</span>
+                <span className="md:hidden">
+                  {!general && " · "}
+                  {orderSummary}
+                </span>
               )}
             </p>
           </div>

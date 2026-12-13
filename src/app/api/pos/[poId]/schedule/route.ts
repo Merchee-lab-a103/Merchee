@@ -88,10 +88,14 @@ async function updateAfterPublish(
     status: PoStatus;
     orderDeadline: Date | null;
     sizeChangeDeadline: Date | null;
+    distributionDate: Date | null;
   },
   body: any,
 ) {
   const editable = await scheduleEditable(po);
+  // Setelah PO dibuka, tanggal pembagian wajib ada (dipakai tenggat vendor).
+  if (body.distributionDate === null)
+    return fail("Tanggal pembagian wajib diisi.");
   if (
     body.orderDeadline !== undefined ||
     body.sizeChangeDeadline !== undefined ||

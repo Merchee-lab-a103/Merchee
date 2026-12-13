@@ -41,7 +41,8 @@ import { usePo } from "../../po-context";
 /** Form yang sedang terbuka: edit metode lama, atau tambah metode baru. */
 type Editing = { method?: PaymentMethod; code: PaymentProviderCode } | null;
 
-export function PaymentCard() {
+/** `readOnly`: setelah PO dibuka, metode hanya ditampilkan tanpa Edit dan Tambah. */
+export function PaymentCard({ readOnly = false }: { readOnly?: boolean }) {
   const { po, reload: reloadPo } = usePo();
   const methods = useApi(`payment-methods:${po.id}`, () =>
     listPaymentMethods(po.id),
@@ -58,6 +59,7 @@ export function PaymentCard() {
     <Methods
       methods={methods.data}
       providers={providers.data}
+      readOnly={readOnly}
       editing={editing}
       setEditing={setEditing}
       onSaved={() => {
@@ -84,12 +86,14 @@ function providerLabel(p: PaymentProvider | undefined) {
 function Methods({
   methods,
   providers,
+  readOnly,
   editing,
   setEditing,
   onSaved,
 }: {
   methods: PaymentMethod[];
   providers: PaymentProvider[];
+  readOnly: boolean;
   editing: Editing;
   setEditing: (e: Editing) => void;
   onSaved: () => void;
@@ -99,6 +103,12 @@ function Methods({
   const byCode = (code: PaymentProviderCode) =>
     providers.find((p) => p.code === code);
 
+  if (readOnly && !methods.length)
+    return (
+      <p className="text-body-sm text-muted-foreground">
+        Belum ada metode pembayaran.
+      </p>
+    );
   return (
     <>
       {methods.map((m) =>
@@ -115,7 +125,11 @@ function Methods({
             key={m.id}
             method={m}
             provider={byCode(m.providerCode)}
-            onEdit={() => setEditing({ method: m, code: m.providerCode })}
+            onEdit={
+              readOnly
+                ? undefined
+                : () => setEditing({ method: m, code: m.providerCode })
+            }
           />
         ),
       )}
@@ -129,7 +143,7 @@ function Methods({
         />
       )}
 
-      {available.length > 0 && (
+      {!readOnly && available.length > 0 && (
         <div className="flex flex-col gap-2.5 border-t pt-3.5">
           <span className="text-label text-foreground-secondary font-semibold">
             Tambah metode
@@ -161,7 +175,8 @@ function MethodCard({
 }: {
   method: PaymentMethod;
   provider: PaymentProvider | undefined;
-  onEdit: () => void;
+  /** Kosong = hanya dilihat. */
+  onEdit?: () => void;
 }) {
   const errors = [
     checkAccountNumber(provider?.type, method.accountNumber),
@@ -204,9 +219,11 @@ function MethodCard({
             </a>
           )}
         </div>
-        <Button variant="outline" size="md" onClick={onEdit}>
-          Edit
-        </Button>
+        {onEdit && (
+          <Button variant="outline" size="md" onClick={onEdit}>
+            Edit
+          </Button>
+        )}
       </div>
       {errors.map((e) => (
         <FieldError key={e}>{e}</FieldError>

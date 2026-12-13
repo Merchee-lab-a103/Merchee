@@ -91,6 +91,9 @@ export function Checkout({
   const [details, setDetails] = useState(false);
   const [fullName, setFullName] = useState(initialName);
   const [subsectionId, setSubsectionId] = useState("");
+  // PO umum tidak memakai bidang: pembeli ambil sendiri di lokasi pembagian.
+  const general = catalog.targetType === "GENERAL";
+  const noSubsections = !general && !catalog.subsections.length;
   const [error, setError] = useState<{ code: string; message: string } | null>(
     null,
   );
@@ -181,7 +184,7 @@ export function Checkout({
       setError({ code: "INVALID_NAME", message: "Isi nama lengkap kamu." });
       return;
     }
-    if (!subsectionId) {
+    if (!general && !subsectionId) {
       setError({ code: "INVALID_SUBSECTION", message: "Pilih bidang kamu." });
       return;
     }
@@ -194,7 +197,7 @@ export function Checkout({
           method: "POST",
           body: JSON.stringify({
             fullName,
-            subsectionId,
+            ...(!general && { subsectionId }),
             package: selectedPackage
               ? {
                   id: selectedPackage.id,
@@ -321,54 +324,56 @@ export function Checkout({
                 <FieldError id="buyer-name-error">{error.message}</FieldError>
               )}
             </Field>
-            <Field>
-              <FieldLabel htmlFor="buyer-subsection">Bidang</FieldLabel>
-              <Select
-                items={[
-                  { value: null, label: "Pilih bidang" },
-                  ...catalog.subsections.map(({ id, name }) => ({
-                    value: id,
-                    label: name,
-                  })),
-                ]}
-                value={subsectionId || null}
-                onValueChange={(next) => {
-                  setSubsectionId(next ?? "");
-                  if (error?.code === "INVALID_SUBSECTION" && next)
-                    setError(null);
-                }}
-                required
-                disabled={!catalog.subsections.length}
-              >
-                <SelectTrigger
-                  id="buyer-subsection"
-                  aria-invalid={error?.code === "INVALID_SUBSECTION"}
-                  aria-describedby={
-                    error?.code === "INVALID_SUBSECTION"
-                      ? "buyer-subsection-error"
-                      : undefined
-                  }
-                  className="w-full min-w-0"
+            {!general && (
+              <Field>
+                <FieldLabel htmlFor="buyer-subsection">Bidang</FieldLabel>
+                <Select
+                  items={[
+                    { value: null, label: "Pilih bidang" },
+                    ...catalog.subsections.map(({ id, name }) => ({
+                      value: id,
+                      label: name,
+                    })),
+                  ]}
+                  value={subsectionId || null}
+                  onValueChange={(next) => {
+                    setSubsectionId(next ?? "");
+                    if (error?.code === "INVALID_SUBSECTION" && next)
+                      setError(null);
+                  }}
+                  required
+                  disabled={noSubsections}
                 >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent alignItemWithTrigger={false}>
-                  {catalog.subsections.map(({ id, name }) => (
-                    <SelectItem key={id} value={id}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {!catalog.subsections.length && (
-                <FieldError>Bidang belum disiapkan oleh panitia.</FieldError>
-              )}
-              {error?.code === "INVALID_SUBSECTION" && (
-                <FieldError id="buyer-subsection-error">
-                  {error.message}
-                </FieldError>
-              )}
-            </Field>
+                  <SelectTrigger
+                    id="buyer-subsection"
+                    aria-invalid={error?.code === "INVALID_SUBSECTION"}
+                    aria-describedby={
+                      error?.code === "INVALID_SUBSECTION"
+                        ? "buyer-subsection-error"
+                        : undefined
+                    }
+                    className="w-full min-w-0"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    {catalog.subsections.map(({ id, name }) => (
+                      <SelectItem key={id} value={id}>
+                        {name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {noSubsections && (
+                  <FieldError>Bidang belum disiapkan oleh panitia.</FieldError>
+                )}
+                {error?.code === "INVALID_SUBSECTION" && (
+                  <FieldError id="buyer-subsection-error">
+                    {error.message}
+                  </FieldError>
+                )}
+              </Field>
+            )}
           </Card>
           <aside className="space-y-4 lg:sticky lg:top-8">
             <div className="lg:hidden">{summary("Pesanan")}</div>
@@ -380,7 +385,7 @@ export function Checkout({
               <Button
                 type="submit"
                 size="lg"
-                disabled={saving || !catalog.subsections.length}
+                disabled={saving || noSubsections}
                 className="text-body-sm min-w-0 flex-1 px-3 whitespace-normal lg:h-12 lg:flex-none lg:py-0"
               >
                 {saving ? "Menyimpan…" : "Lanjut ke pembayaran"}
@@ -408,7 +413,9 @@ export function Checkout({
           </span>
         </p>
       </header>
-      <h2 className="text-title">Beli Bundle</h2>
+      {catalog.packages.length > 0 && (
+        <h2 className="text-title">Beli Bundle</h2>
+      )}
       <BuyerColumns>
         <div className="min-w-0 space-y-4 lg:space-y-5">
           {catalog.packages.map((pkg) => (
