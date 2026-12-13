@@ -413,7 +413,9 @@ export function Checkout({
           </span>
         </p>
       </header>
-      <h2 className="text-title">Beli Bundle</h2>
+      {catalog.packages.length > 0 && (
+        <h2 className="text-title">Beli Bundle</h2>
+      )}
       <BuyerColumns>
         <div className="min-w-0 space-y-4 lg:space-y-5">
           {catalog.packages.map((pkg) => (
