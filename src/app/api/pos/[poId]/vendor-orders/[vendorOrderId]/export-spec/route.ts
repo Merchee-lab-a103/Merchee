@@ -25,6 +25,7 @@ export async function GET(
       {
         name: "Rincian barang dan varian",
         headers: ["Barang", "Varian", "Jumlah"],
+        kinds: ["text", "text", "number"],
         rows: vendorSpec(order.group).flatMap((product) =>
           product.breakdown.map((row) => [
             product.name,

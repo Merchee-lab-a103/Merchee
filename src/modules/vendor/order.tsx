@@ -51,6 +51,10 @@ function groupItems(items: Item[]) {
     name,
     variants,
     qty: variants.reduce((sum, row) => sum + row.qty, 0),
+    // Barang tanpa varian disimpan dengan label "Tanpa varian": tidak perlu tabel.
+    hasVariants: variants.some(
+      ({ variant }) => variant && variant !== "Tanpa varian",
+    ),
   }));
 }
 
@@ -446,8 +450,10 @@ export function OrderDetail({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-body-sm font-bold">
           {shortages
-            .map((item) =>
-              `Kurang ${item.qty} ${item.name} ${item.variant}`.trim(),
+            .map(
+              (item) =>
+                // "Tanpa varian" tidak perlu ditulis.
+                `Kurang ${item.qty} ${item.name}${item.variant && item.variant !== "Tanpa varian" ? ` ${item.variant}` : ""}`,
             )
             .join(" · ")}
         </p>
@@ -642,8 +648,11 @@ export function OrderDetail({
           <div className="max-md:bg-card max-md:shadow-card grid min-w-0 gap-3.5 max-md:rounded-xl max-md:border max-md:p-4">
             {products.map((product, index) => {
               const detailed =
-                index === 0 ||
-                product.variants.some(({ variant }) => variant.includes("/"));
+                product.hasVariants &&
+                (index === 0 ||
+                  product.variants.some(({ variant }) =>
+                    variant.includes("/"),
+                  ));
               return (
                 <section
                   key={product.name}
@@ -656,7 +665,7 @@ export function OrderDetail({
                     />
                     <div className="min-w-0 grow">
                       <h2 className="text-h6 md:text-h5">{product.name}</h2>
-                      {!detailed && (
+                      {!detailed && product.hasVariants && (
                         <p className="text-muted-foreground text-label">
                           {product.variants
                             .filter(({ variant }) => variant)
@@ -713,12 +722,25 @@ export function OrderDetail({
               <ChevronDownIcon className="inline size-4" />
             </summary>
             <div className="mt-3 grid gap-3">
-              {products.map((product) => (
-                <div key={product.name}>
-                  <h3 className="text-title mb-2">{product.name}</h3>
-                  <SizeTable variants={product.variants} />
-                </div>
-              ))}
+              {products.map((product) =>
+                product.hasVariants ? (
+                  <div key={product.name}>
+                    <h3 className="text-title mb-2">{product.name}</h3>
+                    <SizeTable variants={product.variants} />
+                  </div>
+                ) : (
+                  // Tanpa varian: cukup nama dan jumlah, seperti kartu barang di tahap Produksi.
+                  <div
+                    key={product.name}
+                    className="flex items-baseline justify-between gap-3 border-b pb-3"
+                  >
+                    <h3 className="text-title">{product.name}</h3>
+                    <span className="text-label shrink-0">
+                      <strong className="text-h6">{product.qty}</strong> pcs
+                    </span>
+                  </div>
+                ),
+              )}
               <DesignFiles files={files} />
               <Button
                 variant="outline"
