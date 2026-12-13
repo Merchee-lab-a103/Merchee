@@ -17,6 +17,19 @@ import {
 } from "@/lib/report-files";
 import type { ReportSection } from "@/lib/api/types";
 
+/** Status bayar vendor dan pesanan, sama dengan label di layar. */
+const vendorStatus: Record<string, string> = {
+  UNPAID: "Belum dibayar",
+  DP_PAID: "DP dibayar",
+  PAID: "Lunas",
+  UNRECORDED: "Belum dicatat",
+};
+const orderStatus: Record<string, string> = {
+  UNPAID: "Belum bayar",
+  PENDING_VERIFICATION: "Perlu dicek",
+  REJECTED: "Ditolak",
+};
+
 const available = new Set([
   "SUMMARY",
   "CASH_IN",
@@ -56,24 +69,35 @@ export async function POST(
     }),
     { isolationLevel: "RepeatableRead" },
   );
+  const staff = po.targetType === "STAFF";
   const tables: Record<ReportSection, ReportTable> = {
     SUMMARY: {
       name: "Ringkasan keuangan",
       headers: ["Rincian", "Nilai"],
+      // PDF: kotak angka. Jenis nilai tiap baris, urutannya sama dengan `rows`.
+      stats: [
+        "money",
+        "money",
+        "money",
+        "number",
+        ...(staff ? ["number" as const] : []),
+      ],
       rows: [
         ["Uang masuk", finance.totalCashIn],
         [
           "Bayar vendor",
           finance.missingCosts.length ? null : finance.totalCashOut,
         ],
-        ["Sisa kas", finance.missingCosts.length ? null : finance.netProfit],
+        ["Keuntungan", finance.missingCosts.length ? null : finance.netProfit],
         ["Pesanan", finance.totalOrders],
-        ["Bidang", finance.totalSubsections],
+        // PO umum tidak punya bidang.
+        ...(staff ? [["Bidang", finance.totalSubsections]] : []),
       ],
     },
     CASH_IN: {
       name: "Uang masuk",
       headers: ["Barang atau paket", "Jumlah", "Harga", "Total"],
+      kinds: ["text", "number", "money", "money"],
       rows: finance.cashInDetails.map((r) => [
         r.itemName,
         r.soldQty,
@@ -84,11 +108,12 @@ export async function POST(
     VENDOR_PAYMENTS: {
       name: "Bayar vendor",
       headers: ["Vendor", "Barang", "Total", "Status", "Bukti"],
+      kinds: ["text", "text", "money", "text", "link"],
       rows: finance.cashOutDetails.map((r) => [
         r.vendorName,
         r.itemsSummary,
         r.total,
-        r.status,
+        vendorStatus[r.status] ?? r.status,
         r.proofUrl
           ? new URL(
               r.proofUrl,
@@ -99,11 +124,25 @@ export async function POST(
     },
     ALL_ORDERS: {
       name: "Semua pesanan",
-      headers: ["Pembeli", "Bidang", "Status", "Pesanan", "Total"],
+      headers: [
+        "Pembeli",
+        ...(staff ? ["Bidang"] : []),
+        "Status",
+        "Pesanan",
+        "Total",
+      ],
+      kinds: [
+        "text",
+        ...(staff ? ["text" as const] : []),
+        "text",
+        "text",
+        "money",
+      ],
       rows: buyers.map((r) => [
         r.buyerName,
-        r.subsectionName,
-        r.status,
+        ...(staff ? [r.subsectionName] : []),
+        // Status sesudah lunas (dikirim ke vendor, produksi, dst.) tetap lunas.
+        orderStatus[r.status] ?? "Lunas",
         r.items
           .map(
             (item) =>
@@ -114,9 +153,14 @@ export async function POST(
       ]),
     },
   };
+  const organization = await prisma.organization.findUnique({
+    where: { id: po.organizationId },
+    select: { name: true },
+  });
   return downloadReport(
     `Laporan keuangan ${po.title}`,
     sections.map((section) => tables[section]),
     body.format,
+    { subtitle: organization?.name },
   );
 }

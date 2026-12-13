@@ -97,6 +97,22 @@ export function ProductionPage() {
   const vendors = data?.vendorOrders ?? [];
   const makers = vendors.filter((v) => v.paymentScheme !== "ONLINE_STORE");
   const stores = vendors.filter((v) => v.paymentScheme === "ONLINE_STORE");
+  const storesSection = (className?: string) =>
+    stores.length > 0 && (
+      <section className={cn("flex flex-col gap-3", className)}>
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-h5">Toko online</h2>
+          <span className="text-body-sm text-foreground-secondary">
+            {stores.length} toko
+          </span>
+        </div>
+        <div className="grid gap-3 md:grid-cols-2 md:gap-4">
+          {stores.map((store) => (
+            <StoreCard key={store.id} store={store} status={statusOf(store)} />
+          ))}
+        </div>
+      </section>
+    );
   const selected = makers.find((v) => v.id === selectedId) ?? makers[0];
   const chat = selected && chatLink(selected, po.title);
   const deadline = vendors
@@ -204,6 +220,10 @@ export function ProductionPage() {
                   reload();
                 }}
               />
+            ) : stores.length > 0 ? (
+              // Hanya toko online: isi kolom kiri supaya tidak kosong. Di HP tetap
+              // di bawah kartu Barang datang.
+              storesSection("max-md:order-last")
             ) : (
               <div className="hidden md:block" />
             )}
@@ -214,25 +234,7 @@ export function ProductionPage() {
             />
           </div>
 
-          {stores.length > 0 && (
-            <section className="flex flex-col gap-3">
-              <div className="flex items-baseline justify-between">
-                <h2 className="text-h5">Toko online</h2>
-                <span className="text-body-sm text-foreground-secondary">
-                  {stores.length} toko
-                </span>
-              </div>
-              <div className="grid gap-3 md:grid-cols-2 md:gap-4">
-                {stores.map((store) => (
-                  <StoreCard
-                    key={store.id}
-                    store={store}
-                    status={statusOf(store)}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
+          {selected && storesSection()}
         </>
       )}
 
