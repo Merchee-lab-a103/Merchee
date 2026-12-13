@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,19 @@ const loads = [
   "bg-chart-5 text-white",
 ];
 const closedClass = "bg-[#eceff5] text-muted-foreground";
+
+/** Semua tanggal dari `a` sampai `b` (urutan bebas), format YYYY-MM-DD. */
+function datesBetween(a: string, b: string) {
+  const [from, to] = a <= b ? [a, b] : [b, a];
+  const result: string[] = [];
+  const day = new Date(from + "T00:00:00Z");
+  // Batas satu tahun supaya rentang tidak sengaja terlalu panjang.
+  while (dateKey(day) <= to && result.length < 366) {
+    result.push(dateKey(day));
+    day.setUTCDate(day.getUTCDate() + 1);
+  }
+  return result;
+}
 const emptyRule: ProductRule = {
   name: "",
   enabled: true,
@@ -53,14 +66,17 @@ function MonthCalendar({
   dates,
   load,
   onSelect,
+  onDragOver,
   navigation,
 }: {
   month: Date;
   capacity: number;
-  selected: string;
+  selected: string[];
   dates: string[];
   load: (date: string) => number;
-  onSelect: (date: string) => void;
+  /** `extend`: perpanjang rentang dari tanggal awal (Shift), bukan mulai baru. */
+  onSelect: (date: string, extend: boolean, drag: boolean) => void;
+  onDragOver: (date: string) => void;
   navigation?: React.ReactNode;
 }) {
   const year = month.getUTCFullYear();
@@ -75,7 +91,17 @@ function MonthCalendar({
           {monthFormat.format(month)}
         </h3>
       </div>
-      <div className="grid grid-cols-7 gap-1">
+      <div
+        className="grid touch-pan-y grid-cols-7 gap-1 select-none"
+        onPointerMove={(event) => {
+          // Saat menyentuh, pointer tertahan di tombol pertama, jadi cari tanggal
+          // di bawah jari/mouse dari posisinya.
+          const target = document
+            .elementFromPoint(event.clientX, event.clientY)
+            ?.closest<HTMLElement>("[data-date]");
+          if (target?.dataset.date) onDragOver(target.dataset.date);
+        }}
+      >
         {weekdays.map((label) => (
           <span
             key={label}
@@ -102,8 +128,16 @@ function MonthCalendar({
               type="button"
               title={summary}
               aria-label={summary}
-              aria-pressed={date === selected}
-              onClick={() => onSelect(date)}
+              data-date={date}
+              aria-pressed={selected.includes(date)}
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                onSelect(date, event.shiftKey, true);
+              }}
+              onClick={(event) => {
+                // Klik dari keyboard (Enter/Spasi); klik mouse sudah ditangani pointerdown.
+                if (event.detail === 0) onSelect(date, event.shiftKey, false);
+              }}
               className={cn(
                 "text-body-sm aria-pressed:ring-primary focus-visible:ring-foreground flex h-10 min-w-0 items-center justify-center rounded-sm font-bold focus-visible:ring-2 aria-pressed:ring-2 md:h-12 md:items-start md:justify-start md:p-2",
                 closed ? closedClass : loads[level],
@@ -223,7 +257,13 @@ export function Availability({
   const [limit, setLimit] = useState(capacity);
   const [dates, setDates] = useState(closedDates);
   const [rules, setRules] = useState(products);
-  const [selected, setSelected] = useState(jakartaDay());
+  // Rentang tanggal terpilih: dari `anchor` sampai `focus`.
+  const [anchor, setAnchor] = useState(jakartaDay());
+  const [focus, setFocus] = useState(jakartaDay());
+  const [dragging, setDragging] = useState(false);
+  const selected = datesBetween(anchor, focus);
+  const [first] = selected;
+  const last = selected[selected.length - 1];
   const [month, setMonth] = useState(
     () => new Date(jakartaDay().slice(0, 7) + "-01T00:00:00Z"),
   );
@@ -241,18 +281,41 @@ export function Availability({
         date >= period.start && date <= period.end ? sum + period.count : sum,
       0,
     );
-  const closed = dates.includes(selected);
+  // "Buka" kalau semua tanggal terpilih sudah tutup; selain itu "Tutup" semuanya.
+  const closed = selected.every((date) => dates.includes(date));
+  const toggleLabel = `${closed ? "Buka" : "Tutup"} ${selected.length > 1 ? `${selected.length} tanggal` : "tanggal"}`;
 
+  // Selesai menggeser di mana pun mouse/jari dilepas.
+  useEffect(() => {
+    if (!dragging) return;
+    const stop = () => setDragging(false);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+    return () => {
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+  }, [dragging]);
+
+  function select(date: string, extend: boolean, drag: boolean) {
+    if (!extend) setAnchor(date);
+    setFocus(date);
+    setDragging(drag);
+  }
+  function dragOver(date: string) {
+    if (dragging) setFocus(date);
+  }
   function shiftMonth(amount: number) {
-    const start = after(amount);
-    setMonth(start);
-    setSelected(dateKey(start));
+    const start = dateKey(after(amount));
+    setMonth(after(amount));
+    setAnchor(start);
+    setFocus(start);
   }
   function toggleDate() {
     setDates((current) =>
-      current.includes(selected)
-        ? current.filter((date) => date !== selected)
-        : [...current, selected],
+      closed
+        ? current.filter((date) => !selected.includes(date))
+        : [...new Set([...current, ...selected])],
     );
   }
   function save(event: FormEvent<HTMLFormElement>) {
@@ -311,12 +374,25 @@ export function Availability({
   const dateInfo = (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p role="status" className="text-muted-foreground text-label">
-        <strong className="text-foreground text-body-sm block">
-          {displayDate(selected)}
-        </strong>
-        {load(selected)} pcs dikerjakan · sisa{" "}
-        {closed ? 0 : Math.max(0, limit - load(selected))}
-        {closed && " · Ditutup"}
+        {selected.length > 1 ? (
+          <>
+            <strong className="text-foreground text-body-sm block">
+              {displayDate(first)} – {displayDate(last)}
+            </strong>
+            {selected.length} tanggal dipilih
+            {dates.some((date) => selected.includes(date)) &&
+              ` · ${selected.filter((date) => dates.includes(date)).length} ditutup`}
+          </>
+        ) : (
+          <>
+            <strong className="text-foreground text-body-sm block">
+              {displayDate(first)}
+            </strong>
+            {load(first)} pcs dikerjakan · sisa{" "}
+            {closed ? 0 : Math.max(0, limit - load(first))}
+            {closed && " · Ditutup"}
+          </>
+        )}
       </p>
       <Button
         type="button"
@@ -325,7 +401,7 @@ export function Availability({
         onClick={toggleDate}
         className="md:hidden"
       >
-        {closed ? "Buka tanggal" : "Tutup tanggal"}
+        {toggleLabel}
       </Button>
     </div>
   );
@@ -370,7 +446,8 @@ export function Availability({
                 dates={dates}
                 selected={selected}
                 load={load}
-                onSelect={setSelected}
+                onSelect={select}
+                onDragOver={dragOver}
                 navigation={navigation(true)}
               />
               <div className="hidden min-w-0 md:block">
@@ -380,7 +457,8 @@ export function Availability({
                   dates={dates}
                   selected={selected}
                   load={load}
-                  onSelect={setSelected}
+                  onSelect={select}
+                  onDragOver={dragOver}
                 />
               </div>
             </div>
@@ -411,7 +489,7 @@ export function Availability({
               onClick={toggleDate}
               className="hidden md:inline-flex"
             >
-              {closed ? "Buka tanggal" : "Tutup tanggal"}
+              {toggleLabel}
             </Button>
           </div>
         </div>
