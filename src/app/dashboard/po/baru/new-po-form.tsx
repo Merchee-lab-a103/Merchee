@@ -10,16 +10,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
 import { createPo, duplicatePo, getPo } from "@/lib/api/endpoints";
+import type { PoTargetType } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
 import { useMe } from "@/lib/api/use-me";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 
-// API baru mendukung "Staff / anggota"; "Umum" tampil tapi belum bisa dipilih.
 const targets = [
-  { label: "Staff / anggota", hint: "Dibagi per bidang lewat HR", ready: true },
-  { label: "Umum", hint: "Tanpa bidang, ambil sendiri", ready: false },
-];
+  {
+    value: "STAFF",
+    label: "Staff / anggota",
+    hint: "Dibagi per bidang lewat HR",
+  },
+  { value: "GENERAL", label: "Umum", hint: "Tanpa bidang, ambil sendiri" },
+] as const;
 
 const inputClass = "h-13.5 rounded-[14px] px-4 text-[17px] font-bold";
 
@@ -36,6 +40,8 @@ export function NewPoForm() {
   const [orgInput, setOrgInput] = useState<string | null>(null);
   const [titleInput, setTitleInput] = useState<string | null>(null);
   const title = titleInput ?? source?.title ?? "";
+  const [targetInput, setTargetInput] = useState<PoTargetType | null>(null);
+  const target = targetInput ?? source?.targetType ?? "STAFF";
   const [saving, setSaving] = useState(false);
   const [forbidden, setForbidden] = useState(false);
 
@@ -49,7 +55,7 @@ export function NewPoForm() {
     try {
       const body = {
         title: title.trim(),
-        targetType: "STAFF" as const,
+        targetType: target,
         ...(existing
           ? { organizationId: existing.id }
           : { organizationName: org }),
@@ -62,6 +68,7 @@ export function NewPoForm() {
       setSaving(false);
       setTitleInput(null);
       setOrgInput(null);
+      setTargetInput(null);
     } catch (e) {
       setSaving(false);
       if (e instanceof ApiError && e.status === 401) return;
@@ -89,7 +96,8 @@ export function NewPoForm() {
         <h1 className="text-h1-mobile md:text-h1">Buat PO baru</h1>
         {sourceId && (
           <p className="bg-warning-tint text-warning text-body-sm rounded-lg px-3.5 py-3">
-            Barang, paket, bidang, dan metode pembayaran akan disalin dari{" "}
+            Barang, paket, {target === "STAFF" && "bidang, "}dan metode
+            pembayaran akan disalin dari{" "}
             {source ? <b>{source.title}</b> : "PO sebelumnya"}.
           </p>
         )}
@@ -130,21 +138,20 @@ export function NewPoForm() {
             Untuk siapa?
           </p>
           <div className="flex flex-col gap-2.5 md:flex-row">
-            {targets.map((t, i) => {
-              const checked = i === 0;
+            {targets.map((t) => {
+              const checked = t.value === target;
               return (
                 <button
-                  key={t.label}
+                  key={t.value}
                   type="button"
                   role="radio"
                   aria-checked={checked}
-                  disabled={!t.ready}
+                  onClick={() => setTargetInput(t.value)}
                   className={cn(
                     "flex flex-1 items-center gap-3 rounded-lg border px-4.25 py-4 text-left md:flex-col md:items-start md:gap-0.5",
                     checked
                       ? "border-primary bg-muted border-2 px-4 md:px-4.5"
-                      : "border-input bg-card",
-                    !t.ready && "cursor-not-allowed opacity-60",
+                      : "border-input bg-card hover:bg-muted",
                   )}
                 >
                   <span

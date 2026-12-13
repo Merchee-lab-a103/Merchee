@@ -38,13 +38,6 @@ export async function POST(
 
       const catalog = await getBuyerCatalog(slug, tx);
       if (!catalog?.open) return fail("PO sudah ditutup.", 409, "PO_CLOSED");
-      if (catalog.targetType !== "STAFF") {
-        return fail(
-          "Pemesanan untuk PO ini belum tersedia.",
-          409,
-          "TARGET_NOT_SUPPORTED",
-        );
-      }
 
       const order = validateBuyerOrder(catalog, body);
       if (order.error !== undefined) return fail(order.error, 400, order.code);

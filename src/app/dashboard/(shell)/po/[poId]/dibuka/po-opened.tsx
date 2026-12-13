@@ -72,7 +72,9 @@ export function PoOpened() {
               PO sudah dibuka
             </h1>
             <p className="text-body-lg text-foreground-secondary md:text-body">
-              Bagikan link ini ke grup staff. PO tutup otomatis{" "}
+              Bagikan link ini ke{" "}
+              {po.targetType === "GENERAL" ? "calon pembeli" : "grup staff"}. PO
+              tutup otomatis{" "}
               {po.orderDeadline && (
                 <b className="text-foreground">
                   {shortDateTime(po.orderDeadline)}
@@ -88,7 +90,9 @@ export function PoOpened() {
               nativeButton={false}
               render={<Link href={`/dashboard/po/${po.id}/bidang`} />}
             >
-              Atur bidang
+              {po.targetType === "GENERAL"
+                ? "Atur tanggal & lokasi"
+                : "Atur bidang"}
             </Button>
           )}
 

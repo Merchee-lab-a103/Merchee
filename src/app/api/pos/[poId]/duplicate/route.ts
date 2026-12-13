@@ -20,11 +20,12 @@ export async function POST(
   const body = await parseBody<unknown>(req);
   if (
     !isRecord(body) ||
-    body.targetType !== "STAFF" ||
+    (body.targetType !== "STAFF" && body.targetType !== "GENERAL") ||
     !validNonEmptyString(body.title)
   )
-    return fail("Judul PO dan target Staff wajib diisi.");
+    return fail("Judul PO dan untuk siapa PO ini wajib diisi.");
   const title = body.title.trim();
+  const targetType = body.targetType;
   const orgId = validNonEmptyString(body.organizationId)
     ? body.organizationId
     : null;
@@ -61,13 +62,17 @@ export async function POST(
         picId,
         title,
         publicSlug: `merch-${randomUUID()}`,
-        targetType: "STAFF",
+        targetType,
+        // PO Umum tidak punya bidang, jadi bidang PO sumber tidak disalin.
         subsections: {
-          create: source.subsections.map(({ name, hrName, hrWhatsapp }) => ({
-            name,
-            hrName,
-            hrWhatsapp,
-          })),
+          create:
+            targetType === "GENERAL"
+              ? []
+              : source.subsections.map(({ name, hrName, hrWhatsapp }) => ({
+                  name,
+                  hrName,
+                  hrWhatsapp,
+                })),
         },
         paymentMethods: {
           create: source.paymentMethods.map(

@@ -37,6 +37,7 @@ export const notificationDetails = {
     select: {
       publicSlug: true,
       title: true,
+      targetType: true,
       orderDeadline: true,
       distributionDate: true,
       distributionLocation: true,
@@ -193,15 +194,21 @@ export function buyerEmail(order: Details, kind: Kind, now = new Date()) {
         : "Belum ditentukan";
       const location =
         order.po.distributionLocation?.trim() || "Belum ditentukan";
+      // PO umum tidak punya bidang: pembeli ambil sendiri, tanpa HR.
+      const viaHr = order.po.targetType === "STAFF";
       subject = "Merch kamu siap diambil";
-      text = `HR: ${hr || "Belum ditentukan"}\nTanggal: ${date}\nLokasi: ${location}\nLihat pesanan: ${tracking}`;
+      text = `${viaHr ? `HR: ${hr || "Belum ditentukan"}\n` : ""}Tanggal: ${date}\nLokasi: ${location}\nLihat pesanan: ${tracking}`;
       content = {
         title: `${buyer}, merchmu siap diambil`,
-        line: `Ambil pesanan ${order.po.title} lewat HR bidangmu.`,
+        line: viaHr
+          ? `Ambil pesanan ${order.po.title} lewat HR bidangmu.`
+          : `Ambil pesanan ${order.po.title} di lokasi pembagian.`,
         box: {
           tone: "info",
           rows: [
-            ["HR", hr || "Belum ditentukan"],
+            ...(viaHr
+              ? [["HR", hr || "Belum ditentukan"] as [string, string]]
+              : []),
             ["Tanggal", date],
             ["Lokasi", location],
           ],

@@ -65,7 +65,7 @@ export type Organization = {
 
 export type CreatePoBody = {
   title: string;
-  targetType: "STAFF";
+  targetType: PoTargetType;
 } & ({ organizationId: string } | { organizationName: string });
 
 export type Schedule = {
@@ -469,6 +469,8 @@ export type Distribution = {
     claimedCount: number;
     totalCount: number;
   }[];
+  /** Hanya PO umum: semua pembeli, diambil sendiri tanpa bidang. */
+  members?: DistributionMember[];
 };
 export type DistributionSubsection = Distribution["subsections"][number];
 
@@ -479,6 +481,31 @@ export type DistributionMember = {
   /** Mis. "Kaos L · lengan pendek + tumbler" */
   packageSummary: string;
   claimed: boolean;
+};
+
+type PicOrderItem = {
+  id: string;
+  name: string;
+  quantity: number;
+  options: string[];
+  amount?: number;
+};
+
+/** GET /api/pos/[poId]/orders/[orderId]: hasil scan QR pembagian (hi-fi 35e). */
+export type PicOrderDetail = {
+  id: string;
+  buyerName: string;
+  status: OrderStatus;
+  claimedAt: string | null;
+  paidAt: string | null;
+  totalAmount: number;
+  packages: {
+    id: string;
+    name: string;
+    amount: number;
+    items: PicOrderItem[];
+  }[];
+  standalone: PicOrderItem[];
 };
 
 /** GET /api/pos/[poId]/distribution/subsections/[subsectionId] */

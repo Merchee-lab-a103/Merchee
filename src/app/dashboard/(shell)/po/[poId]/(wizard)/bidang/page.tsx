@@ -7,6 +7,19 @@ import { SubsectionsCard } from "./subsections-card";
 
 export default function BidangPage() {
   const { po } = usePo();
+  // PO umum tidak punya bidang: cukup tanggal, lokasi, dan pembayaran.
+  if (po.targetType === "GENERAL")
+    return po.status !== "DRAFT" ? (
+      <div className="xl:max-w-160">
+        <PublishedScheduleCard />
+      </div>
+    ) : (
+      <div className="grid gap-3.5 md:gap-5.5 xl:grid-cols-2 xl:items-start">
+        <ScheduleCard />
+        <PaymentCard />
+      </div>
+    );
+
   // Setelah PO dibuka: bidang baru masih bisa ditambah selama PO Dibuka;
   // tanggal pembagian dan lokasi mengikuti `schedule.editable`.
   if (po.status !== "DRAFT")

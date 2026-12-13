@@ -236,7 +236,12 @@ function orderNote(
     case "READY_FOR_PICKUP":
       return po.distributionDate
         ? [`Ambil ${shortDate(po.distributionDate.toISOString())}`, null]
-        : ["Ambil dari HR bidangmu", null];
+        : [
+            order.subsectionId
+              ? "Ambil dari HR bidangmu"
+              : "Ambil di lokasi pembagian",
+            null,
+          ];
     case "PICKED_UP":
       return order.claimedAt
         ? [`Diambil ${shortDate(order.claimedAt.toISOString())}`, null]

@@ -24,7 +24,7 @@ export default async function BuyerPage({ params }: PageProps<"/po/[slug]">) {
   if (order) redirect(`${buyerPath}/pesanan`);
   if (!catalog) notFound();
 
-  if (!catalog.open || catalog.targetType !== "STAFF") {
+  if (!catalog.open) {
     const closeDate = catalog.closedAt ?? catalog.orderDeadline;
     return (
       <>
