@@ -56,6 +56,16 @@ export function VendorPaymentPage() {
   const productionOpen =
     canOpenPhase(po, 5) || (vendorOrders.length > 0 && remaining === 0);
 
+  // Bukti sudah diunggah tapi belum dikirim: muat ulang atau tutup tab memunculkan
+  // peringatan bawaan browser, karena isian hanya ada di state halaman ini.
+  const unsent = Object.values(drafts).some((d) => d.proofUrl);
+  useEffect(() => {
+    if (!unsent) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsent]);
+
   function setDraft(id: string, draft: VendorDraft) {
     setDrafts((all) => ({ ...all, [id]: { ...all[id], ...draft } }));
   }
