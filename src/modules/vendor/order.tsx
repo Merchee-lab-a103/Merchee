@@ -10,6 +10,7 @@ import {
   FileTextIcon,
 } from "lucide-react";
 import type { PortalVendorOrder } from "@prisma/client";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FileRow } from "@/components/file-row";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -537,6 +538,7 @@ export function OrderDetail({
         ? progress.final
         : null;
   const [asking, setAsking] = useState(false);
+  const [advancing, setAdvancing] = useState(false);
   async function send(value: string, reason?: string) {
     const saved = await submit({
       action: value,
@@ -674,6 +676,28 @@ export function OrderDetail({
       rejectedAt={rejected?.at ?? null}
     />
   );
+  // Maju tahap tidak bisa dibatalkan, jadi dikonfirmasi dulu.
+  const advance = next && (
+    <ConfirmDialog
+      open={advancing}
+      onOpenChange={setAdvancing}
+      title={`Lanjut ke ${next}?`}
+      description={
+        // Dibayar penuh di depan: tidak ada pelunasan yang diminta.
+        next === "Dikirim" && order.finalAmount > 0
+          ? "Customer akan diminta melunasi pembayaran. Tahap tidak bisa dibatalkan."
+          : undefined
+      }
+      confirmLabel="Lanjut"
+      tone="default"
+      pending={busy}
+      onConfirm={async () => {
+        // Gagal pun ditutup: toast gagal simpan sudah punya "Coba lagi".
+        await send("advance");
+        setAdvancing(false);
+      }}
+    />
+  );
   const timeline = order.state !== "DP" && (
     <ProductionTimeline
       dueDate={order.dueDate}
@@ -683,14 +707,17 @@ export function OrderDetail({
       shippedAt={order.shippedAt}
       action={
         next && (
-          <Button
-            type="button"
-            size="lg"
-            disabled={busy}
-            onClick={() => action("advance")}
-          >
-            Lanjut ke {next}
-          </Button>
+          <>
+            <Button
+              type="button"
+              size="lg"
+              disabled={busy}
+              onClick={() => setAdvancing(true)}
+            >
+              Lanjut ke {next}
+            </Button>
+            {advance}
+          </>
         )
       }
     />
