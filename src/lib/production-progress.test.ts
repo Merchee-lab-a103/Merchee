@@ -25,6 +25,7 @@ test("tahap memakai tanggal dari riwayat portal", () => {
       ["Pesanan diterima", "2026-11-20"],
       ["DP dikonfirmasi", "2026-11-21"],
       ["Bahan", "2026-11-24"],
+      // Nama lama tahap Dikerjakan tetap dikenali.
       ["Produksi", "2026-11-26"],
     ]),
   );

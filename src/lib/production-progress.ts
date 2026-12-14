@@ -1,4 +1,9 @@
-import { stages, stageStates, type History } from "@/modules/vendor/model";
+import {
+  stageEntry,
+  stages,
+  stageStates,
+  type History,
+} from "@/modules/vendor/model";
 
 /** Riwayat yang ditambahkan sisi PIC saat bukti pelunasan dikirim ke vendor. */
 export const FINAL_PROOF_SENT = "Bukti pelunasan dikirim";
@@ -21,7 +26,7 @@ export type PaymentState = {
 export type VendorProgress = {
   state: string;
   dueDate: string;
-  /** Diterima, Bahan, Produksi, QC, Dikirim beserta tanggal tercapainya. */
+  /** Diterima, Bahan, Dikerjakan, QC, Dikirim beserta tanggal tercapainya. */
   stages: { label: string; at: string | null }[];
   /** Indeks tahap sekarang; -1 = DP belum dikonfirmasi vendor. */
   current: number;
@@ -99,7 +104,7 @@ export function progressOf(order: PortalOrder): VendorProgress {
     dueDate: order.dueDate,
     stages: stages.map((label, i) => ({
       label,
-      at: i === 0 ? received : at(history, label),
+      at: i === 0 ? received : (stageEntry(history, label)?.at ?? null),
     })),
     current: index,
     updatedAt: history.at(-1)?.at ?? null,
