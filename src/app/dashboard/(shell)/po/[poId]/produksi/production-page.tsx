@@ -7,33 +7,31 @@ import { useRouter } from "next/navigation";
 import { BottomBar } from "@/components/bottom-bar";
 import { LoadError } from "@/components/load-failed";
 import { canOpenPhase } from "@/components/phase-steps";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { getProduction, startProduction } from "@/lib/api/endpoints";
-import type { Production } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
-import {
-  groupProducts,
-  productStatus,
-  type ArrivalStatus,
-} from "@/lib/arrival-form";
-import { rupiah, shortDate } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { shortDate } from "@/lib/format";
 
 import { ClosedHeader } from "../closed-header";
 import { usePo } from "../po-context";
 import { ArrivalDialog } from "./arrival-dialog";
 import {
-  chatLink,
-  progressLabel,
-  ProofLink,
-  VendorProgressCard,
+  arrivedAll,
+  ProductionCard,
+  vendorRows,
   type ProductionVendor,
 } from "./vendor-progress";
 
-/** Tahap 5 "Produksi" : progres tiap vendor, pelunasan, dan barang datang. */
+/** Vendor Merchee: tahap produksinya tercatat dari portal vendor. */
+const isMerchee = (v: ProductionVendor) =>
+  v.vendorAccount && v.paymentScheme !== "ONLINE_STORE";
+
+/**
+ * Tahap 5 "Produksi" (R5-1): satu kartu per vendor dan toko, dibagi Vendor
+ * Merchee dan Non-Merchee. Yang barangnya belum lengkap di atas.
+ */
 export function ProductionPage() {
   const { po, reload } = usePo();
   const router = useRouter();
@@ -43,8 +41,8 @@ export function ProductionPage() {
   const production = useApi(enabled ? `production:${po.id}` : null, () =>
     getProduction(po.id),
   );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [recording, setRecording] = useState(false);
+  // Kartu vendor yang sedang dicatat barang datangnya.
+  const [recordingId, setRecordingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (po.status === "DRAFT") router.replace(`${base}/barang`);
@@ -72,6 +70,26 @@ export function ProductionPage() {
       .catch(() => undefined);
   }, [needsStart, po.id, reloadProduction, reload]);
 
+  const rows = data?.arrivalChecklist ?? [];
+  const vendors = data?.vendorOrders ?? [];
+  // sort bawaan stabil: urutan nama di tiap kelompok tetap.
+  const sorted = [...vendors].sort(
+    (a, b) => Number(arrivedAll(a, rows)) - Number(arrivedAll(b, rows)),
+  );
+  const sections = [
+    { title: "Vendor Merchee", list: sorted.filter(isMerchee) },
+    { title: "Non-Merchee", list: sorted.filter((v) => !isMerchee(v)) },
+  ].filter((section) => section.list.length);
+  const arrivedCount = vendors.filter((v) => arrivedAll(v, rows)).length;
+  const remaining = vendors.length - arrivedCount;
+  const deadline = vendors
+    .flatMap((v) => v.progress?.dueDate ?? [])
+    .sort()
+    .at(-1);
+  // Lokasi wajib sebelum barang dicatat datang (email Siap diambil memuatnya).
+  const locationMissing = !po.schedule.distributionLocation?.trim();
+  const canRecord = !!data?.allVendorsSent && !locationMissing;
+
   const pembagianOpen = canOpenPhase(po, 6);
   const nextButton = (className?: string) =>
     pembagianOpen ? (
@@ -93,60 +111,34 @@ export function ProductionPage() {
         Lanjut ke pembagian →
       </Button>
     );
-
-  const vendors = data?.vendorOrders ?? [];
-  const makers = vendors.filter((v) => v.paymentScheme !== "ONLINE_STORE");
-  const stores = vendors.filter((v) => v.paymentScheme === "ONLINE_STORE");
-  const storesSection = (className?: string) =>
-    stores.length > 0 && (
-      <section className={cn("flex flex-col gap-3", className)}>
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-h5">Toko online</h2>
-          <span className="text-body-sm text-foreground-secondary">
-            {stores.length} toko
-          </span>
-        </div>
-        <div className="grid gap-3 md:grid-cols-2 md:gap-4">
-          {stores.map((store) => (
-            <StoreCard key={store.id} store={store} status={statusOf(store)} />
-          ))}
-        </div>
-      </section>
-    );
-  const selected = makers.find((v) => v.id === selectedId) ?? makers[0];
-  const chat = selected && chatLink(selected, po.title);
-  const deadline = vendors
-    .flatMap((v) => v.progress?.dueDate ?? [])
-    .sort()
-    .at(-1);
-  const statusOf = (vendor: ProductionVendor): ArrivalStatus =>
-    productStatus(
-      (data?.arrivalChecklist ?? []).filter((r) =>
-        vendor.items.some((i) => i.productId === r.productId),
-      ),
-    );
+  const left = !pembagianOpen && data && remaining > 0 && (
+    <p className="text-label text-foreground-secondary">
+      {remaining} vendor lagi
+    </p>
+  );
+  const refresh = () => {
+    production.reload();
+    reload();
+  };
 
   return (
     <div className="flex flex-1 flex-col gap-3.5 pb-24 md:gap-5 md:pb-0">
       <ClosedHeader
         phase={5}
         meta={
-          deadline && `Semua barang sampai paling lambat ${shortDate(deadline)}`
+          data &&
+          [
+            `${arrivedCount} dari ${vendors.length} vendor sudah dicatat`,
+            deadline && `paling lambat ${shortDate(deadline)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")
         }
         actions={
-          <>
-            {chat && (
-              <Button
-                variant="outline"
-                size="lg"
-                nativeButton={false}
-                render={<a href={chat} target="_blank" rel="noreferrer" />}
-              >
-                Chat {selected.vendorName}
-              </Button>
-            )}
-            {nextButton()}
-          </>
+          <div className="flex flex-col items-end gap-1.5">
+            {nextButton("md:h-12")}
+            {left}
+          </div>
         }
         menu={
           <>
@@ -177,305 +169,82 @@ export function ProductionPage() {
           onRetry={production.reload}
         />
       ) : !data ? (
-        <div className="grid gap-3.5 md:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] md:gap-5">
-          <Skeleton className="h-96 rounded-xl" />
-          <Skeleton className="h-96 rounded-xl" />
+        <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+          <Skeleton className="h-64 rounded-xl" />
+          <Skeleton className="hidden h-64 rounded-xl md:block" />
         </div>
       ) : (
         <>
-          {!data.allVendorsSent && !readOnly && (
+          {!readOnly && !data.allVendorsSent && (
             <p className="bg-warning-tint text-warning text-body-sm rounded-xl p-4 font-bold">
-              Kirim pesanan ke semua vendor di Bayar vendor dulu.
+              Kirim dan bayar semua vendor dulu sebelum mencatat barang datang.{" "}
+              <Link href={`${base}/bayar-vendor`} className="underline">
+                Buka bayar vendor
+              </Link>
             </p>
           )}
-          {makers.length > 0 && (
-            <div
-              className="-mx-4 flex gap-2.5 overflow-x-auto px-4 md:mx-0 md:gap-3 md:px-0"
-              role="tablist"
-              aria-label="Vendor"
-            >
-              {makers.map((vendor) => (
-                <VendorTab
-                  key={vendor.id}
-                  vendor={vendor}
-                  status={statusOf(vendor)}
-                  active={vendor.id === selected?.id}
-                  onSelect={() => setSelectedId(vendor.id)}
-                />
-              ))}
-            </div>
+          {!readOnly && data.allVendorsSent && locationMissing && (
+            <p className="bg-warning-tint text-warning text-body-sm rounded-xl p-4 font-bold">
+              Isi lokasi pembagian dulu sebelum mencatat barang datang.{" "}
+              <Link href={`${base}/bidang`} className="underline">
+                Atur lokasi
+              </Link>
+            </p>
           )}
-
-          <div className="grid items-start gap-3.5 md:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] md:gap-5">
-            {selected ? (
-              <VendorProgressCard
-                key={selected.id}
-                vendor={selected}
-                poId={po.id}
-                poTitle={po.title}
-                shortage={statusOf(selected).kind === "SHORT"}
-                readOnly={readOnly}
-                onPaid={() => {
-                  production.reload();
-                  reload();
-                }}
-              />
-            ) : stores.length > 0 ? (
-              // Hanya toko online: isi kolom kiri supaya tidak kosong. Di HP tetap
-              // di bawah kartu Barang datang.
-              storesSection("max-md:order-last")
-            ) : (
-              <div className="hidden md:block" />
-            )}
-            <ArrivalCard
-              data={data}
-              disabled={readOnly || !data.allVendorsSent}
-              // Lokasi wajib sebelum barang dicatat datang (email Siap diambil memuatnya).
-              locationHref={
-                po.schedule.distributionLocation?.trim()
-                  ? undefined
-                  : `/dashboard/po/${po.id}/bidang`
-              }
-              onRecord={() => setRecording(true)}
-            />
+          {!vendors.length && (
+            <p className="text-body-sm text-foreground-secondary">
+              Belum ada vendor untuk barang di PO ini.
+            </p>
+          )}
+          <div className="flex flex-col gap-5 md:gap-7">
+            {sections.map(({ title, list }) => (
+              <section key={title} className="flex flex-col gap-3">
+                <h2 className="text-h6">{title}</h2>
+                <div className="flex flex-col gap-3 md:grid md:grid-cols-2 md:items-start xl:grid-cols-3">
+                  {list.map((vendor) => (
+                    <ProductionCard
+                      key={vendor.id}
+                      vendor={vendor}
+                      rows={vendorRows(vendor, rows)}
+                      poId={po.id}
+                      poTitle={po.title}
+                      readOnly={readOnly}
+                      canRecord={canRecord}
+                      onRecord={() => setRecordingId(vendor.id)}
+                      onPaid={refresh}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
           </div>
-
-          {selected && storesSection()}
         </>
       )}
 
-      <BottomBar>{nextButton("w-full")}</BottomBar>
+      <BottomBar>
+        <div className="flex flex-col items-center gap-1.5">
+          {left}
+          {nextButton("w-full")}
+        </div>
+      </BottomBar>
 
-      {recording && data && (
+      {recordingId && data && (
         <ArrivalDialog
           poId={po.id}
           production={data}
-          onClose={() => setRecording(false)}
+          vendorId={recordingId}
+          onClose={() => setRecordingId(null)}
           onSaved={(allArrived) => {
-            setRecording(false);
-            production.reload();
-            reload();
+            setRecordingId(null);
+            refresh();
             if (allArrived)
               toast.add({
-                title: "Semua barang sudah dicatat, Pembagian terbuka",
+                title: "Semua barang sudah dicatat. Pembagian terbuka.",
                 type: "success",
               });
           }}
         />
       )}
     </div>
-  );
-}
-
-function arrivalText(status: ArrivalStatus) {
-  switch (status.kind) {
-    case "COMPLETE":
-      return `✓ Datang${status.at ? ` ${shortDate(status.at)}` : ""}`;
-    case "SHORT":
-      return `Kurang ${status.missing}`;
-    case "PARTIAL":
-      return "Sebagian datang";
-    default:
-      return "Belum datang";
-  }
-}
-
-function VendorTab({
-  vendor,
-  status,
-  active,
-  onSelect,
-}: {
-  vendor: ProductionVendor;
-  status: ArrivalStatus;
-  active: boolean;
-  onSelect: () => void;
-}) {
-  const items = vendor.items
-    .map((i) => `${i.productName} ${i.qty}`)
-    .join(" · ");
-  const line = vendor.progress
-    ? progressLabel(vendor.progress)
-    : `${arrivalText(status)}${vendor.paymentStatus === "PAID" ? " ✓ Lunas" : ""}`;
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onSelect}
-      className={cn(
-        "bg-card flex shrink-0 flex-col items-start gap-0.5 rounded-xl border-2 px-4 py-3 text-left md:min-w-72 md:px-4.5 md:py-3.5",
-        active ? "border-primary" : "border-border",
-      )}
-    >
-      <span className="text-body font-bold">{vendor.vendorName}</span>
-      <span className="text-caption text-foreground-secondary hidden md:block">
-        {vendor.progress
-          ? items
-          : `${vendor.vendorSource ?? "Vendor"} · ${items}`}
-      </span>
-      <span
-        className={cn(
-          "text-label font-bold",
-          status.kind === "SHORT" ? "text-destructive" : "text-primary",
-        )}
-      >
-        {line}
-      </span>
-    </button>
-  );
-}
-
-function StatusChip({ status }: { status: ArrivalStatus }) {
-  const text =
-    status.kind === "COMPLETE"
-      ? `✓ Lengkap${status.at ? ` (${shortDate(status.at)})` : ""}`
-      : arrivalText(status);
-  return (
-    <Badge
-      variant={
-        status.kind === "COMPLETE"
-          ? "info"
-          : status.kind === "SHORT"
-            ? "destructive"
-            : status.kind === "PARTIAL"
-              ? "warning"
-              : "outline"
-      }
-    >
-      {text}
-    </Badge>
-  );
-}
-
-function ArrivalCard({
-  data,
-  disabled,
-  locationHref,
-  onRecord,
-}: {
-  data: Production;
-  disabled: boolean;
-  /** Diisi kalau lokasi pembagian masih kosong: link untuk mengisinya. */
-  locationHref?: string;
-  onRecord: () => void;
-}) {
-  const products = groupProducts(data.arrivalChecklist);
-  const vendorOf = (productId: string) =>
-    data.vendorOrders.find((v) =>
-      v.items.some((i) => i.productId === productId),
-    )?.vendorName;
-  const done = products.filter(
-    (p) => productStatus(p.rows).kind === "COMPLETE",
-  ).length;
-  return (
-    <section className="bg-card flex flex-col overflow-hidden rounded-xl border">
-      <div className="flex items-baseline justify-between px-4 pt-4 pb-3 md:px-5.5 md:pt-5.5">
-        <h2 className="text-h5 md:text-h4">Barang datang</h2>
-        <p className="text-body-sm text-foreground-secondary">
-          <span className="text-primary text-h4 md:text-h3 font-extrabold">
-            {done}
-          </span>{" "}
-          / {products.length}
-        </p>
-      </div>
-      {products.length === 0 ? (
-        <p className="text-body-sm text-foreground-secondary px-4 pb-4 md:px-5.5">
-          Belum ada barang untuk dicatat.
-        </p>
-      ) : (
-        <table className="w-full">
-          <thead className="bg-muted hidden md:table-header-group">
-            <tr className="text-caption text-foreground-secondary text-left uppercase">
-              <th className="px-5.5 py-2.5 font-bold">Barang</th>
-              <th className="px-2 py-2.5 text-right font-bold">Jumlah</th>
-              <th className="px-5.5 py-2.5 font-bold">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {products.map((p) => (
-              <tr key={p.productId} className="border-t">
-                <td className="py-3 pr-2 pl-4 md:pl-5.5">
-                  <p className="text-body-sm font-bold">
-                    {p.name}
-                    <span className="text-foreground-secondary font-semibold md:hidden">
-                      {" "}
-                      · {p.rows.reduce((s, r) => s + r.promisedQty, 0)}
-                    </span>
-                  </p>
-                  <p className="text-caption text-foreground-secondary">
-                    {vendorOf(p.productId) ?? "-"}
-                  </p>
-                </td>
-                <td className="text-body hidden px-2 py-3 text-right font-bold md:table-cell">
-                  {p.rows.reduce((s, r) => s + r.promisedQty, 0)}
-                </td>
-                <td className="py-3 pr-4 pl-2 text-right md:pr-5.5 md:text-left">
-                  <StatusChip status={productStatus(p.rows)} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <div className="flex flex-col gap-2.5 px-4 pt-2 pb-4 md:px-5.5 md:pb-5.5">
-        {locationHref && (
-          <p className="bg-warning-tint text-warning text-body-sm rounded-lg p-3">
-            Isi lokasi pembagian dulu sebelum mencatat barang datang.{" "}
-            <Link href={locationHref} className="font-bold underline">
-              Atur lokasi
-            </Link>
-          </p>
-        )}
-        <Button
-          className="bg-foreground hover:bg-foreground/90 w-full"
-          disabled={disabled || products.length === 0 || Boolean(locationHref)}
-          onClick={onRecord}
-        >
-          Catat barang datang
-        </Button>
-      </div>
-    </section>
-  );
-}
-
-function StoreCard({
-  store,
-  status,
-}: {
-  store: ProductionVendor;
-  status: ArrivalStatus;
-}) {
-  return (
-    <article className="bg-card flex flex-col gap-3 rounded-xl border p-4 md:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-body font-bold">{store.vendorName}</h3>
-          <p className="text-caption text-foreground-secondary">
-            Toko online · {store.items.map((i) => i.productName).join(", ")}
-          </p>
-        </div>
-        <StatusChip status={status} />
-      </div>
-      {store.items.map((item) => (
-        <div
-          key={item.productName}
-          className="text-body-sm flex items-baseline justify-between gap-3"
-        >
-          <span className="text-foreground-secondary">
-            {item.qty} × {rupiah(item.costPerPiece)}
-          </span>
-          <span className="text-body-lg font-extrabold">
-            {rupiah(item.subtotal)}
-          </span>
-        </div>
-      ))}
-      <div className="flex items-center justify-between border-t pt-3">
-        <span className="text-primary text-body-sm font-bold">
-          {store.paymentStatus === "PAID" ? "✓ Lunas" : "Belum dibayar"}
-        </span>
-        <ProofLink url={store.proofUrl} alt={`Struk ${store.vendorName}`} />
-      </div>
-    </article>
   );
 }

@@ -32,22 +32,35 @@ import { jakartaDay } from "@/modules/vendor/model";
 /**
  * Hi-fi 33–34: pop-up "Catat barang datang", satu tab per vendor.
  * Di HP jadi layar penuh dengan Batal/Simpan menempel di bawah.
+ * Dengan `vendorId`, hanya barang vendor itu (dibuka dari kartu vendornya).
  */
 export function ArrivalDialog({
   poId,
   production,
+  vendorId,
   onClose,
   onSaved,
 }: {
   poId: string;
   production: Production;
+  vendorId?: string;
   onClose: () => void;
   onSaved: (allArrived: boolean) => void;
 }) {
+  const vendor = production.vendorOrders.find((v) => v.id === vendorId);
   const rows = production.arrivalChecklist;
   const tabs = useMemo(
-    () => arrivalTabs(production.vendorOrders, rows),
-    [production.vendorOrders, rows],
+    () =>
+      vendor
+        ? [
+            {
+              id: vendor.id,
+              label: vendor.vendorName,
+              productIds: vendor.items.flatMap((i) => i.productId ?? []),
+            },
+          ]
+        : arrivalTabs(production.vendorOrders, rows),
+    [vendor, production.vendorOrders, rows],
   );
   const tabDone = (productIds: string[]) =>
     groupProducts(rows.filter((r) => productIds.includes(r.productId))).every(
@@ -180,6 +193,11 @@ export function ArrivalDialog({
         <div className="flex flex-col gap-4 px-4 pt-5 md:px-7 md:pt-7">
           <DialogTitle className="text-h5 md:text-h4 pr-12">
             Catat barang datang
+            {vendor && (
+              <span className="text-body text-foreground-secondary block font-semibold">
+                {vendor.vendorName}
+              </span>
+            )}
           </DialogTitle>
           {tabs.length > 1 && (
             <div
