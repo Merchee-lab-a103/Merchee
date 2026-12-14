@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
+import { progressOf } from "@/lib/production-progress";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 import {
@@ -250,10 +251,13 @@ function OrderPayments({
   order,
   confirming,
   confirm,
+  rejectedAt,
 }: {
   order: PortalVendorOrder;
   confirming: "dp" | "pelunasan" | null;
   confirm: ReactNode;
+  /** Kapan vendor bilang pembayaran yang sedang ditunggu belum masuk. */
+  rejectedAt: string | null;
 }) {
   const resource = `/api/vendor/pesanan/${order.id}`;
   const delivered = order.state === "SHIPPED" || order.state === "DONE";
@@ -284,6 +288,8 @@ function OrderPayments({
       <Badge variant="warning">Konfirmasi DP</Badge>
     ) : confirming === "pelunasan" ? (
       <Badge variant="warning">Konfirmasi pelunasan</Badge>
+    ) : rejectedAt ? (
+      <Badge variant="outline">Menunggu bukti baru</Badge>
     ) : order.state === "DP" ? (
       <Badge variant="outline">Menunggu bukti DP</Badge>
     ) : order.state === "DONE" ? (
@@ -298,6 +304,12 @@ function OrderPayments({
         <h2 className="text-h6">Pembayaran</h2>
         {badge}
       </div>
+      {rejectedAt && (
+        <p className="text-body-sm text-muted-foreground">
+          Kamu bilang belum masuk · {stamp(rejectedAt)}. Customer akan mengirim
+          bukti baru.
+        </p>
+      )}
       <ul className="grid gap-3">
         {rows.map((row) => {
           const active = row.key === confirming;
@@ -510,13 +522,19 @@ export function OrderDetail({
     order.state === "DONE"
       ? stages.length - 1
       : stageStates.indexOf(order.state);
+  // Setelah vendor bilang "belum masuk", tombolnya hilang sampai PIC mengirim bukti baru.
+  const progress = progressOf(order);
   const payment =
-    order.state === "DP" && order.dpProofKey
+    order.state === "DP" && progress.dp.status === "PENDING"
       ? "DP"
-      : order.state === "SHIPPED" &&
-          order.finalAmount > 0 &&
-          order.finalProofKey
+      : order.state === "SHIPPED" && progress.final.status === "PENDING"
         ? "Pelunasan"
+        : null;
+  const rejected =
+    order.state === "DP" && progress.dp.status === "NOT_RECEIVED"
+      ? progress.dp
+      : order.state === "SHIPPED" && progress.final.status === "NOT_RECEIVED"
+        ? progress.final
         : null;
   const [asking, setAsking] = useState(false);
   async function send(value: string, reason?: string) {
@@ -536,7 +554,7 @@ export function OrderDetail({
               ? `Tahap: ${next}`
               : value === "replacement"
                 ? "Susulan ditandai dikirim"
-                : "Alasan terkirim ke PIC",
+                : "Alasan terkirim ke customer",
         type: "success",
       });
     // "Belum masuk" yang gagal: pesannya tampil di lembar alasan yang masih terbuka.
@@ -567,8 +585,8 @@ export function OrderDetail({
         open={asking}
         onOpenChange={setAsking}
         title={`${payment} belum masuk?`}
-        placeholder="Contoh: belum ada dana masuk atas nama PIC"
-        confirm="Kirim ke PIC"
+        placeholder="Contoh: belum ada dana masuk atas nama customer"
+        confirm="Kirim ke customer"
         busy={busy}
         message={message}
         onConfirm={(reason) => send("unreceived", reason)}
@@ -653,6 +671,7 @@ export function OrderDetail({
         payment === "DP" ? "dp" : payment === "Pelunasan" ? "pelunasan" : null
       }
       confirm={confirm}
+      rejectedAt={rejected?.at ?? null}
     />
   );
   const timeline = order.state !== "DP" && (

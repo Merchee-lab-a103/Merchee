@@ -128,7 +128,7 @@ export async function sendToPortal(
       ownerId,
       poRef: input.vendorOrderId,
       title: po.title,
-      requester: pic?.name ?? "PIC Merchee",
+      requester: pic?.name ?? "Customer Merchee",
       dueDate,
       startDate: today,
       items,

@@ -281,7 +281,7 @@ export function QuoteDetail({
               </label>
               {delivery > quote.dueDate && (
                 <p role="status" className="text-warning text-label col-span-2">
-                  Tanggal melewati batas PIC.
+                  Tanggal melewati batas customer.
                 </p>
               )}
             </div>

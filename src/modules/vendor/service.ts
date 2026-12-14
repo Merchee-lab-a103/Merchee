@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { fail, ok } from "@/lib/api-stub";
 import { lockPo } from "@/lib/po-lifecycle";
+import { progressOf } from "@/lib/production-progress";
 import {
   providers,
   stages,
@@ -250,12 +251,13 @@ export async function respondToOrder(ownerId: string, id: string, body: Body) {
     !order.replacementSentAt;
 
   // Pesanan masuk bersama bukti DP, jadi vendor tidak menerima/menolak pesanan;
-  // yang dijawab hanya buktinya.
+  // yang dijawab hanya buktinya. Setelah "belum masuk", tunggu bukti baru dari PIC.
+  const progress = progressOf(order);
   if (replacement) {
     label = "Susulan dikirim";
   } else if (
     state === "DP" &&
-    order.dpProofKey &&
+    progress.dp.status === "PENDING" &&
     (action === "confirm" || action === "unreceived")
   ) {
     if (action === "confirm") state = "RECEIVED";
@@ -265,8 +267,7 @@ export async function respondToOrder(ownerId: string, id: string, body: Body) {
     label = stages[index + 1];
   } else if (
     state === "SHIPPED" &&
-    order.finalAmount > 0 &&
-    order.finalProofKey &&
+    progress.final.status === "PENDING" &&
     (action === "confirm" || action === "unreceived")
   ) {
     if (action === "confirm") state = "DONE";
