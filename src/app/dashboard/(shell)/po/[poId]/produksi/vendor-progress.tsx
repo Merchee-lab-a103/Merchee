@@ -22,9 +22,7 @@ export type ProductionVendor = Production["vendorOrders"][number];
 
 /** Ringkasan status vendor di kartu kecil. */
 export function progressLabel(progress: VendorProgress) {
-  if (progress.state === "NEW") return "Menunggu vendor menerima";
   if (progress.state === "DP") return "Menunggu konfirmasi DP";
-  if (progress.state === "REJECTED") return "Pesanan ditolak vendor";
   if (progress.state === "DONE") return "Selesai · lunas";
   const stage = progress.stages[progress.current];
   return `${stage.label} · tahap ${progress.current + 1} dari ${progress.stages.length}`;
@@ -75,19 +73,7 @@ export function VendorProgressCard({
       </dl>
 
       {progress ? (
-        progress.state === "REJECTED" ? (
-          <div className="bg-destructive-tint text-destructive text-body-sm flex flex-col gap-1 rounded-lg p-3.5">
-            <p className="font-bold">
-              {vendor.vendorName} menolak pesanan ini.
-            </p>
-            {progress.rejectReason && (
-              <p className="wrap-break-word">Alasan: {progress.rejectReason}</p>
-            )}
-            <p>Hubungi vendor untuk mencari jalan keluarnya.</p>
-          </div>
-        ) : (
-          <StageTrack progress={progress} />
-        )
+        <StageTrack progress={progress} />
       ) : (
         <p className="bg-muted text-body-sm text-foreground-secondary rounded-lg p-3.5">
           {vendor.vendorName} belum memakai akun vendor Merchee, jadi tahap
@@ -322,7 +308,6 @@ function VendorNote({ payment }: { payment?: PaymentState }) {
 const paymentText: Record<PaymentState["status"], string> = {
   NONE: "Tidak perlu dibayar",
   UNPAID: "Belum dibayar",
-  WAITING_ACCEPT: "Menunggu vendor menerima pesanan",
   PENDING: "Menunggu konfirmasi vendor",
   NOT_RECEIVED: "Vendor belum menerima",
   CONFIRMED: "Dikonfirmasi",
@@ -384,7 +369,6 @@ function FinalBox({
   const canUpload =
     !readOnly &&
     vendor.paymentStatus === "DP_PAID" &&
-    vendor.progress?.state !== "REJECTED" &&
     (!final || final.status === "UNPAID" || final.status === "NOT_RECEIVED");
 
   async function send() {

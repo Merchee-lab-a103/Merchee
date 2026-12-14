@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import { CheckIcon, ChevronDownIcon, UploadIcon } from "lucide-react";
 
 import { ImageViewer } from "@/components/image-viewer";
@@ -94,8 +93,7 @@ export function VendorPanel(props: PanelProps) {
       )}
       <div className="flex flex-col gap-3.5 md:grid md:grid-cols-2 md:items-start xl:grid-cols-3">
         {vendors.map((vo) => {
-          // Hanya vendor yang sudah menerima dan belum dibayar yang bisa dibuka;
-          // satu kartu sekaligus.
+          // Hanya vendor yang belum dibayar yang bisa dibuka; satu kartu sekaligus.
           const expandable = vo.payable && !readOnly;
           const expanded = expandable && vo.id === openId;
           return (
@@ -131,7 +129,7 @@ export function VendorPanel(props: PanelProps) {
                   </Button>
                 </>
               ) : (
-                <WaitingNote vo={vo} readOnly={readOnly} />
+                <PayLine vo={vo} />
               )}
             </div>
           );
@@ -215,46 +213,6 @@ export function VendorPanel(props: PanelProps) {
   );
 }
 
-/** Kenapa kartu belum bisa dibayar: belum dikirim, menunggu vendor, atau ditolak. */
-function WaitingNote({
-  vo,
-  readOnly,
-}: {
-  vo: VendorOrder;
-  readOnly?: boolean;
-}) {
-  const { po } = usePo();
-  const rekap = !readOnly && (
-    <Link
-      href={`/dashboard/po/${po.id}/rekap`}
-      className="text-primary font-bold hover:underline"
-    >
-      Buka rekap
-    </Link>
-  );
-  if (vo.vendorStatus === "NOT_SENT")
-    return (
-      <p className="text-caption text-foreground-secondary">
-        Kirim pesanannya dulu dari halaman Rekap. {rekap}
-      </p>
-    );
-  if (vo.vendorStatus === "WAITING")
-    return (
-      <p className="text-caption text-foreground-secondary">
-        Form bayar terbuka setelah {vo.vendorName} menerima pesanan.
-      </p>
-    );
-  if (vo.vendorStatus === "REJECTED")
-    return (
-      <p className="text-caption text-destructive">
-        {vo.vendorName} menolak pesanan
-        {vo.progress?.rejectReason && `: ${vo.progress.rejectReason}`}. Cari
-        vendor lain dari halaman Rekap. {rekap}
-      </p>
-    );
-  return <PayLine vo={vo} />;
-}
-
 /** Tombol kirim di bawah form tiap vendor; aktif setelah rekening dan bukti lengkap. */
 function SendButton({
   vo,
@@ -311,12 +269,6 @@ function VendorHeader({
 }
 
 function StatusBadge({ vo }: { vo: VendorOrder }) {
-  if (vo.vendorStatus === "NOT_SENT")
-    return <Badge variant="outline">Belum dikirim</Badge>;
-  if (vo.vendorStatus === "WAITING")
-    return <Badge variant="warning">Menunggu vendor</Badge>;
-  if (vo.vendorStatus === "REJECTED")
-    return <Badge variant="destructive">Ditolak</Badge>;
   if (vo.progress?.dp.status === "NOT_RECEIVED")
     return <Badge variant="destructive">Belum masuk</Badge>;
   if (vo.paymentStatus === "UNPAID")

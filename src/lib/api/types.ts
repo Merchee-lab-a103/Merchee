@@ -374,11 +374,9 @@ export type VendorOrder = {
   sentAt: string | null;
   paymentStatus: "UNPAID" | "DP_PAID" | "PAID";
   /**
-   * Jawaban vendor atas pesanan yang dikirim dari Rekap. Vendor manual dan toko
-   * online langsung ACCEPTED setelah dikirim/dicatat.
+   * Form bayar DP/penuh terbuka: belum dikirim (pesanan terkirim bersama
+   * buktinya), belum dibayar, atau vendor bilang belum masuk.
    */
-  vendorStatus: "NOT_SENT" | "WAITING" | "ACCEPTED" | "REJECTED";
-  /** Form bayar DP/penuh terbuka (diterima vendor, belum dibayar atau dibilang belum masuk). */
   payable: boolean;
   /** Progres di portal vendor Merchee; null untuk vendor manual. */
   progress: VendorProgress | null;

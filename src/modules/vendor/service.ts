@@ -239,7 +239,7 @@ export async function respondToOrder(ownerId: string, id: string, body: Body) {
     return ok({ saved: true });
   if (expected !== order.state) return conflict();
   const note = reasonOf(body.reason);
-  if ((action === "reject" || action === "unreceived") && !note) return bad();
+  if (action === "unreceived" && !note) return bad();
   const now = new Date();
   let state = order.state;
   let label: string;
@@ -250,14 +250,10 @@ export async function respondToOrder(ownerId: string, id: string, body: Body) {
     (order.shortages as unknown[]).length > 0 &&
     !order.replacementSentAt;
 
+  // Pesanan masuk bersama bukti DP, jadi vendor tidak menerima/menolak pesanan;
+  // yang dijawab hanya buktinya.
   if (replacement) {
     label = "Susulan dikirim";
-  } else if (state === "NEW" && action === "accept") {
-    state = order.dpAmount > 0 ? "DP" : "RECEIVED";
-    label = "Pesanan diterima";
-  } else if (state === "NEW" && action === "reject") {
-    state = "REJECTED";
-    label = "Pesanan ditolak";
   } else if (
     state === "DP" &&
     order.dpProofKey &&
@@ -297,9 +293,7 @@ export async function respondToOrder(ownerId: string, id: string, body: Body) {
             action: label,
             at: now.toISOString(),
             requestId,
-            ...(note && (action === "reject" || action === "unreceived")
-              ? { note }
-              : {}),
+            ...(note && action === "unreceived" ? { note } : {}),
           },
         ],
         ...(replacement && { replacementSentAt: now }),

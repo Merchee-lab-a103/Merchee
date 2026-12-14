@@ -71,10 +71,7 @@ export function CompletePoDialog({
   // Sama dengan BE: setelah PO selesai, vendor tidak bisa dibayar lagi.
   const unpaid =
     vendors.data?.orders.filter(
-      (v) =>
-        v.sendStatus === "SENT" &&
-        v.vendorStatus !== "REJECTED" &&
-        v.paymentStatus !== "PAID",
+      (v) => v.sendStatus === "SENT" && v.paymentStatus !== "PAID",
     ) ?? [];
   const blocked = missingCosts || unpaid.length > 0;
   const outstanding = outstandingLines(finance.outstandingPayments);

@@ -409,7 +409,6 @@ export function OrderDetail({
   const history = order.history as unknown as History[];
   const shortages = order.shortages as unknown as Item[];
   const products = groupItems(items);
-  const incoming = order.state === "NEW";
   const sewing = order.state === "SEWING";
   const delivered = order.state === "SHIPPED" || order.state === "DONE";
   const stageIndex =
@@ -434,16 +433,8 @@ export function OrderDetail({
     });
   const action = (value: string) => void send(value);
   const download = `/api/vendor/pesanan/${order.id}/rincian`;
-  const primary = incoming
-    ? "Terima pesanan"
-    : payment
-      ? `${payment} sudah masuk`
-      : nextActions[order.state];
-  const secondary = incoming
-    ? "Tolak"
-    : payment
-      ? `${payment} belum masuk`
-      : null;
+  const primary = payment ? `${payment} sudah masuk` : nextActions[order.state];
+  const secondary = payment && `${payment} belum masuk`;
 
   const shortageNotice = delivered && shortages.length > 0 && (
     <div className="bg-destructive-tint text-destructive rounded-lg p-3.5">
@@ -531,9 +522,7 @@ export function OrderDetail({
         type="button"
         className="max-md:whitespace-normal md:order-last"
         disabled={busy}
-        onClick={() =>
-          action(incoming ? "accept" : payment ? "confirm" : "advance")
-        }
+        onClick={() => action(payment ? "confirm" : "advance")}
       >
         {primary}
       </Button>
@@ -542,9 +531,6 @@ export function OrderDetail({
           type="button"
           variant="outline"
           disabled={busy}
-          className={cn(
-            incoming && "max-md:border-destructive/40 max-md:text-destructive",
-          )}
           onClick={() => setAsking(true)}
         >
           {secondary}
@@ -554,23 +540,13 @@ export function OrderDetail({
         <ReasonDialog
           open={asking}
           onOpenChange={setAsking}
-          title={incoming ? "Tolak pesanan ini?" : `${payment} belum masuk?`}
-          description={
-            incoming
-              ? "Alasanmu akan dilihat PIC supaya bisa mencari jalan keluarnya."
-              : "Alasanmu akan dilihat PIC supaya bisa mengecek ulang transfernya."
-          }
-          placeholder={
-            incoming
-              ? "Contoh: kapasitas penuh sampai akhir bulan"
-              : "Contoh: belum ada dana masuk atas nama PIC"
-          }
-          confirm={incoming ? "Tolak pesanan" : "Kirim ke PIC"}
+          title={`${payment} belum masuk?`}
+          description="Alasanmu akan dilihat PIC supaya bisa mengecek ulang transfernya."
+          placeholder="Contoh: belum ada dana masuk atas nama PIC"
+          confirm="Kirim ke PIC"
           busy={busy}
           message={message}
-          onConfirm={(reason) =>
-            send(incoming ? "reject" : "unreceived", reason)
-          }
+          onConfirm={(reason) => send("unreceived", reason)}
         />
       )}
     </div>
@@ -583,15 +559,7 @@ export function OrderDetail({
         actions={actionRow}
       >
         <div className="text-foreground-secondary text-label flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <Badge
-            variant={
-              incoming || order.state === "DP"
-                ? "warning"
-                : order.state === "REJECTED"
-                  ? "destructive"
-                  : "default"
-            }
-          >
+          <Badge variant={order.state === "DP" ? "warning" : "default"}>
             {stateLabel(order.state)}
           </Badge>
           <p>
@@ -603,46 +571,14 @@ export function OrderDetail({
         {message}
       </p>
       {shortageNotice && <div className="md:hidden">{shortageNotice}</div>}
-      {incoming ? (
-        <section
-          className={`${card} border-primary flex flex-wrap items-center justify-between gap-3 border-2`}
-        >
-          <div>
-            <h2 className="sr-only">Tahap produksi</h2>
-            <h3 className="text-h5">Pesanan menunggu konfirmasi</h3>
-            <p className="text-label text-muted-foreground">
-              Pesanan dari {order.requester}
-            </p>
-          </div>
-          <dl className="flex flex-wrap gap-4">
-            {products.map((product) => (
-              <div key={product.name}>
-                <dt className="text-foreground-secondary text-label">
-                  {product.name}
-                </dt>
-                <dd className="text-title">{product.qty} pcs</dd>
-              </div>
-            ))}
-            <div>
-              <dt className="text-accent-foreground text-label">Total</dt>
-              <dd className="text-accent-foreground text-title-lg">
-                {rupiah(order.dpAmount + order.finalAmount)}
-              </dd>
-            </div>
-          </dl>
-        </section>
-      ) : (
-        order.state !== "REJECTED" && (
-          <ProductionTimeline
-            dueDate={order.dueDate}
-            index={stageIndex}
-            delivered={delivered}
-            history={history}
-            shippedAt={order.shippedAt}
-            compact={sewing}
-          />
-        )
-      )}
+      <ProductionTimeline
+        dueDate={order.dueDate}
+        index={stageIndex}
+        delivered={delivered}
+        history={history}
+        shippedAt={order.shippedAt}
+        compact={sewing}
+      />
       {sewing ? (
         <div className="grid min-w-0 items-start gap-3.5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-5">
           <div className="max-md:bg-card max-md:shadow-card grid min-w-0 gap-3.5 max-md:rounded-xl max-md:border max-md:p-4">

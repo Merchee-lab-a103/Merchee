@@ -17,9 +17,9 @@ import { cn } from "@/lib/utils";
 
 export type Rating = { stars: number; review: string };
 
-/** Vendor yang bisa diulas: sudah menerima pesanan, bukan toko online. */
+/** Vendor yang bisa diulas: pesanannya sudah dikirim, bukan toko online. */
 export const reviewable = (v: VendorOrder) =>
-  v.paymentScheme !== "ONLINE_STORE" && v.vendorStatus === "ACCEPTED";
+  v.paymentScheme !== "ONLINE_STORE" && v.sendStatus === "SENT";
 
 /** Isian bintang/ulasan per vendor di pop-up "Gimana vendornya?". */
 export function useRatings() {

@@ -80,7 +80,7 @@ export async function getVendorOrders(
       include: { review: { select: { id: true } } },
     }),
   ]);
-  // Jawaban vendor Merchee (terima/tolak) dan status bayarnya dari portal.
+  // Progres dan konfirmasi bayar vendor Merchee dari portalnya.
   const portals = saved.length
     ? await tx.portalVendorOrder.findMany({
         where: { poRef: { in: saved.map((r) => r.id) } },
@@ -196,14 +196,6 @@ export async function getVendorOrders(
       const portal =
         record && sent ? pickPortal(portals, record.id) : undefined;
       const progress = portal ? progressOf(portal) : null;
-      // Vendor manual dianggap setuju lewat chat, jadi langsung bisa dibayar.
-      const vendorStatus = !sent
-        ? ("NOT_SENT" as const)
-        : portal?.state === "NEW"
-          ? ("WAITING" as const)
-          : portal?.state === "REJECTED"
-            ? ("REJECTED" as const)
-            : ("ACCEPTED" as const);
       const paymentStatus = record?.paymentStatus ?? "UNPAID";
       const offerDp =
         group.paymentScheme === "DP_50" ? quoteDp(group.vendorUserId) : 0;
@@ -229,12 +221,14 @@ export async function getVendorOrders(
           sendStatus: record?.sendStatus ?? "NOT_SENT",
           sentAt: record?.sentAt ?? null,
           paymentStatus,
-          vendorStatus,
-          /** Form bayar DP/penuh terbuka: diterima vendor dan belum dibayar (atau vendor bilang belum masuk). */
+          /**
+           * Form bayar DP/penuh terbuka: belum dikirim (pesanan ikut terkirim
+           * bersama buktinya), belum dibayar, atau vendor bilang belum masuk.
+           */
           payable:
             paymentScheme !== "ONLINE_STORE" &&
-            vendorStatus === "ACCEPTED" &&
-            (paymentStatus === "UNPAID" ||
+            (!sent ||
+              paymentStatus === "UNPAID" ||
               progress?.dp.status === "NOT_RECEIVED"),
           progress,
           bankAccount: bankDetails(
@@ -281,8 +275,8 @@ export const allPaid = (data: Awaited<ReturnType<typeof getVendorOrders>>) =>
   data.result.every(({ view }) => view.paymentStatus !== "UNPAID");
 
 /**
- * Pesanan vendor yang sudah dikirim (belum ditolak) tapi belum lunas. Memblokir
- * "Selesaikan PO", karena setelah selesai PIC tidak bisa lagi membayar vendor.
+ * Pesanan vendor yang sudah dikirim tapi belum lunas. Memblokir "Selesaikan PO",
+ * karena setelah selesai PIC tidak bisa lagi membayar vendor.
  */
 export const unpaidVendors = (
   data: Awaited<ReturnType<typeof getVendorOrders>>,
@@ -290,10 +284,7 @@ export const unpaidVendors = (
   data.result
     .map(({ view }) => view)
     .filter(
-      (view) =>
-        view.sendStatus === "SENT" &&
-        view.vendorStatus !== "REJECTED" &&
-        view.paymentStatus !== "PAID",
+      (view) => view.sendStatus === "SENT" && view.paymentStatus !== "PAID",
     );
 
 async function openProduction(
@@ -319,10 +310,104 @@ const verifyBank = (
 
 const missing = () => fail("Pesanan vendor tidak ditemukan.", 404, "NOT_FOUND");
 
+type VendorMatch = Awaited<
+  ReturnType<typeof getVendorOrders>
+>["result"][number];
+
 /**
- * Kirim pesanan ke vendor dari halaman Rekap, tanpa bukti bayar: PIC baru bayar
- * setelah vendor menerima (vendor Merchee) atau sepakat lewat chat (vendor manual).
- * Toko online tidak dikirim, melainkan dicatat pembeliannya dengan struk.
+ * Simpan pesanan vendor sebagai terkirim, bersama buktinya: struk toko online,
+ * atau bukti DP/bayar penuh vendor. Vendor Merchee menerima pesanan sekaligus
+ * bukti DP di portalnya, lalu hanya mengonfirmasi buktinya (tanpa terima/tolak
+ * pesanan). Hasilnya response gagal, atau status bayar yang tersimpan.
+ */
+async function sendWithProof(
+  tx: Prisma.TransactionClient,
+  poId: string,
+  ownerId: string,
+  data: Awaited<ReturnType<typeof getVendorOrders>>,
+  { group, view, record }: VendorMatch,
+  proofUrl: string,
+  bank: VendorBankAccount | null,
+) {
+  const store = view.paymentScheme === "ONLINE_STORE";
+  if (view.items.some((item) => item.costPerPiece <= 0))
+    return fail(
+      "Lengkapi modal per pcs tiap barang dulu.",
+      409,
+      "VENDOR_ORDER_INCOMPLETE",
+    );
+  if (view.totalCost > 2147483647)
+    return fail("Total biaya vendor terlalu besar.");
+  // Tenggat pesanan di portal vendor dihitung dari tanggal pembagian; tanpa
+  // tanggal, tenggatnya bisa jatuh ke hari ini.
+  if (!store && group.vendorUserId) {
+    const { distributionDate } = await tx.preOrder.findUniqueOrThrow({
+      where: { id: poId },
+      select: { distributionDate: true },
+    });
+    if (!distributionDate)
+      return fail(
+        "Isi tanggal pembagian dulu di Atur PO.",
+        409,
+        "VENDOR_ORDER_INCOMPLETE",
+      );
+  }
+  const now = new Date();
+  const id = record?.id ?? view.id;
+  const portal =
+    !store &&
+    (await sendToPortal(tx, {
+      poId,
+      vendorOrderId: id,
+      vendorUserId: group.vendorUserId,
+      lines: group.lines,
+      // Bayar penuh ke vendor Merchee = "DP" 100%, tanpa pelunasan.
+      dpAmount: view.payNowAmount,
+      finalAmount: view.totalCost - view.payNowAmount,
+      dpProofUrl: proofUrl,
+      picId: ownerId,
+    }));
+  // Toko online dan bayar penuh vendor manual langsung Lunas; DP ke vendor mana
+  // pun = DP_PAID, dan vendor Merchee Lunas setelah mengonfirmasi buktinya.
+  const paymentStatus =
+    store || (view.paymentScheme === "FULL" && !portal)
+      ? ("PAID" as const)
+      : ("DP_PAID" as const);
+  const payload = {
+    vendorId: group.vendorId,
+    vendorName: view.vendorName,
+    vendorKey: group.key,
+    vendorType:
+      view.paymentScheme === "DP_50"
+        ? ("MAIN_VENDOR" as const)
+        : view.paymentScheme === "FULL"
+          ? ("OTHER_VENDOR" as const)
+          : ("ONLINE_STORE" as const),
+    paymentScheme: view.paymentScheme,
+    totalCost: view.totalCost,
+    dpAmount: view.paymentScheme === "DP_50" ? view.payNowAmount : 0,
+    itemsSnapshot: view.items,
+    bankAccountDetails: bank ?? Prisma.DbNull,
+    dpProofUrl: proofUrl,
+    finalProofUrl: null,
+    sentAt: now,
+    sendStatus: "SENT" as const,
+    paymentStatus,
+  };
+  if (record) await tx.vendorOrder.update({ where: { id }, data: payload });
+  else await tx.vendorOrder.create({ data: { id, poId, ...payload } });
+  view.sendStatus = "SENT";
+  view.sentAt = now;
+  view.paymentStatus = paymentStatus;
+  if (allSent(data))
+    await moveOrders(tx, poId, ["PAID"], "SENT_TO_VENDOR", now);
+  await openProduction(tx, poId, data);
+  return paymentStatus;
+}
+
+/**
+ * Catat pembelian toko online bersama struknya. Vendor dikirimi pesanan lewat
+ * `payVendorDp`, karena pesanan dan bukti DP-nya terkirim bersamaan.
  */
 export async function sendVendor(
   poId: string,
@@ -330,9 +415,9 @@ export async function sendVendor(
   ownerId: string,
   body: unknown,
 ) {
-  if (body !== undefined && body !== null && !isRecord(body))
-    return fail("Data kiriman tidak valid.");
-  const input = isRecord(body) ? body : {};
+  if (!isRecord(body) || typeof body.proofUrl !== "string")
+    return fail("Unggah struk pembelian dulu.");
+  const { proofUrl } = body;
   return prisma.$transaction(async (tx) => {
     const po = await lockPo(tx, poId, true);
     if (!po) return missing();
@@ -341,92 +426,36 @@ export async function sendVendor(
     const data = await getVendorOrders(tx, poId);
     const match = data.result.find(({ view }) => view.id === vendorId);
     if (!match) return missing();
-    const { group, view, record } = match;
-    const store = view.paymentScheme === "ONLINE_STORE";
-    const proofUrl = store ? input.proofUrl : null;
+    const { view } = match;
+    if (view.paymentScheme !== "ONLINE_STORE") return invalidStage();
     if (view.sendStatus === "SENT") {
-      if (store && view.proofUrl !== proofUrl) return invalidStage();
+      if (view.proofUrl !== proofUrl) return invalidStage();
       return ok({ allVendorsSent: allSent(data), sentAt: view.sentAt });
     }
-    const bank = store ? null : verifyBank(view, input);
-    if (
-      (store &&
-        (typeof proofUrl !== "string" ||
-          !(await verifyAsset(tx, proofUrl, ownerId, poId, "VENDOR_PROOF")))) ||
-      view.items.some((item) => item.costPerPiece <= 0)
-    )
+    if (!(await verifyAsset(tx, proofUrl, ownerId, poId, "VENDOR_PROOF")))
       return fail(
-        store
-          ? "Unggah struk pembelian dulu."
-          : "Lengkapi modal per pcs tiap barang dulu.",
+        "Unggah struk pembelian dulu.",
         409,
         "VENDOR_ORDER_INCOMPLETE",
       );
-    if (view.totalCost > 2147483647)
-      return fail("Total biaya vendor terlalu besar.");
-    // Tenggat pesanan di portal vendor dihitung dari tanggal pembagian; tanpa
-    // tanggal, tenggatnya bisa jatuh ke hari ini.
-    if (!store && group.vendorUserId) {
-      const { distributionDate } = await tx.preOrder.findUniqueOrThrow({
-        where: { id: poId },
-        select: { distributionDate: true },
-      });
-      if (!distributionDate)
-        return fail(
-          "Isi tanggal pembagian dulu di Atur PO.",
-          409,
-          "VENDOR_ORDER_INCOMPLETE",
-        );
-    }
-    const now = new Date();
-    const payload = {
-      vendorId: group.vendorId,
-      vendorName: view.vendorName,
-      vendorKey: group.key,
-      vendorType:
-        view.paymentScheme === "DP_50"
-          ? ("MAIN_VENDOR" as const)
-          : view.paymentScheme === "FULL"
-            ? ("OTHER_VENDOR" as const)
-            : ("ONLINE_STORE" as const),
-      paymentScheme: view.paymentScheme,
-      totalCost: view.totalCost,
-      dpAmount: view.paymentScheme === "DP_50" ? view.payNowAmount : 0,
-      itemsSnapshot: view.items,
-      bankAccountDetails: bank ?? Prisma.DbNull,
-      dpProofUrl: store ? (proofUrl as string) : null,
-      finalProofUrl: null,
-      sentAt: now,
-      sendStatus: "SENT" as const,
-      paymentStatus: store ? ("PAID" as const) : ("UNPAID" as const),
-    };
-    const id = record?.id ?? vendorId;
-    if (record) await tx.vendorOrder.update({ where: { id }, data: payload });
-    else await tx.vendorOrder.create({ data: { id, poId, ...payload } });
-    if (!store)
-      await sendToPortal(tx, {
-        poId,
-        vendorOrderId: id,
-        vendorUserId: group.vendorUserId,
-        lines: group.lines,
-        // Bayar penuh ke vendor Merchee = "DP" 100%, tanpa pelunasan.
-        dpAmount: view.payNowAmount,
-        finalAmount: view.totalCost - view.payNowAmount,
-        picId: ownerId,
-      });
-    view.sendStatus = "SENT";
-    view.paymentStatus = payload.paymentStatus;
-    const allVendorsSent = allSent(data);
-    if (allVendorsSent)
-      await moveOrders(tx, poId, ["PAID"], "SENT_TO_VENDOR", now);
-    await openProduction(tx, poId, data);
-    return ok({ allVendorsSent, sentAt: now });
+    const sent = await sendWithProof(
+      tx,
+      poId,
+      ownerId,
+      data,
+      match,
+      proofUrl,
+      null,
+    );
+    if (sent instanceof Response) return sent;
+    return ok({ allVendorsSent: allSent(data), sentAt: view.sentAt });
   });
 }
 
 /**
- * Bayar DP (atau bayar penuh) setelah vendor menerima pesanan. Vendor Merchee
- * mengonfirmasi di portalnya; kalau dibilang belum masuk, PIC bisa kirim ulang.
+ * Kirim pesanan ke vendor bersama bukti DP (atau bayar penuh). Kalau vendor
+ * Merchee bilang buktinya belum masuk, PIC mengunggah bukti baru di sini;
+ * pesanannya tetap tersimpan di kedua sisi.
  */
 export async function payVendorDp(
   poId: string,
@@ -444,16 +473,10 @@ export async function payVendorDp(
     if (po.status !== "CLOSED") return invalidStage();
     const data = await getVendorOrders(tx, poId);
     const match = data.result.find(({ view }) => view.id === vendorOrderId);
-    if (!match?.record) return missing();
+    if (!match) return missing();
     const { view, record } = match;
-    if (record.dpProofUrl === proofUrl && view.paymentStatus !== "UNPAID")
+    if (record?.dpProofUrl === proofUrl && view.paymentStatus !== "UNPAID")
       return ok({ vendorOrderId, paymentStatus: view.paymentStatus });
-    if (view.vendorStatus === "WAITING")
-      return fail(
-        `Tunggu ${view.vendorName} menerima pesanan dulu.`,
-        409,
-        "VENDOR_NOT_ACCEPTED",
-      );
     if (!view.payable) return invalidStage();
     const bank = verifyBank(view, body);
     if (
@@ -465,14 +488,26 @@ export async function payVendorDp(
         409,
         "VENDOR_ORDER_INCOMPLETE",
       );
+    if (view.sendStatus !== "SENT") {
+      const sent = await sendWithProof(
+        tx,
+        poId,
+        ownerId,
+        data,
+        match,
+        proofUrl,
+        bank,
+      );
+      if (sent instanceof Response) return sent;
+      return ok({ vendorOrderId, paymentStatus: sent, paidAt: new Date() });
+    }
+    if (!record) return missing();
     const portals = await tx.portalVendorOrder.findMany({
       where: { poRef: record.id },
       select: { id: true, poRef: true, state: true, history: true },
     });
     const portal = pickPortal(portals, record.id);
     if (portal) await sendProof(tx, portal, "dp", proofUrl);
-    // DP ke vendor mana pun = DP_PAID; bayar penuh vendor manual langsung Lunas,
-    // vendor Merchee Lunas setelah vendor mengonfirmasi.
     const paymentStatus =
       view.paymentScheme === "FULL" && !portal
         ? ("PAID" as const)
@@ -541,7 +576,6 @@ export async function payVendor(
       record.sendStatus !== "SENT" ||
       record.paymentStatus !== "DP_PAID" ||
       record.paymentScheme !== "DP_50" ||
-      portal?.state === "REJECTED" ||
       portal?.state === "DONE"
     )
       return invalidStage();
@@ -563,11 +597,11 @@ export async function payVendor(
   });
 }
 
-/** Vendor yang bisa diulas saat PO diselesaikan: sudah dikirim dan diterima, bukan toko online. */
+/** Vendor yang bisa diulas saat PO diselesaikan: sudah dikirim, bukan toko online. */
 export const reviewable = (view: {
   paymentScheme: string;
-  vendorStatus: string;
-}) => view.paymentScheme !== "ONLINE_STORE" && view.vendorStatus === "ACCEPTED";
+  sendStatus: string;
+}) => view.paymentScheme !== "ONLINE_STORE" && view.sendStatus === "SENT";
 
 /**
  * Bintang dan ulasan singkat PIC untuk satu vendor, diisi saat PO diselesaikan atau

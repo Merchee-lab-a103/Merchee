@@ -196,7 +196,12 @@ async function seedVendorDemo(tx: Prisma.TransactionClient) {
         id: "merchee-demo-portal-incoming",
         poRef: "simulasi-kaos-masuk",
         title: "Merch Panitia · Pesanan baru",
-        history: [{ action: "Pesanan masuk", at: now.toISOString() }],
+        // Pesanan masuk bersama bukti DP; vendor tinggal mengonfirmasi DP.
+        state: "DP",
+        history: [
+          { action: "Pesanan masuk", at: now.toISOString() },
+          { action: "Bukti DP dikirim", at: now.toISOString() },
+        ],
       },
       {
         ...order,

@@ -317,9 +317,7 @@ function VendorTab({
       <span
         className={cn(
           "text-label font-bold",
-          vendor.progress?.state === "REJECTED" || status.kind === "SHORT"
-            ? "text-destructive"
-            : "text-primary",
+          status.kind === "SHORT" ? "text-destructive" : "text-primary",
         )}
       >
         {line}

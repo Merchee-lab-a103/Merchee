@@ -673,11 +673,16 @@ async function verifySprintOne(owner, outsider, paidBuyer, lateBuyer) {
       accountName: "Vendor",
     },
   };
+  // Pesanan vendor terkirim bersama bukti DP/bayar penuhnya.
   const sent = await Promise.all([
-    write(`/vendor-orders/${vendor.id}/send`, body),
-    write(`/vendor-orders/${vendor.id}/send`, body),
+    write(`/vendor-orders/${vendor.id}/dp-payment`, body),
+    write(`/vendor-orders/${vendor.id}/dp-payment`, body),
   ]);
-  assert.ok(sent.every((result) => result.json.data.allVendorsSent));
+  assert.ok(sent.every((result) => result.status === 200));
+  assert.equal(
+    (await write(`/vendor-orders/${vendor.id}/send`, body)).status,
+    409,
+  );
   assert.equal(await status(paid), "SENT_TO_VENDOR");
   assert.equal(await status(late), "PENDING_VERIFICATION");
   const spec = await binary(`/vendor-orders/${vendor.id}/export-spec`);

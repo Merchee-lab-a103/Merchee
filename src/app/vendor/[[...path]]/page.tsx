@@ -235,10 +235,10 @@ export default async function VendorPage({
                     </p>
                   </div>
                   <div className="flex items-center gap-2.5">
-                    {/* Kuning = perlu dijawab vendor (pesanan/permintaan baru). */}
+                    {/* Kuning = perlu dijawab vendor (bukti DP/permintaan baru). */}
                     <Badge
                       variant={
-                        row.state === "NEW" || row.state === "OPEN"
+                        row.state === "DP" || row.state === "OPEN"
                           ? "warning"
                           : "info"
                       }

@@ -15,9 +15,11 @@ import {
   listVendorOrders,
   payVendorDp,
   sendVendorOrder,
+  vendorSpecUrl,
 } from "@/lib/api/endpoints";
 import type { VendorOrder } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
+import { downloadUrl } from "@/lib/files";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 
 import { ClosedHeader } from "../closed-header";
@@ -30,8 +32,8 @@ import {
 } from "./vendor-panel";
 
 /**
- * Tahap 4 "Bayar vendor": bayar DP/penuh tiap vendor setelah vendor menerima
- * pesanan dari Rekap, dan catat pembelian toko online.
+ * Tahap 4 "Bayar vendor": bukti DP/bayar penuh tiap vendor terkirim bersama
+ * pesanannya, dan pembelian toko online dicatat dengan struk.
  */
 export function VendorPaymentPage() {
   const { po, reload } = usePo();
@@ -76,15 +78,22 @@ export function VendorPaymentPage() {
           bankAccount: bankAccount ?? undefined,
           proofUrl: proofUrl!,
         });
+      // Vendor tanpa akun Merchee: rincian ukuran dikirim PIC sendiri lewat chat.
+      const spec =
+        vo.paymentScheme !== "ONLINE_STORE" &&
+        !vo.vendorAccount &&
+        vo.sendStatus !== "SENT";
+      if (spec) downloadUrl(vendorSpecUrl(po.id, vo.id));
       toast.add({
         title:
           vo.paymentScheme === "ONLINE_STORE"
             ? `Pembelian di ${vo.vendorName} dicatat`
             : vo.vendorAccount
-              ? `Bukti terkirim ke ${vo.vendorName}`
+              ? `Pesanan dan bukti terkirim ke ${vo.vendorName}`
               : `Pembayaran ke ${vo.vendorName} dicatat`,
-        description:
-          vo.vendorAccount && vo.paymentScheme !== "ONLINE_STORE"
+        description: spec
+          ? `Rincian ukuran terunduh. Kirim ke ${vo.vendorName} lewat chat.`
+          : vo.vendorAccount && vo.paymentScheme !== "ONLINE_STORE"
             ? "Menunggu vendor mengonfirmasi pembayarannya."
             : undefined,
         type: "success",
@@ -99,11 +108,7 @@ export function VendorPaymentPage() {
       reload();
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return;
-      if (
-        e instanceof ApiError &&
-        (e.code === "VENDOR_ORDER_INCOMPLETE" ||
-          e.code === "VENDOR_NOT_ACCEPTED")
-      ) {
+      if (e instanceof ApiError && e.code === "VENDOR_ORDER_INCOMPLETE") {
         toast.add({ title: e.message, type: "error" });
         vendors.reload();
       } else toastSaveFailed(() => pay(vo));
