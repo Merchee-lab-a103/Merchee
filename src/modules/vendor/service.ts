@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { fail, ok } from "@/lib/api-stub";
 import { lockPo } from "@/lib/po-lifecycle";
-import { beginProduction } from "@/lib/production";
 import {
   providers,
   stages,
@@ -312,9 +311,6 @@ export async function respondToOrder(ownerId: string, id: string, body: Body) {
         where: { id: order.poRef, paymentStatus: "DP_PAID" },
         data: { paymentStatus: "PAID" },
       });
-    // Vendor mulai mengerjakan: pembeli pindah ke Diproduksi.
-    if (state === "RECEIVED" && expected !== "RECEIVED")
-      await beginProduction(tx, linked.poId);
     return count;
   });
   return count ? ok({ saved: true }) : conflict();

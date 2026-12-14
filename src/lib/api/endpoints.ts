@@ -265,11 +265,6 @@ export const vendorSpecUrl = (poId: string, vendorOrderId: string) =>
 
 export const getProduction = (poId: string) =>
   apiFetch<Production>(`${po(poId)}/production`);
-export const startProduction = (poId: string, estimatedArrivalDate?: string) =>
-  apiFetch<Pick<Production, "productionStartedAt" | "estimatedArrivalDate">>(
-    `${po(poId)}/production`,
-    send("POST", { estimatedArrivalDate }),
-  );
 export const recordArrivals = (
   poId: string,
   items: ArrivalInput[],

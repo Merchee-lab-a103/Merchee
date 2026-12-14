@@ -313,16 +313,33 @@ export const unpaidVendors = (
       (view) => view.sendStatus === "SENT" && view.paymentStatus !== "PAID",
     );
 
+/**
+ * Semua vendor selesai dibayar di langkah 4: Produksi terbuka dan produksi
+ * tercatat mulai, jadi pembeli pindah ke Diproduksi.
+ */
 async function openProduction(
   tx: Prisma.TransactionClient,
   poId: string,
   data: Awaited<ReturnType<typeof getVendorOrders>>,
 ) {
-  if (allPaid(data))
-    await tx.preOrder.updateMany({
-      where: { id: poId, currentStep: { lt: 4 } },
-      data: { currentStep: 4 },
-    });
+  if (!allPaid(data)) return;
+  await tx.preOrder.updateMany({
+    where: { id: poId, currentStep: { lt: 4 } },
+    data: { currentStep: 4 },
+  });
+  const now = new Date();
+  const started = await tx.preOrder.updateMany({
+    where: { id: poId, productionStartedAt: null },
+    data: { productionStartedAt: now },
+  });
+  if (started.count)
+    await moveOrders(
+      tx,
+      poId,
+      ["PAID", "SENT_TO_VENDOR"],
+      "IN_PRODUCTION",
+      now,
+    );
 }
 
 const missing = () => fail("Pesanan vendor tidak ditemukan.", 404, "NOT_FOUND");

@@ -683,7 +683,8 @@ async function verifySprintOne(owner, outsider, paidBuyer, lateBuyer) {
     (await write(`/vendor-orders/${vendor.id}/send`, body)).status,
     409,
   );
-  assert.equal(await status(paid), "SENT_TO_VENDOR");
+  // Semua vendor selesai dibayar: produksi tercatat mulai.
+  assert.equal(await status(paid), "IN_PRODUCTION");
   assert.equal(await status(late), "PENDING_VERIFICATION");
   const spec = await binary(`/vendor-orders/${vendor.id}/export-spec`);
   assert.equal(spec.status, 200);
@@ -692,11 +693,6 @@ async function verifySprintOne(owner, outsider, paidBuyer, lateBuyer) {
     /^%PDF-/,
   );
 
-  assert.equal(
-    (await write("/production", { estimatedArrivalDate: "2027-01-12" })).status,
-    200,
-  );
-  assert.equal(await status(paid), "IN_PRODUCTION");
   assert.equal(
     (
       await write(`/vendor-orders/${vendor.id}/final-payment`, {

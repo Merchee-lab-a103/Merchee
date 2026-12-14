@@ -10,7 +10,7 @@ import { canOpenPhase } from "@/components/phase-steps";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
-import { getProduction, startProduction } from "@/lib/api/endpoints";
+import { getProduction } from "@/lib/api/endpoints";
 import { useApi } from "@/lib/api/use-api";
 import { shortDate } from "@/lib/format";
 
@@ -49,26 +49,7 @@ export function ProductionPage() {
     else if (po.status === "OPEN") router.replace(`${base}/pesanan`);
   }, [po.status, base, router]);
 
-  // Desain tidak punya tombol "Mulai produksi". Dengan vendor Merchee, produksi
-  // (dan status pembeli Diproduksi) mulai saat vendor menerima pesanan. Tanpa
-  // vendor Merchee, produksi tercatat mulai begitu halaman ini dibuka.
   const data = production.data;
-  const needsStart =
-    !readOnly &&
-    !!data &&
-    !data.productionStartedAt &&
-    data.allVendorsSent &&
-    !data.vendorOrders.some((v) => v.progress);
-  const reloadProduction = production.reload;
-  useEffect(() => {
-    if (!needsStart) return;
-    startProduction(po.id)
-      .then(() => {
-        reloadProduction();
-        reload();
-      })
-      .catch(() => undefined);
-  }, [needsStart, po.id, reloadProduction, reload]);
 
   const rows = data?.arrivalChecklist ?? [];
   const vendors = data?.vendorOrders ?? [];

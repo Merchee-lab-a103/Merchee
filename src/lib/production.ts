@@ -101,8 +101,8 @@ type Allocation = { subsectionId: string; missingQty: number; note?: string };
 
 /**
  * Mulai produksi tanpa tanggal perkiraan: pembeli pindah ke Diproduksi.
- * Dipakai saat vendor Merchee mulai mengerjakan pesanan (tahap Diterima) dan
- * saat barang dicatat datang sebelum produksi tercatat mulai.
+ * Produksi biasanya tercatat mulai saat semua vendor selesai dibayar; ini
+ * cadangan saat barang dicatat datang tapi produksi belum tercatat mulai.
  * Hasilnya waktu mulai, atau null kalau PO belum bisa masuk produksi.
  */
 export async function beginProduction(
