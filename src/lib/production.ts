@@ -228,6 +228,9 @@ export async function recordArrivals(poId: string, body: unknown) {
       const key = JSON.stringify([item.productId, item.variantKey]);
       const row = byKey.get(key);
       if (!row || next.has(key)) return fail("Barang atau varian tidak valid.");
+      // Barang datang tidak boleh lebih dari pesanan (sama dengan jendela Catat).
+      if (item.receivedQty > row.promisedQty)
+        return fail("Ada jumlah yang melebihi pesanan.");
       const shortages: Allocation[] = [];
       const seen = new Set<string>();
       if (item.shortages !== undefined && !Array.isArray(item.shortages))
