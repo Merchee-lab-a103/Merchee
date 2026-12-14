@@ -324,25 +324,34 @@ function QtyInput({
 }) {
   const tooMany = Number(value || 0) > row.promisedQty;
   return (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <Input
-        inputMode="numeric"
-        aria-label={label}
-        aria-invalid={tooMany || missing > 0 || undefined}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-11 w-16 px-2.5 md:w-18"
-      />
-      <span className="text-caption text-foreground-secondary whitespace-nowrap">
-        dari {row.promisedQty}
+    // Grid, bukan flex-wrap: pesan di bawah isian tidak ikut melebarkan baris
+    // isian, jadi isiannya tidak bergeser saat pesan muncul.
+    <span className="grid justify-items-start gap-1">
+      <span className="flex items-center gap-2">
+        <Input
+          inputMode="numeric"
+          aria-label={label}
+          aria-invalid={tooMany || missing > 0 || undefined}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="h-11 w-16 px-2.5 md:w-18"
+        />
+        <span className="text-caption text-foreground-secondary whitespace-nowrap">
+          dari {row.promisedQty}
+        </span>
+        {!tooMany && missing > 0 && (
+          <Badge variant="destructive" className="max-md:hidden">
+            Kurang {missing}
+          </Badge>
+        )}
       </span>
       {tooMany ? (
-        <span className="text-caption text-destructive basis-full font-bold">
+        <span className="text-caption text-destructive font-bold">
           Maksimal {row.promisedQty}
         </span>
       ) : (
         missing > 0 && (
-          <Badge variant="destructive" className="max-md:basis-full">
+          <Badge variant="destructive" className="md:hidden">
             Kurang {missing}
           </Badge>
         )
