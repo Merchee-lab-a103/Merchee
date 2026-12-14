@@ -1,8 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { CheckIcon, ChevronDownIcon, DownloadIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import {
+  CheckIcon,
+  ClockIcon,
+  CreditCardIcon,
+  DownloadIcon,
+  FileTextIcon,
+} from "lucide-react";
 import type { PortalVendorOrder } from "@prisma/client";
+import { FileRow } from "@/components/file-row";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -10,6 +17,7 @@ import { cn } from "@/lib/utils";
 import {
   displayDate,
   rupiah,
+  stageEntry,
   stages,
   stageStates,
   stateLabel,
@@ -23,7 +31,7 @@ import {
   VendorHeading,
   type DesignFile,
 } from "./portal-ui";
-import { card, mobileActions } from "./styles";
+import { card } from "./styles";
 
 const time = new Intl.DateTimeFormat("id-ID", {
   hour: "2-digit",
@@ -32,13 +40,6 @@ const time = new Intl.DateTimeFormat("id-ID", {
 });
 const stamp = (value: string | Date) =>
   `${displayDate(value)}, ${time.format(new Date(value))}`;
-
-const nextActions: Record<string, string> = {
-  RECEIVED: "Mulai siapkan bahan →",
-  MATERIALS: "Bahan siap, lanjut  Produksi →",
-  SEWING: "Produksi selesai, lanjut QC →",
-  QC: "QC lolos, tandai Dikirim →",
-};
 
 function groupItems(items: Item[]) {
   const products = new Map<string, Item[]>();
@@ -64,26 +65,25 @@ function ProductionTimeline({
   delivered,
   history,
   shippedAt,
-  compact,
+  action,
 }: {
   dueDate: string;
   index: number;
   delivered: boolean;
   history: History[];
   shippedAt: Date | null;
-  compact: boolean;
+  /** Tombol "Lanjut ke {tahap berikutnya}" di bawah daftar tahap. */
+  action?: ReactNode;
 }) {
   const entered = [
     history.find(({ action }) => action === "DP dikonfirmasi") ??
       history.find(({ action }) => action === "Pesanan diterima"),
-    ...stages
-      .slice(1)
-      .map((stage) => history.find(({ action }) => action === stage)),
+    ...stages.slice(1).map((stage) => stageEntry(history, stage)),
   ];
   return (
-    <section className={card}>
+    <section className={cn(card, "grid gap-4")}>
       <h2 className="sr-only">Tahap produksi</h2>
-      <ol className="grid md:grid-cols-5 md:gap-3">
+      <ol className="grid">
         {stages.map((stage, position) => {
           const done = delivered || position < index;
           const current = !delivered && position === index;
@@ -98,12 +98,12 @@ function ProductionTimeline({
             <li
               key={stage}
               aria-current={current ? "step" : undefined}
-              className="group relative flex min-w-0 items-start gap-3 pb-3.5 last:pb-0 md:flex-col md:gap-2 md:pb-0"
+              className="group relative flex min-w-0 items-start gap-3 pb-4 last:pb-0"
             >
               <span
                 aria-hidden="true"
                 className={cn(
-                  "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border-2 md:size-6.5",
+                  "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border-2",
                   done
                     ? "border-foreground bg-foreground text-card"
                     : current
@@ -117,20 +117,14 @@ function ProductionTimeline({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "absolute top-7 bottom-1 left-2.75 w-0.5 md:top-3 md:right-0 md:bottom-auto md:left-8.5 md:h-0.5 md:w-auto",
+                    "absolute top-6 bottom-0 left-2.75 w-0.5",
                     done && (delivered || position + 1 <= index)
                       ? "bg-foreground"
                       : "bg-border",
                   )}
                 />
               )}
-              <div
-                className={cn(
-                  "min-w-0 flex-1 md:block",
-                  compact &&
-                    "flex flex-wrap items-baseline justify-between gap-x-2",
-                )}
-              >
+              <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2">
                 <strong
                   className={cn(
                     "text-body-sm",
@@ -142,32 +136,78 @@ function ProductionTimeline({
                   {stage}
                 </strong>
                 {label && (
-                  <p className="text-muted-foreground text-label md:mt-0.5">
-                    {label}
-                  </p>
+                  <p className="text-muted-foreground text-label">{label}</p>
                 )}
               </div>
             </li>
           );
         })}
       </ol>
+      {action}
     </section>
   );
 }
 
-/** "Lihat bukti …" dibuka sebagai pop-up; bukti PDF tidak bisa dipratinjau, jadi diunduh. */
-function ProofPopup({ href, title }: { href: string; title: string }) {
+/**
+ * Bukti bayar dari PIC. Biasa: link kecil "Lihat bukti …". `inline`: gambarnya
+ * tampil langsung dan bisa diketuk untuk diperbesar; PDF jadi baris file.
+ */
+function ProofPopup({
+  href,
+  title,
+  inline = false,
+}: {
+  href: string;
+  title: string;
+  inline?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [notImage, setNotImage] = useState(false);
+  if (inline && notImage)
+    return (
+      <FileRow
+        name={`${title}.pdf`}
+        size={null}
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            nativeButton={false}
+            render={
+              <a href={href} aria-label={`Unduh ${title.toLowerCase()}`} />
+            }
+          >
+            Unduh
+          </Button>
+        }
+      />
+    );
   return (
     <>
-      <button
-        type="button"
-        className="text-primary text-body-sm font-bold hover:underline"
-        onClick={() => setOpen(true)}
-      >
-        Lihat {title.toLowerCase()}
-      </button>
+      {inline ? (
+        <button
+          type="button"
+          aria-label={`Perbesar ${title.toLowerCase()}`}
+          className="bg-muted focus-visible:ring-ring block h-44 w-full overflow-hidden rounded-lg border outline-none focus-visible:ring-4"
+          onClick={() => setOpen(true)}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- bukti privat dari API, bukan aset statis */}
+          <img
+            src={href}
+            alt={title}
+            onError={() => setNotImage(true)}
+            className="size-full object-contain"
+          />
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="text-primary text-label font-semibold hover:underline"
+          onClick={() => setOpen(true)}
+        >
+          Lihat {title.toLowerCase()}
+        </button>
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-140">
           <DialogTitle className="text-h5 pr-12">{title}</DialogTitle>
@@ -198,125 +238,123 @@ function ProofPopup({ href, title }: { href: string; title: string }) {
   );
 }
 
+/**
+ * Pembayaran ringkas: satu baris berikon per pembayaran, dengan link bukti kecil.
+ * Pembayaran yang perlu dikonfirmasi: buktinya tampil langsung dengan `confirm`
+ * (tombol Belum/Sudah masuk) di bawahnya.
+ */
 function OrderPayments({
   order,
-  history,
+  confirming,
+  confirm,
 }: {
   order: PortalVendorOrder;
-  history: History[];
+  confirming: "dp" | "pelunasan" | null;
+  confirm: ReactNode;
 }) {
   const resource = `/api/vendor/pesanan/${order.id}`;
   const delivered = order.state === "SHIPPED" || order.state === "DONE";
-  const dpConfirmed =
-    stageStates.includes(order.state) || order.state === "DONE";
   const total = order.dpAmount + order.finalAmount;
   const percent = total > 0 ? Math.round((order.dpAmount / total) * 100) : 0;
   const rows = [
     {
-      title: percent ? `DP ${percent}%` : "DP",
+      title:
+        percent === 100 ? "Bayar penuh" : percent ? `DP ${percent}%` : "DP",
       amount: order.dpAmount,
       proof: order.dpProofKey,
       key: "dp",
-      confirmed: dpConfirmed,
-      confirmedAt: history.find(({ action }) => action === "DP dikonfirmasi")
-        ?.at,
-      pending: Boolean(order.dpProofKey),
-      hint: "Menunggu bukti DP dari PIC",
+      proofTitle: "Bukti DP",
+      // DP sudah dikonfirmasi begitu pesanan masuk tahap produksi.
+      confirmed: stageStates.includes(order.state) || order.state === "DONE",
     },
     {
       title: "Pelunasan",
       amount: order.finalAmount,
       proof: delivered ? order.finalProofKey : null,
       key: "pelunasan",
+      proofTitle: "Bukti pelunasan",
       confirmed: order.state === "DONE",
-      confirmedAt: history.find(
-        ({ action }) => action === "Pelunasan dikonfirmasi",
-      )?.at,
-      pending: delivered && Boolean(order.finalProofKey),
-      hint: "Setelah barang diterima",
     },
-  ];
+  ].filter((row) => row.amount > 0);
+  const badge =
+    confirming === "dp" ? (
+      <Badge variant="warning">Konfirmasi DP</Badge>
+    ) : confirming === "pelunasan" ? (
+      <Badge variant="warning">Konfirmasi pelunasan</Badge>
+    ) : order.state === "DP" ? (
+      <Badge variant="outline">Menunggu bukti DP</Badge>
+    ) : order.state === "DONE" ? (
+      <Badge variant="info">
+        <CheckIcon />
+        Lunas
+      </Badge>
+    ) : null;
   return (
     <section className={`${card} grid gap-3`}>
-      <h2 className="text-h6">Pembayaran</h2>
-      <dl className="divide-y">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-h6">Pembayaran</h2>
+        {badge}
+      </div>
+      <ul className="grid gap-3">
         {rows.map((row) => {
-          const status = !row.amount
-            ? "Tidak diperlukan"
+          const active = row.key === confirming;
+          const Icon = active
+            ? CreditCardIcon
             : row.confirmed
-              ? "Masuk"
-              : row.pending
-                ? "Perlu konfirmasi"
-                : "Belum";
-          const note =
-            row.amount === 0
-              ? null
-              : row.confirmedAt
-                ? `Dikonfirmasi ${stamp(row.confirmedAt)}`
-                : row.pending
-                  ? "Bukti sudah terlampir"
-                  : !row.confirmed
-                    ? row.hint
-                    : null;
+              ? CheckIcon
+              : ClockIcon;
           return (
-            <div
+            <li
               key={row.key}
-              className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 py-3 first:pt-0 last:pb-0"
+              className={cn(
+                "grid gap-0.5",
+                active && "gap-3 border-y py-3.5 first:border-t-0 first:pt-0",
+              )}
             >
-              <dt className="text-body-sm text-foreground-secondary col-start-1 row-start-1 md:font-bold">
-                {row.title}
-              </dt>
-              <dd className="text-title col-start-1 row-start-2 md:col-start-2 md:row-start-1 md:text-right">
-                {rupiah(row.amount)}
-              </dd>
-              <dd className="col-start-2 row-span-2 row-start-1 self-center justify-self-end md:hidden">
-                <Badge
-                  variant={
-                    !row.amount
-                      ? "outline"
-                      : row.confirmed
-                        ? "info"
-                        : row.pending
-                          ? "warning"
-                          : "outline"
-                  }
+              <div className="text-body-sm flex items-center justify-between gap-3">
+                <span
+                  className={cn(
+                    "flex min-w-0 items-center gap-2.5",
+                    active && "font-bold",
+                  )}
                 >
-                  {row.amount > 0 && row.confirmed && <CheckIcon />}
-                  {status}
-                </Badge>
-              </dd>
-              <dd className="text-muted-foreground text-label col-span-2 hidden md:block">
-                {row.confirmed ? (
-                  <span className="text-accent-foreground">
-                    ✓ {status}
-                    {note && ` · ${note}`}
+                  <Icon aria-hidden className="size-4 shrink-0" />
+                  {row.title}
+                  <span className="sr-only">
+                    {row.confirmed ? "sudah masuk" : "belum dikonfirmasi"}
                   </span>
-                ) : row.pending && row.amount > 0 ? (
-                  <span className="text-warning">
-                    {status}
-                    {note && ` · ${note}`}
-                  </span>
+                </span>
+                <span
+                  className={cn(
+                    "shrink-0",
+                    active && "text-title font-extrabold",
+                  )}
+                >
+                  {rupiah(row.amount)}
+                </span>
+              </div>
+              {row.proof &&
+                (active ? (
+                  <>
+                    <ProofPopup
+                      href={`${resource}/${row.key}`}
+                      title={row.proofTitle}
+                      inline
+                    />
+                    {confirm}
+                  </>
                 ) : (
-                  (note ?? status)
-                )}
-              </dd>
-              {note && (
-                <dd className="text-muted-foreground text-label col-span-2 md:hidden">
-                  {note}
-                </dd>
-              )}
-              {row.proof && (
-                <dd className="col-span-2">
-                  <ProofPopup
-                    href={`${resource}/${row.key}`}
-                    title={`Bukti ${row.title.startsWith("DP") ? "DP" : "pelunasan"}`}
-                  />
-                </dd>
-              )}
-            </div>
+                  <div className="pl-6.5">
+                    <ProofPopup
+                      href={`${resource}/${row.key}`}
+                      title={row.proofTitle}
+                    />
+                  </div>
+                ))}
+            </li>
           );
         })}
-      </dl>
+      </ul>
     </section>
   );
 }
@@ -397,6 +435,61 @@ function SizeTable({ variants }: { variants: Item[] }) {
   );
 }
 
+/** Jumlah per ukuran (bagian pertama varian, mis. "L" dari "L / Lengan panjang"). */
+function sizeTotals(variants: Item[]) {
+  const sizes = new Map<string, number>();
+  for (const { variant, qty } of variants) {
+    const size = variant.split("/")[0].trim() || "—";
+    sizes.set(size, (sizes.get(size) ?? 0) + qty);
+  }
+  return [...sizes];
+}
+
+/** Satu barang: nama, jumlah, dan jumlah per ukuran; rincian lain dibuka lewat link. */
+function ProductRow({
+  product,
+}: {
+  product: ReturnType<typeof groupItems>[number];
+}) {
+  const [open, setOpen] = useState(false);
+  const details = product.variants.filter(({ variant }) =>
+    variant.includes("/"),
+  );
+  const sleeves = details.some(({ variant }) => /lengan/i.test(variant));
+  return (
+    <div className="grid gap-2.5 border-t pt-3.5 first:border-t-0 first:pt-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-h6">{product.name}</h3>
+        <strong className="text-h5 shrink-0">{product.qty}</strong>
+      </div>
+      {product.hasVariants && (
+        <ul className="flex flex-wrap gap-x-3.5 gap-y-2">
+          {sizeTotals(product.variants).map(([size, qty]) => (
+            <li key={size} className="flex items-center gap-1.5">
+              <Badge variant="tag">{size}</Badge>
+              <span className="text-body-sm font-bold">{qty}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {details.length > 0 && (
+        <>
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="text-primary text-body-sm flex w-fit items-center gap-1.5 font-bold hover:underline"
+          >
+            <FileTextIcon className="size-4" />
+            {open ? "Tutup" : "Lihat"} {sleeves ? "per lengan" : "rincian"}
+          </button>
+          {open && <SizeTable variants={product.variants} />}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function OrderDetail({
   order,
   files,
@@ -409,7 +502,6 @@ export function OrderDetail({
   const history = order.history as unknown as History[];
   const shortages = order.shortages as unknown as Item[];
   const products = groupItems(items);
-  const sewing = order.state === "SEWING";
   const delivered = order.state === "SHIPPED" || order.state === "DONE";
   const stageIndex =
     order.state === "DONE"
@@ -433,8 +525,37 @@ export function OrderDetail({
     });
   const action = (value: string) => void send(value);
   const download = `/api/vendor/pesanan/${order.id}/rincian`;
-  const primary = payment ? `${payment} sudah masuk` : nextActions[order.state];
-  const secondary = payment && `${payment} belum masuk`;
+  // Maju tahap dari card tahap; QC adalah tahap terakhir yang dimajukan vendor.
+  const next =
+    stageIndex >= 0 && stageIndex < stages.length - 1 && !delivered
+      ? stages[stageIndex + 1]
+      : null;
+  const confirm = payment && (
+    <div className="grid grid-cols-2 gap-2.5">
+      <Button
+        type="button"
+        variant="outline"
+        disabled={busy}
+        onClick={() => setAsking(true)}
+      >
+        Belum masuk
+      </Button>
+      <Button type="button" disabled={busy} onClick={() => action("confirm")}>
+        Sudah masuk
+      </Button>
+      <ReasonDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={`${payment} belum masuk?`}
+        description="Alasanmu akan dilihat PIC supaya bisa mengecek ulang transfernya."
+        placeholder="Contoh: belum ada dana masuk atas nama PIC"
+        confirm="Kirim ke PIC"
+        busy={busy}
+        message={message}
+        onConfirm={(reason) => send("unreceived", reason)}
+      />
+    </div>
+  );
 
   const shortageNotice = delivered && shortages.length > 0 && (
     <div className="bg-destructive-tint text-destructive rounded-lg p-3.5">
@@ -469,9 +590,6 @@ export function OrderDetail({
   const historyPanel = (
     <section className={`${card} grid gap-3`}>
       <h2 className="text-h6">Riwayat</h2>
-      {shortageNotice && (
-        <div className="hidden md:block">{shortageNotice}</div>
-      )}
       <ul className="text-body-sm divide-y">
         {[...history].reverse().map((entry, position) => (
           <li
@@ -500,63 +618,67 @@ export function OrderDetail({
       </ul>
     </section>
   );
-  const designPanel = files.length > 0 && (
+  // Desain tidak ditampilkan lagi setelah barang dikirim.
+  const designPanel = files.length > 0 && !delivered && (
     <section className={`${card} grid gap-3`}>
       <h2 className="text-h6">Desain</h2>
       <DesignFiles files={files} previews />
     </section>
   );
-  const actionRow = primary && (
-    <div className={mobileActions}>
-      {stageIndex >= 0 && !delivered && (
-        <Button
-          variant="outline"
-          nativeButton={false}
-          render={<a href={download} />}
-          className="hidden md:inline-flex"
-        >
-          Download rincian ukuran
-        </Button>
-      )}
-      <Button
-        type="button"
-        className="max-md:whitespace-normal md:order-last"
-        disabled={busy}
-        onClick={() => action(payment ? "confirm" : "advance")}
-      >
-        {primary}
-      </Button>
-      {secondary && (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy}
-          onClick={() => setAsking(true)}
-        >
-          {secondary}
-        </Button>
-      )}
-      {secondary && (
-        <ReasonDialog
-          open={asking}
-          onOpenChange={setAsking}
-          title={`${payment} belum masuk?`}
-          description="Alasanmu akan dilihat PIC supaya bisa mengecek ulang transfernya."
-          placeholder="Contoh: belum ada dana masuk atas nama PIC"
-          confirm="Kirim ke PIC"
-          busy={busy}
-          message={message}
-          onConfirm={(reason) => send("unreceived", reason)}
-        />
-      )}
-    </div>
+  const producing = order.state !== "DP" && !delivered;
+  const payments = (
+    <OrderPayments
+      order={order}
+      confirming={
+        payment === "DP" ? "dp" : payment === "Pelunasan" ? "pelunasan" : null
+      }
+      confirm={confirm}
+    />
   );
+  const timeline = order.state !== "DP" && (
+    <ProductionTimeline
+      dueDate={order.dueDate}
+      index={stageIndex}
+      delivered={delivered}
+      history={history}
+      shippedAt={order.shippedAt}
+      action={
+        next && (
+          <Button
+            type="button"
+            size="lg"
+            disabled={busy}
+            onClick={() => action("advance")}
+          >
+            Lanjut ke {next}
+          </Button>
+        )
+      }
+    />
+  );
+  // Pembayaran di atas kalau ada yang perlu dikonfirmasi, ada kekurangan, atau lunas.
+  const paymentsFirst =
+    Boolean(payment) || Boolean(shortageNotice) || order.state === "DONE";
+  const main = [
+    shortageNotice && { key: "shortage", node: shortageNotice },
+    ...(paymentsFirst
+      ? [
+          { key: "payments", node: payments },
+          timeline && { key: "timeline", node: timeline },
+        ]
+      : [
+          timeline && { key: "timeline", node: timeline },
+          { key: "payments", node: payments },
+        ]),
+  ].filter((entry) => !!entry);
+  // HP: kartu Barang setelah kartu pertama selama produksi, selain itu di bawahnya.
+  const productsAfter = producing ? 1 : main.length;
+
   return (
     <>
       <VendorHeading
         title={order.title}
         back={{ href: "/vendor/pesanan", label: "Pesanan", desktopOnly: true }}
-        actions={actionRow}
       >
         <div className="text-foreground-secondary text-label flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <Badge variant={order.state === "DP" ? "warning" : "default"}>
@@ -570,114 +692,37 @@ export function OrderDetail({
       <p role="status" className="text-body-sm empty:hidden">
         {message}
       </p>
-      {shortageNotice && <div className="md:hidden">{shortageNotice}</div>}
-      <ProductionTimeline
-        dueDate={order.dueDate}
-        index={stageIndex}
-        delivered={delivered}
-        history={history}
-        shippedAt={order.shippedAt}
-        compact={sewing}
-      />
-      {sewing ? (
-        <div className="grid min-w-0 items-start gap-3.5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-5">
-          <div className="max-md:bg-card max-md:shadow-card grid min-w-0 gap-3.5 max-md:rounded-xl max-md:border max-md:p-4">
-            {products.map((product, index) => {
-              const detailed =
-                product.hasVariants &&
-                (index === 0 ||
-                  product.variants.some(({ variant }) =>
-                    variant.includes("/"),
-                  ));
-              return (
-                <section
-                  key={product.name}
-                  className="md:bg-card md:shadow-card grid gap-3 first:border-t-0 max-md:border-t max-md:pt-3 max-md:first:pt-0 md:rounded-xl md:border md:p-6 md:first:border-t"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="bg-ring size-10 shrink-0 rounded-md md:hidden"
-                    />
-                    <div className="min-w-0 grow">
-                      <h2 className="text-h6 md:text-h5">{product.name}</h2>
-                      {!detailed && product.hasVariants && (
-                        <p className="text-muted-foreground text-label">
-                          {product.variants
-                            .filter(({ variant }) => variant)
-                            .map(({ variant, qty }) => `${variant} ${qty}`)
-                            .join(" · ")}
-                        </p>
-                      )}
-                    </div>
-                    <span className="text-label">
-                      <strong
-                        className={cn(
-                          "text-h5 md:text-h1",
-                          detailed && "text-accent-foreground",
-                        )}
-                      >
-                        {product.qty}
-                      </strong>{" "}
-                      pcs
-                    </span>
-                  </div>
-                  {detailed && <SizeTable variants={product.variants} />}
-                </section>
-              );
-            })}
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<a href={download} />}
-              className="md:hidden"
+      <div className="flex min-w-0 flex-col gap-3.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5">
+        {/* Desktop: dua kolom. HP: satu kolom, urutannya lewat `order`. */}
+        <div className="flex min-w-0 flex-col gap-3.5 max-lg:contents lg:gap-5">
+          {main.map(({ key, node }, position) => (
+            <div
+              key={key}
+              className={cn(
+                "min-w-0",
+                position < productsAfter ? "max-lg:order-1" : "max-lg:order-3",
+              )}
             >
-              <DownloadIcon /> Download rincian ukuran
-            </Button>
-          </div>
-          <div className="grid min-w-0 gap-3.5">
-            <OrderPayments order={order} history={history} />
-            {designPanel}
-          </div>
-          <details className="min-w-0 self-start md:col-span-2">
-            <summary className="text-body-sm text-foreground-secondary cursor-pointer font-bold">
+              {node}
+            </div>
+          ))}
+          <details className="min-w-0 max-lg:order-5">
+            <summary className="text-primary text-body-sm flex w-fit cursor-pointer list-none items-center gap-1.5 font-bold hover:underline [&::-webkit-details-marker]:hidden">
+              <ClockIcon className="size-4" />
               Riwayat
             </summary>
-            <div className="mt-2">{historyPanel}</div>
+            <div className="mt-3">{historyPanel}</div>
           </details>
         </div>
-      ) : (
-        <>
-          <div className="grid min-w-0 items-start gap-3.5 lg:grid-cols-2 lg:gap-5">
-            <OrderPayments order={order} history={history} />
-            {historyPanel}
-          </div>
-          <details className={card}>
-            <summary className="text-body-sm cursor-pointer font-bold">
-              Rincian barang dan desain{" "}
-              <ChevronDownIcon className="inline size-4" />
-            </summary>
-            <div className="mt-3 grid gap-3">
-              {products.map((product) =>
-                product.hasVariants ? (
-                  <div key={product.name}>
-                    <h3 className="text-title mb-2">{product.name}</h3>
-                    <SizeTable variants={product.variants} />
-                  </div>
-                ) : (
-                  // Tanpa varian: cukup nama dan jumlah, seperti kartu barang di tahap Produksi.
-                  <div
-                    key={product.name}
-                    className="flex items-baseline justify-between gap-3 border-b pb-3"
-                  >
-                    <h3 className="text-title">{product.name}</h3>
-                    <span className="text-label shrink-0">
-                      <strong className="text-h6">{product.qty}</strong> pcs
-                    </span>
-                  </div>
-                ),
-              )}
-              <DesignFiles files={files} />
+        <div className="flex min-w-0 flex-col gap-3.5 max-lg:contents lg:gap-5">
+          <section className={cn(card, "grid gap-3.5 max-lg:order-2")}>
+            <h2 className="sr-only">Barang</h2>
+            <div className="grid gap-3.5">
+              {products.map((product) => (
+                <ProductRow key={product.name} product={product} />
+              ))}
+            </div>
+            {producing && (
               <Button
                 variant="outline"
                 nativeButton={false}
@@ -686,10 +731,13 @@ export function OrderDetail({
               >
                 <DownloadIcon /> Download rincian ukuran
               </Button>
-            </div>
-          </details>
-        </>
-      )}
+            )}
+          </section>
+          {designPanel && (
+            <div className="min-w-0 max-lg:order-4">{designPanel}</div>
+          )}
+        </div>
+      </div>
     </>
   );
 }
