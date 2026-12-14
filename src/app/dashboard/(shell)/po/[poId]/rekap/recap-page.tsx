@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { MailIcon, SearchIcon } from "lucide-react";
 
 import { BottomBar } from "@/components/bottom-bar";
-import { canOpenPhase } from "@/components/phase-steps";
 import { LoadError } from "@/components/load-failed";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +13,6 @@ import {
   getOrdersSummary,
   getRecapByBuyer,
   getRecapByProduct,
-  listVendorOrders,
   recapExportUrl,
 } from "@/lib/api/endpoints";
 import type { RecapBuyer, RecapProduct } from "@/lib/api/types";
@@ -31,7 +29,6 @@ import {
   summarizePackages,
 } from "./package-recap";
 import { ProductRecapList } from "./product-recap";
-import { payBlocker, VendorSend } from "./vendor-send";
 
 type Tab = "product" | "subsection" | "buyer";
 const tabs: { key: Tab; label: string }[] = [
@@ -58,27 +55,6 @@ export function RecapPage() {
   // Data per orang dipakai di ketiga tab: rekap paket, asal barang, dan per bidang.
   const byBuyer = useApi(`recap-buyer:${po.id}`, () => getRecapByBuyer(po.id));
   const [tab, setTab] = useState<Tab>("product");
-  const vendors = useApi(`vendor-orders:${po.id}`, () =>
-    listVendorOrders(po.id),
-  );
-  const { reload: reloadVendors } = vendors;
-  const waiting = vendors.data?.orders.some(
-    (v) => v.vendorStatus === "WAITING",
-  );
-
-  // Jawaban vendor (terima/tolak) masuk dari portalnya: muat ulang saat tab
-  // kembali dibuka, dan berkala selama masih ada yang ditunggu.
-  useEffect(() => {
-    const refresh = () => {
-      if (document.visibilityState === "visible") reloadVendors();
-    };
-    document.addEventListener("visibilitychange", refresh);
-    const timer = waiting ? setInterval(refresh, 30_000) : undefined;
-    return () => {
-      document.removeEventListener("visibilitychange", refresh);
-      clearInterval(timer);
-    };
-  }, [waiting, reloadVendors]);
 
   // Halaman ini untuk PO yang sudah ditutup.
   useEffect(() => {
@@ -86,26 +62,17 @@ export function RecapPage() {
     else if (po.status === "OPEN") router.replace(`${base}/pesanan`);
   }, [po.status, base, router]);
 
-  // Bayar vendor setelah semua vendor menerima pesanan (sama pola dengan Produksi).
-  const blocker =
-    po.status === "COMPLETED" || canOpenPhase(po, 5)
-      ? null
-      : payBlocker(vendors.data);
-  const nextButton = (className?: string) =>
-    blocker ? (
-      <Button size="lg" disabled title={blocker} className={className}>
-        Lanjut ke bayar vendor →
-      </Button>
-    ) : (
-      <Button
-        size="lg"
-        nativeButton={false}
-        render={<Link href={`${base}/bayar-vendor`} />}
-        className={className}
-      >
-        Lanjut ke bayar vendor →
-      </Button>
-    );
+  // Kirim pesanan ke vendor ada di fase berikutnya, jadi Rekap tidak menahan.
+  const nextButton = (className?: string) => (
+    <Button
+      size="lg"
+      nativeButton={false}
+      render={<Link href={`${base}/bayar-vendor`} />}
+      className={className}
+    >
+      Lanjut ke Bayar vendor →
+    </Button>
+  );
 
   const exportButton = (
     <Button
@@ -162,82 +129,63 @@ export function RecapPage() {
         />
       )}
 
-      {vendors.data?.missingAssignment && (
-        <p className="bg-warning-tint text-warning text-body-sm rounded-xl p-4 font-bold">
-          Isi vendor dan modal barang di halaman Keuangan sebelum mengirim semua
-          pesanan.
-        </p>
-      )}
-      <div className="flex flex-col gap-3.5 md:gap-5 xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
-        <div className="flex min-w-0 flex-col gap-3.5 md:gap-5">
-          {/* HP: pil segmented; desktop: tab bergaris seperti sub-langkah Atur produk. */}
-          <nav className="max-md:bg-card flex w-full max-md:rounded-full max-md:border max-md:p-1.25 md:w-fit md:gap-1 md:border-b">
-            {tabs
-              // PO umum tidak punya bidang.
-              .filter(
-                (t) => po.targetType === "STAFF" || t.key !== "subsection",
-              )
-              .map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  aria-pressed={tab === t.key}
-                  onClick={() => setTab(t.key)}
-                  className={cn(
-                    "text-body-sm focus-visible:ring-ring whitespace-nowrap outline-none focus-visible:ring-4 max-md:flex-1 max-md:rounded-full max-md:px-4 max-md:py-2.25 md:-mb-px md:rounded-t-md md:border-b-3 md:px-3.5 md:pt-1 md:pb-3",
-                    tab === t.key
-                      ? "max-md:bg-foreground max-md:text-primary-foreground md:border-primary font-bold"
-                      : "text-foreground-secondary hover:text-foreground md:hover:border-input font-semibold md:border-transparent",
-                  )}
-                >
-                  {t.label}
-                </button>
-              ))}
-          </nav>
-          <div>
-            {loadError ? (
-              <LoadError
-                error={loadError}
-                title="Rekap gagal dimuat"
-                onRetry={() => {
-                  byProduct.reload();
-                  byBuyer.reload();
-                }}
-              />
-            ) : !byProduct.data || !byBuyer.data ? (
-              <ListSkeleton />
-            ) : tab === "product" ? (
-              <div className="flex flex-col gap-5">
-                <Group title="Paket" hidden={!packages.length}>
-                  <PackageRecapList packages={packages} />
-                </Group>
-                <Group
-                  title="Total barang untuk vendor"
-                  note="Sudah termasuk barang di dalam paket."
-                  hidden={!packages.length}
-                >
-                  <ProductRecapList
-                    products={products}
-                    sources={productSources(byBuyer.data)}
-                  />
-                </Group>
-              </div>
-            ) : tab === "subsection" ? (
-              <SubsectionTab buyers={byBuyer.data} catalog={products} />
-            ) : (
-              <BuyerTab buyers={byBuyer.data} />
-            )}
-          </div>
-        </div>
-        {vendors.data && (
-          <aside className="max-xl:order-first">
-            <VendorSend
-              orders={vendors.data.orders}
-              readOnly={po.status === "COMPLETED"}
-              onChange={reloadVendors}
+      <div className="flex min-w-0 flex-col gap-3.5 md:gap-5">
+        {/* HP: pil segmented; desktop: tab bergaris seperti sub-langkah Atur produk. */}
+        <nav className="max-md:bg-card flex w-full max-md:rounded-full max-md:border max-md:p-1.25 md:w-fit md:gap-1 md:border-b">
+          {tabs
+            // PO umum tidak punya bidang.
+            .filter((t) => po.targetType === "STAFF" || t.key !== "subsection")
+            .map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                aria-pressed={tab === t.key}
+                onClick={() => setTab(t.key)}
+                className={cn(
+                  "text-body-sm focus-visible:ring-ring whitespace-nowrap outline-none focus-visible:ring-4 max-md:flex-1 max-md:rounded-full max-md:px-4 max-md:py-2.25 md:-mb-px md:rounded-t-md md:border-b-3 md:px-3.5 md:pt-1 md:pb-3",
+                  tab === t.key
+                    ? "max-md:bg-foreground max-md:text-primary-foreground md:border-primary font-bold"
+                    : "text-foreground-secondary hover:text-foreground md:hover:border-input font-semibold md:border-transparent",
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+        </nav>
+        <div>
+          {loadError ? (
+            <LoadError
+              error={loadError}
+              title="Rekap gagal dimuat"
+              onRetry={() => {
+                byProduct.reload();
+                byBuyer.reload();
+              }}
             />
-          </aside>
-        )}
+          ) : !byProduct.data || !byBuyer.data ? (
+            <ListSkeleton />
+          ) : tab === "product" ? (
+            <div className="flex flex-col gap-5">
+              <Group title="Paket" hidden={!packages.length}>
+                <PackageRecapList packages={packages} />
+              </Group>
+              <Group
+                title="Total barang untuk vendor"
+                note="Sudah termasuk barang di dalam paket."
+                hidden={!packages.length}
+              >
+                <ProductRecapList
+                  products={products}
+                  sources={productSources(byBuyer.data)}
+                />
+              </Group>
+            </div>
+          ) : tab === "subsection" ? (
+            <SubsectionTab buyers={byBuyer.data} catalog={products} />
+          ) : (
+            <BuyerTab buyers={byBuyer.data} />
+          )}
+        </div>
       </div>
 
       <BottomBar>{nextButton("w-full")}</BottomBar>
