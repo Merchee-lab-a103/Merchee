@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import {
   CheckIcon,
+  CircleAlertIcon,
   ClockIcon,
   CreditCardIcon,
   DownloadIcon,
@@ -13,6 +14,8 @@ import { FileRow } from "@/components/file-row";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/toast";
+import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 import {
   displayDate,
@@ -516,13 +519,30 @@ export function OrderDetail({
         ? "Pelunasan"
         : null;
   const [asking, setAsking] = useState(false);
-  const send = (value: string, reason?: string) =>
-    submit({
+  async function send(value: string, reason?: string) {
+    const saved = await submit({
       action: value,
       expected: order.state,
       requestId: crypto.randomUUID(),
       reason,
     });
+    // Hasil aksi lewat toast, sama dengan sisi PIC.
+    if (saved)
+      toast.add({
+        title:
+          value === "confirm"
+            ? `${payment} dikonfirmasi`
+            : value === "advance"
+              ? `Tahap: ${next}`
+              : value === "replacement"
+                ? "Susulan ditandai dikirim"
+                : "Alasan terkirim ke PIC",
+        type: "success",
+      });
+    // "Belum masuk" yang gagal: pesannya tampil di lembar alasan yang masih terbuka.
+    else if (value !== "unreceived") toastSaveFailed(() => void send(value));
+    return saved;
+  }
   const action = (value: string) => void send(value);
   const download = `/api/vendor/pesanan/${order.id}/rincian`;
   // Maju tahap dari card tahap; QC adalah tahap terakhir yang dimajukan vendor.
@@ -547,7 +567,6 @@ export function OrderDetail({
         open={asking}
         onOpenChange={setAsking}
         title={`${payment} belum masuk?`}
-        description="Alasanmu akan dilihat PIC supaya bisa mengecek ulang transfernya."
         placeholder="Contoh: belum ada dana masuk atas nama PIC"
         confirm="Kirim ke PIC"
         busy={busy}
@@ -558,8 +577,9 @@ export function OrderDetail({
   );
 
   const shortageNotice = delivered && shortages.length > 0 && (
-    <div className="bg-destructive-tint text-destructive rounded-lg p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="bg-destructive-tint text-destructive grid gap-3 rounded-lg p-3.5">
+      <div className="flex items-start gap-2.5">
+        <CircleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
         <p className="text-body-sm font-bold">
           {shortages
             .map(
@@ -569,22 +589,22 @@ export function OrderDetail({
             )
             .join(" · ")}
         </p>
-        {order.replacementSentAt ? (
-          <p className="text-label">
-            Susulan dikirim · {stamp(order.replacementSentAt)}
-          </p>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => action("replacement")}
-          >
-            Tandai susulan dikirim
-          </Button>
-        )}
       </div>
+      {order.replacementSentAt ? (
+        <p className="text-label">
+          Susulan dikirim · {stamp(order.replacementSentAt)}
+        </p>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() => action("replacement")}
+          className="bg-card w-full"
+        >
+          Tandai susulan dikirim
+        </Button>
+      )}
     </div>
   );
   const historyPanel = (
@@ -689,9 +709,6 @@ export function OrderDetail({
           </p>
         </div>
       </VendorHeading>
-      <p role="status" className="text-body-sm empty:hidden">
-        {message}
-      </p>
       <div className="flex min-w-0 flex-col gap-3.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5">
         {/* Desktop: dua kolom. HP: satu kolom, urutannya lewat `order`. */}
         <div className="flex min-w-0 flex-col gap-3.5 max-lg:contents lg:gap-5">

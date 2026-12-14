@@ -81,7 +81,6 @@ export function QuoteDetail({
         open={asking}
         onOpenChange={setAsking}
         title="Tolak permintaan penawaran?"
-        description="Alasanmu akan dilihat PIC saat memilih vendor."
         placeholder="Contoh: bahan yang diminta sedang kosong"
         confirm="Tolak permintaan"
         busy={busy}
