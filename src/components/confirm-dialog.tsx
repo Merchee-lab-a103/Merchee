@@ -28,6 +28,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  cancelLabel = "Batal",
   pending = false,
   onConfirm,
 }: {
@@ -36,6 +37,7 @@ export function ConfirmDialog({
   title: string;
   description?: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   pending?: boolean;
   onConfirm: () => void;
 }) {
@@ -47,7 +49,7 @@ export function ConfirmDialog({
       disabled={pending}
       onClick={() => onOpenChange(false)}
     >
-      Batal
+      {cancelLabel}
     </Button>
   );
   const confirm = (

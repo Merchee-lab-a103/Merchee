@@ -29,7 +29,7 @@ const isMerchee = (v: ProductionVendor) =>
   v.vendorAccount && v.paymentScheme !== "ONLINE_STORE";
 
 /**
- * Tahap 5 "Produksi" (R5-1): satu kartu per vendor dan toko, dibagi Vendor
+ * Tahap 5 "Produksi": satu kartu per vendor dan toko, dibagi Vendor
  * Merchee dan Non-Merchee. Yang barangnya belum lengkap di atas.
  */
 export function ProductionPage() {
@@ -235,13 +235,15 @@ export function ProductionPage() {
           vendorId={recordingId}
           onClose={() => setRecordingId(null)}
           onSaved={(allArrived) => {
+            const vendor = vendors.find((v) => v.id === recordingId);
             setRecordingId(null);
             refresh();
-            if (allArrived)
-              toast.add({
-                title: "Semua barang sudah dicatat. Pembagian terbuka.",
-                type: "success",
-              });
+            toast.add({
+              title: allArrived
+                ? "Semua barang sudah dicatat. Pembagian terbuka."
+                : `Barang dari ${vendor?.vendorName ?? "vendor"} dicatat`,
+              type: "success",
+            });
           }}
         />
       )}

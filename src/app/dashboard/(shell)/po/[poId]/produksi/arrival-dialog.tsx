@@ -1,24 +1,22 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState, type ReactNode } from "react";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DateField } from "@/components/date-field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/client";
 import { recordArrivals } from "@/lib/api/endpoints";
 import type { ArrivalInput, ArrivalRow, Production } from "@/lib/api/types";
 import {
   allocationProblem,
-  arrivalTabs,
   defaultAllocation,
   groupProducts,
   hasVariants,
-  productStatus,
   rowKey,
   shortageText,
   variantGrid,
@@ -30,9 +28,8 @@ import { cn } from "@/lib/utils";
 import { jakartaDay } from "@/modules/vendor/model";
 
 /**
- * Hi-fi 33–34: pop-up "Catat barang datang", satu tab per vendor.
- * Di HP jadi layar penuh dengan Batal/Simpan menempel di bawah.
- * Dengan `vendorId`, hanya barang vendor itu (dibuka dari kartu vendornya).
+ * Pop-up "Catat barang datang" untuk satu vendor, dibuka dari kartunya. Di HP
+ * jadi layar penuh dengan Batal/Simpan menempel di bawah.
  */
 export function ArrivalDialog({
   poId,
@@ -43,65 +40,65 @@ export function ArrivalDialog({
 }: {
   poId: string;
   production: Production;
-  vendorId?: string;
+  vendorId: string;
   onClose: () => void;
   onSaved: (allArrived: boolean) => void;
 }) {
   const vendor = production.vendorOrders.find((v) => v.id === vendorId);
-  const rows = production.arrivalChecklist;
-  const tabs = useMemo(
-    () =>
-      vendor
-        ? [
-            {
-              id: vendor.id,
-              label: vendor.vendorName,
-              productIds: vendor.items.flatMap((i) => i.productId ?? []),
-            },
-          ]
-        : arrivalTabs(production.vendorOrders, rows),
-    [vendor, production.vendorOrders, rows],
+  const rows = production.arrivalChecklist.filter((r) =>
+    vendor?.items.some((i) => i.productId === r.productId),
   );
-  const tabDone = (productIds: string[]) =>
-    groupProducts(rows.filter((r) => productIds.includes(r.productId))).every(
-      (p) => productStatus(p.rows).kind === "COMPLETE",
-    );
-  const [tabId, setTabId] = useState(
-    () => (tabs.find((t) => !tabDone(t.productIds)) ?? tabs[0])?.id,
-  );
+  const products = groupProducts(rows);
+  const saved = (r: ArrivalRow) => r.receivedQty?.toString() ?? "";
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      rows.map((r) => [rowKey(r), r.receivedQty?.toString() ?? ""]),
-    ),
+    Object.fromEntries(rows.map((r) => [rowKey(r), saved(r)])),
   );
   const [allocations, setAllocations] = useState<Record<string, Allocation>>(
     {},
   );
   const [editAllocation, setEditAllocation] = useState(false);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const today = jakartaDay();
   const [arrivedOn, setArrivedOn] = useState(today);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const tab = tabs.find((t) => t.id === tabId) ?? tabs[0];
-  const tabRows = rows.filter((r) => tab?.productIds.includes(r.productId));
-  const products = groupProducts(tabRows);
+  const [confirmClose, setConfirmClose] = useState(false);
 
   const count = (r: ArrivalRow) =>
     values[rowKey(r)] === "" ? null : Number(values[rowKey(r)]);
+  const over = (r: ArrivalRow) => (count(r) ?? 0) > r.promisedQty;
   const missingOf = (r: ArrivalRow) => {
     const n = count(r);
     return n === null ? 0 : Math.max(0, r.promisedQty - n);
   };
   const allocationOf = (r: ArrivalRow) =>
     allocations[rowKey(r)] ?? defaultAllocation(r, missingOf(r));
-  const short = tabRows.filter((r) => missingOf(r) > 0);
+  const short = rows.filter((r) => missingOf(r) > 0);
   const problems = short.filter((r) =>
     allocationProblem(r, missingOf(r), allocationOf(r)),
   );
-  const received = tabRows.reduce((sum, r) => sum + (count(r) ?? 0), 0);
-  const promised = tabRows.reduce((sum, r) => sum + r.promisedQty, 0);
+  const received = rows.reduce((sum, r) => sum + (count(r) ?? 0), 0);
+  const promised = rows.reduce((sum, r) => sum + r.promisedQty, 0);
+  const filled = rows.some((r) => count(r) !== null);
+  const tooMany = rows.some(over);
+  const badDate = arrivedOn > today;
+  const dirty =
+    rows.some((r) => values[rowKey(r)] !== saved(r)) ||
+    Object.keys(allocations).length > 0 ||
+    arrivedOn !== today;
+  // Alasan Simpan nonaktif, tampil di samping tombol.
+  const blocked = tooMany
+    ? "Ada jumlah yang melebihi pesanan"
+    : !filled
+      ? "Isi jumlah yang sudah datang dulu"
+      : badDate
+        ? "Perbaiki tanggal datang dulu"
+        : null;
+
+  function close() {
+    if (saving) return;
+    if (dirty) setConfirmClose(true);
+    else onClose();
+  }
 
   function setCount(r: ArrivalRow, value: string) {
     setValues((all) => ({ ...all, [rowKey(r)]: value.replace(/\D/g, "") }));
@@ -117,15 +114,22 @@ export function ArrivalDialog({
     setValues((all) => ({
       ...all,
       ...Object.fromEntries(
-        tabRows.map((r) => [rowKey(r), String(r.promisedQty)]),
+        rows.map((r) => [rowKey(r), String(r.promisedQty)]),
       ),
     }));
     setAllocations({});
   }
 
   async function save() {
-    // Hanya baris yang diisi dan berubah, supaya tanggal datang barang lain tetap.
-    const items: ArrivalInput[] = tabRows.flatMap((r) => {
+    if (blocked || saving) return;
+    if (problems.length) {
+      setEditAllocation(true);
+      setError("Lengkapi pembagian kekurangan ke bidang dulu.");
+      return;
+    }
+    // Kosong = belum datang. Hanya baris yang diisi dan berubah yang dikirim,
+    // supaya tanggal datang barang lain tetap.
+    const items: ArrivalInput[] = rows.flatMap((r) => {
       const n = count(r);
       if (n === null) return [];
       if (n === r.receivedQty && !allocations[rowKey(r)]) return [];
@@ -148,25 +152,11 @@ export function ArrivalDialog({
         },
       ];
     });
-    if (problems.length) {
-      setEditAllocation(true);
-      setError("Lengkapi pembagian kekurangan ke bidang dulu.");
-      return;
-    }
-    if (arrivedOn > today) {
-      setError("Tanggal datang tidak boleh setelah hari ini.");
-      return;
-    }
-    if (!items.length) {
-      if (tabRows.every((r) => count(r) !== null)) onClose();
-      else setError("Isi jumlah barang yang sudah datang dulu.");
-      return;
-    }
+    if (!items.length) return onClose();
     setError(null);
     setSaving(true);
     try {
       const result = await recordArrivals(poId, items, arrivedOn);
-      toast.add({ title: "Barang datang dicatat", type: "success" });
       onSaved(result.allArrived);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) return;
@@ -188,82 +178,32 @@ export function ArrivalDialog({
   );
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 max-md:inset-0 max-md:h-dvh max-md:max-h-none max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none sm:max-w-none md:max-w-190">
-        <div className="flex flex-col gap-4 px-4 pt-5 md:px-7 md:pt-7">
+        <div className="flex flex-col items-start gap-3 px-4 pt-5 md:gap-4 md:px-7 md:pt-7">
           <DialogTitle className="text-h5 md:text-h4 pr-12">
             Catat barang datang
             {vendor && (
-              <span className="text-body text-foreground-secondary block font-semibold">
+              <span className="max-md:text-caption max-md:text-foreground-secondary max-md:block max-md:font-semibold">
+                <span className="max-md:hidden"> · </span>
                 {vendor.vendorName}
               </span>
             )}
           </DialogTitle>
-          {tabs.length > 1 && (
-            <div
-              role="tablist"
-              aria-label="Vendor"
-              className="md:bg-muted -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:w-fit md:max-w-full md:gap-0 md:rounded-full md:p-1"
-            >
-              {tabs.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={t.id === tab.id}
-                  onClick={() => {
-                    setTabId(t.id);
-                    setError(null);
-                  }}
-                  className={cn(
-                    "text-body-sm h-10 shrink-0 rounded-full border px-4 font-semibold whitespace-nowrap md:border-0",
-                    t.id === tab.id
-                      ? "bg-foreground text-primary-foreground border-foreground"
-                      : "bg-card text-foreground-secondary md:bg-transparent",
-                  )}
-                >
-                  {t.label}
-                  {tabDone(t.productIds) && " ✓"}
-                </button>
-              ))}
-            </div>
-          )}
+          <Button variant="outline" size="sm" onClick={fillAll}>
+            Isi semua sesuai pesanan
+          </Button>
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-4 py-4 md:px-7">
-          {products.map((product) =>
-            hasVariants(product) ? (
-              <VariantProduct
-                key={product.productId}
-                product={product}
-                collapsed={
-                  !expanded.has(product.productId) &&
-                  product.rows.every((r) => count(r) === r.promisedQty)
-                }
-                onExpand={() =>
-                  setExpanded((all) => new Set(all).add(product.productId))
-                }
-                count={count}
-                qtyInput={qtyInput}
-              />
-            ) : (
-              <div
-                key={product.productId}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
-              >
-                <div>
-                  <p className="text-body font-bold">{product.name}</p>
-                  <p className="text-caption text-foreground-secondary">
-                    Tanpa varian
-                  </p>
-                </div>
-                <span className="text-body-sm text-foreground-secondary flex items-center gap-2.5">
-                  Diterima
-                  {qtyInput(product.rows[0], `Jumlah ${product.name} diterima`)}
-                </span>
-              </div>
-            ),
-          )}
+          {products.map((product) => (
+            <ProductTable
+              key={product.productId}
+              product={product}
+              status={productLabel(product)}
+              qtyInput={qtyInput}
+            />
+          ))}
 
           <div className="flex flex-col gap-1.5">
             <label
@@ -277,12 +217,17 @@ export function ArrivalDialog({
               title="Tanggal datang"
               value={arrivedOn}
               onChange={setArrivedOn}
-              invalid={arrivedOn > today}
-              className="md:w-56"
+              invalid={badDate}
+              className="md:w-64"
             />
+            {badDate && (
+              <FieldError>
+                Tanggal datang tidak boleh setelah hari ini.
+              </FieldError>
+            )}
           </div>
 
-          {short.length > 0 ? (
+          {short.length > 0 && (
             <div className="bg-destructive-tint flex flex-col gap-2 rounded-lg p-3.5">
               <p className="text-destructive text-body-sm font-bold">
                 {short.map((r) => shortageText(r, missingOf(r))).join(" · ")}
@@ -298,49 +243,70 @@ export function ArrivalDialog({
                 }
               />
             </div>
-          ) : (
-            tabRows.length > 0 &&
-            tabRows.every((r) => count(r) !== null) && (
-              <p className="bg-accent text-primary text-body-sm rounded-lg p-3.5 font-bold">
-                ✓ Lengkap
-              </p>
-            )
           )}
-
-          <Button
-            variant="secondary"
-            onClick={fillAll}
-            className="text-primary md:hidden"
-          >
-            Semua lengkap
-          </Button>
-          {error && <FieldError>{error}</FieldError>}
         </div>
 
-        <div className="bg-card flex gap-2.5 border-t px-4 pt-3 pb-4 md:justify-end md:border-0 md:px-7 md:pt-2 md:pb-7">
-          <Button
-            variant="outline"
-            onClick={fillAll}
-            className="hidden md:inline-flex"
-          >
-            Semua lengkap
-          </Button>
-          <Button variant="outline" onClick={onClose}>
-            Batal
-          </Button>
-          <Button
-            disabled={saving}
-            onClick={save}
-            className="flex-1 md:flex-none"
-          >
-            {saving
-              ? "Menyimpan…"
-              : `Simpan · ${received} dari ${promised} diterima`}
-          </Button>
+        <div className="bg-card flex flex-col gap-2.5 border-t px-4 pt-3 pb-4 md:flex-row md:items-center md:border-0 md:px-7 md:pt-2 md:pb-7">
+          <div className="min-w-0 md:flex-1">
+            {error ? (
+              <FieldError>{error}</FieldError>
+            ) : (
+              blocked && (
+                <p className="text-caption text-foreground-secondary">
+                  {blocked}
+                </p>
+              )
+            )}
+          </div>
+          <div className="flex gap-2.5">
+            <Button variant="outline" disabled={saving} onClick={close}>
+              Batal
+            </Button>
+            <Button
+              disabled={saving || Boolean(blocked)}
+              onClick={save}
+              className="flex-1 md:flex-none"
+            >
+              {saving ? (
+                "Menyimpan…"
+              ) : tooMany || !filled ? (
+                "Simpan"
+              ) : (
+                <>
+                  Simpan · {received} dari {promised}
+                  <span className="max-md:hidden"> diterima</span>
+                </>
+              )}
+            </Button>
+          </div>
         </div>
+
+        <ConfirmDialog
+          open={confirmClose}
+          onOpenChange={setConfirmClose}
+          title="Buang isian yang belum disimpan?"
+          cancelLabel="Lanjut isi"
+          confirmLabel="Buang"
+          onConfirm={onClose}
+        />
       </DialogContent>
     </Dialog>
   );
+
+  /** Status di kepala tabel barang. */
+  function productLabel(product: ArrivalProduct) {
+    if (product.rows.some(over))
+      return { text: "Ada jumlah yang salah", danger: true };
+    const got = product.rows.reduce((sum, r) => sum + (count(r) ?? 0), 0);
+    const want = product.rows.reduce((sum, r) => sum + r.promisedQty, 0);
+    // Barang lain sudah diisi, barang ini belum sama sekali.
+    if (filled && product.rows.every((r) => count(r) === null))
+      return { text: "Belum datang", danger: false };
+    return {
+      text: `${got} dari ${want} diterima`,
+      danger: product.rows.some((r) => missingOf(r) > 0),
+    };
+  }
 }
 
 function QtyInput({
@@ -356,87 +322,63 @@ function QtyInput({
   missing: number;
   onChange: (value: string) => void;
 }) {
+  const tooMany = Number(value || 0) > row.promisedQty;
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <Input
         inputMode="numeric"
         aria-label={label}
-        aria-invalid={missing > 0 || undefined}
+        aria-invalid={tooMany || missing > 0 || undefined}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-11 w-16 px-2.5 text-right md:w-18"
+        className="h-11 w-16 px-2.5 md:w-18"
       />
       <span className="text-caption text-foreground-secondary whitespace-nowrap">
         dari {row.promisedQty}
       </span>
-      {missing > 0 && (
-        <Badge variant="destructive" className="hidden md:inline-flex">
-          Kurang {missing}
-        </Badge>
+      {tooMany ? (
+        <span className="text-caption text-destructive basis-full font-bold">
+          Maksimal {row.promisedQty}
+        </span>
+      ) : (
+        missing > 0 && (
+          <Badge variant="destructive" className="max-md:basis-full">
+            Kurang {missing}
+          </Badge>
+        )
       )}
     </span>
   );
 }
 
-function VariantProduct({
+/** Tabel ukuran satu barang, selalu terbuka. */
+function ProductTable({
   product,
-  collapsed,
-  onExpand,
-  count,
+  status,
   qtyInput,
 }: {
   product: ArrivalProduct;
-  collapsed: boolean;
-  onExpand: () => void;
-  count: (r: ArrivalRow) => number | null;
-  qtyInput: (r: ArrivalRow, label: string) => React.ReactNode;
+  status: { text: string; danger: boolean };
+  qtyInput: (r: ArrivalRow, label: string) => ReactNode;
 }) {
-  const grid = variantGrid(product);
-  const received = product.rows.reduce((sum, r) => sum + (count(r) ?? 0), 0);
-  const promised = product.rows.reduce((sum, r) => sum + r.promisedQty, 0);
+  const grid = hasVariants(product) ? variantGrid(product) : null;
   const label = (r: ArrivalRow) =>
-    `${product.name} ${Object.values(r.options).join(" ")} diterima`;
-
-  if (collapsed) {
-    const byRow = grid
-      ? grid.rows.map((value) => {
-          const qty = product.rows
-            .filter((r) => r.options[grid.rowType.typeName] === value)
-            .reduce((sum, r) => sum + r.promisedQty, 0);
-          return `${value} ${qty}`;
-        })
-      : [];
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
-        <div className="min-w-0">
-          <p className="text-body font-bold">{product.name}</p>
-          {byRow.length > 0 && (
-            <p className="text-caption text-foreground-secondary">
-              {byRow.join(" · ")}
-            </p>
-          )}
-        </div>
-        <span className="flex items-center gap-2.5">
-          <Badge variant="info">
-            ✓ {received} dari {promised}
-          </Badge>
-          <Button variant="outline" size="sm" onClick={onExpand}>
-            Rinci{grid ? ` per ${grid.rowType.typeName.toLowerCase()}` : ""}
-          </Button>
-        </span>
-      </div>
+    `${product.name} ${Object.values(r.options).join(" ")} diterima`.replace(
+      /\s+/g,
+      " ",
     );
-  }
-
   return (
-    <div className="overflow-hidden rounded-xl border">
-      <div className="bg-muted flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+    // shrink-0: di area yang menggulir, tabel tidak boleh ikut menyusut dan terpotong.
+    <div className="shrink-0 overflow-hidden rounded-xl border">
+      <div className="bg-accent flex flex-wrap items-center justify-between gap-2 px-4 py-3">
         <p className="text-body font-bold">{product.name}</p>
-        <p className="text-body-sm font-bold">
-          <span className={cn(received < promised && "text-destructive")}>
-            {received}
-          </span>{" "}
-          dari {promised} diterima
+        <p
+          className={cn(
+            "text-body-sm font-bold",
+            status.danger && "text-destructive",
+          )}
+        >
+          {status.text}
         </p>
       </div>
       {grid ? (
@@ -445,7 +387,9 @@ function VariantProduct({
             <thead>
               <tr className="text-caption text-foreground-secondary border-b text-left font-bold uppercase">
                 <th className="px-4 py-2.5 font-bold">
-                  {grid.rowType.typeName}
+                  <span className="max-md:sr-only">
+                    {grid.rowType.typeName}
+                  </span>
                 </th>
                 {(grid.colType?.options ?? ["Diterima"]).map((col) => (
                   <th key={col} className="px-2 py-2.5 font-bold">
@@ -456,8 +400,8 @@ function VariantProduct({
             </thead>
             <tbody>
               {grid.rows.map((value) => (
-                <tr key={value} className="border-b last:border-0">
-                  <td className="px-4 py-2">
+                <tr key={value} className="border-b align-top last:border-0">
+                  <td className="px-4 py-2 pt-4.5">
                     <Badge variant="tag">{value}</Badge>
                   </td>
                   {grid.colType ? (
@@ -479,6 +423,16 @@ function VariantProduct({
             </tbody>
           </table>
         </div>
+      ) : !hasVariants(product) ? (
+        // Tanpa varian: satu isian di bawah judul kolom, seperti tabel ukuran.
+        <>
+          <p className="text-caption text-foreground-secondary border-b px-4 py-2.5 font-bold uppercase">
+            Diterima
+          </p>
+          <div className="px-4 py-2">
+            {qtyInput(product.rows[0], label(product.rows[0]))}
+          </div>
+        </>
       ) : (
         <ul className="divide-y">
           {product.rows.map((r) => (
