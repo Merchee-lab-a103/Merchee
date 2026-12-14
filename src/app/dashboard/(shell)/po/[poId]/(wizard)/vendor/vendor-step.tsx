@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { SearchIcon } from "lucide-react";
 
 import { LoadError } from "@/components/load-failed";
@@ -33,8 +33,9 @@ import { useVendors } from "../vendor-context";
 const COLUMNS =
   "md:grid-cols-[minmax(0,1fr)_9rem_minmax(0,1fr)_minmax(0,1fr)_11.5rem] md:gap-3";
 const MERCHEE = "Vendor Merchee";
+const STORE = "Toko online";
 /** Jenis vendor: vendor Merchee (lewat Cari vendor) atau dibeli di toko online. */
-const VENDOR_TYPES = [MERCHEE, "Toko online"];
+const VENDOR_TYPES = [MERCHEE, STORE];
 const SAMPLE_OPTIONS: {
   value: ProductVendorBody["sampleStatus"];
   label: string;
@@ -192,9 +193,13 @@ export function VendorStep() {
 function Rows({ poId, products }: { poId: string; products: Product[] }) {
   // Simpanan terakhir di langkah ini, karena data barang di cache bisa ketinggalan.
   const { vendors, setVendor } = useVendors();
+  const { po } = usePo();
+  const router = useRouter();
+  // Dari Cari vendor yang kosong ("Beli di toko"): jenis barang ini jadi Toko online.
+  const toStore = useSearchParams().get("toko");
   const [rows, setRows] = useState<Row[]>(() => {
     const drafts = readDrafts(poId);
-    return products.map((product) => {
+    const restored = products.map((product): Row => {
       const v = vendors[product.id];
       const row: Row = {
         product,
@@ -224,8 +229,24 @@ function Rows({ poId, products }: { poId: string; products: Product[] }) {
         dirty: true,
       };
     });
+    if (!toStore || po.status !== "DRAFT") return restored;
+    return restored.map((r) =>
+      r.product.id === toStore && !same(r.vendorSource, STORE)
+        ? {
+            ...r,
+            vendorSource: STORE,
+            picked: false,
+            vendorName: "",
+            dirty: true,
+          }
+        : r,
+    );
   });
-  const { po } = usePo();
+  // Param dibersihkan supaya muat ulang tidak menerapkannya lagi.
+  useEffect(() => {
+    if (toStore)
+      router.replace(`/dashboard/po/${poId}/vendor`, { scroll: false });
+  }, [toStore, poId, router]);
   const [saving, setSaving] = useState(false);
   // Setelah PO dibuka, data vendor hanya bisa dilihat.
   const locked = saving || po.status !== "DRAFT";
