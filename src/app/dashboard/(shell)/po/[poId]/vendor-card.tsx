@@ -22,17 +22,28 @@ import { copyText } from "@/lib/copy-text";
 import { isImageFile } from "@/lib/files";
 import { paymentProofMaxBytes } from "@/lib/payment-proof";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
+import { waLink } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /*
- * Bagian kartu vendor yang dipakai Kirim & bayar vendor (R4-3, R4-4) dan
- * Produksi (R5-3): baris berikon, badge, rekening, dan unggah bukti.
+ * Bagian kartu vendor yang dipakai Kirim & bayar vendor dan Produksi: baris
+ * berikon, badge, rekening, dan unggah bukti.
  */
 
 type Vendor = {
   vendorName: string;
   items: { qty: number; productName: string }[];
 };
+
+/** Link WhatsApp "Chat vendor", atau null kalau nomornya tidak ada. */
+export function chatLink(
+  vendor: { vendorName: string; whatsapp: string | null },
+  poTitle: string,
+) {
+  return vendor.whatsapp
+    ? waLink(vendor.whatsapp, `Halo ${vendor.vendorName}, saya PIC ${poTitle}.`)
+    : null;
+}
 
 /** "164 Kaos · 23 Crewneck" */
 export const itemsLine = (vendor: Vendor) =>
@@ -177,10 +188,28 @@ export const Done = ({ label }: { label: string }) => (
   </Badge>
 );
 
-/** Kotak merah: vendor bilang pembayaran belum masuk, dengan alasannya. */
-export function Alert({ title, note }: { title: string; note?: string }) {
+/**
+ * Kotak peringatan: merah untuk masalah (mis. vendor bilang pembayaran belum
+ * masuk), kuning untuk yang boleh diteruskan PIC.
+ */
+export function Alert({
+  title,
+  note,
+  tone = "danger",
+}: {
+  title: string;
+  note?: string;
+  tone?: "danger" | "warning";
+}) {
   return (
-    <div className="bg-destructive-tint text-destructive text-body-sm flex gap-2.5 rounded-lg p-3.5">
+    <div
+      className={cn(
+        "text-body-sm flex gap-2.5 rounded-lg p-3.5",
+        tone === "danger"
+          ? "bg-destructive-tint text-destructive"
+          : "bg-warning-tint text-warning",
+      )}
+    >
       <CircleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
       <div className="min-w-0">
         <p className="font-bold">{title}</p>

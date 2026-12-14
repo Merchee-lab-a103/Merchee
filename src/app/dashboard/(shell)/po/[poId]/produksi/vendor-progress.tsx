@@ -18,7 +18,7 @@ import { ApiError } from "@/lib/api/client";
 import { payVendor } from "@/lib/api/endpoints";
 import type { ArrivalRow, Production } from "@/lib/api/types";
 import { productStatus, shortageText } from "@/lib/arrival-form";
-import { rupiah, shortDate, waLink } from "@/lib/format";
+import { rupiah, shortDate } from "@/lib/format";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 
 import {
@@ -27,6 +27,7 @@ import {
   BankAccountBox,
   Card,
   CardHeader,
+  chatLink,
   Done,
   Line,
   ProofLink,
@@ -35,12 +36,6 @@ import {
 } from "../vendor-card";
 
 export type ProductionVendor = Production["vendorOrders"][number];
-
-export function chatLink(vendor: ProductionVendor, poTitle: string) {
-  return vendor.whatsapp
-    ? waLink(vendor.whatsapp, `Halo ${vendor.vendorName}, saya PIC ${poTitle}.`)
-    : null;
-}
 
 /** Baris barang datang milik satu vendor. */
 export const vendorRows = (vendor: ProductionVendor, rows: ArrivalRow[]) =>
@@ -75,7 +70,7 @@ function finalState(vendor: ProductionVendor) {
 }
 
 /**
- * R5-3: kartu satu vendor atau toko di Produksi. Tahap vendor Merchee, barang
+ * Kartu satu vendor atau toko di Produksi. Tahap vendor Merchee, barang
  * datang, dan pelunasan dalam baris berikon; satu tombol utama per keadaan.
  */
 export function ProductionCard({

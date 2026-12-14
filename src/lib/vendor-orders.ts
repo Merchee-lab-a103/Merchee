@@ -14,6 +14,7 @@ import {
 } from "@/lib/po-workflow";
 import { prisma } from "@/lib/prisma";
 import { progressOf } from "@/lib/production-progress";
+import type { Offer } from "@/modules/vendor/model";
 import {
   hasShortage,
   pickPortal,
@@ -134,7 +135,7 @@ export async function getVendorOrders(
     ? await Promise.all([
         tx.portalVendorQuote.findMany({
           where: { poId, state: "SENT", ownerId: { in: owners } },
-          select: { ownerId: true, offer: true },
+          select: { ownerId: true, productId: true, offer: true },
         }),
         tx.portalVendorProfile.findMany({
           where: { userId: { in: owners } },
@@ -143,6 +144,7 @@ export async function getVendorOrders(
             provider: true,
             accountNumber: true,
             accountName: true,
+            whatsapp: true,
           },
         }),
       ])
@@ -166,6 +168,24 @@ export async function getVendorOrders(
         .filter((q) => q.ownerId === ownerId)
         .map((q) => Number((q.offer as { dp?: unknown } | null)?.dp) || 0),
     );
+  /**
+   * Barang yang dipesan di bawah minimal order di penawaran vendor Merchee yang
+   * dipilih. Hanya peringatan: PIC bisa sudah sepakat lewat chat.
+   */
+  const belowMinimum = (group: Group, items: VendorItem[]) =>
+    items.flatMap((item) => {
+      const tiers = (
+        quotes.find(
+          (q) =>
+            q.ownerId === group.vendorUserId && q.productId === item.productId,
+        )?.offer as Offer | null
+      )?.tiers;
+      if (!tiers?.length) return [];
+      const minimum = Math.min(...tiers.map((t) => t.minimum));
+      return item.qty < minimum
+        ? [{ productName: item.productName, qty: item.qty, minimum }]
+        : [];
+    });
   const result = [...groups.values()]
     .map((group) => {
       const legacy = saved.filter(
@@ -246,6 +266,12 @@ export async function getVendorOrders(
               ? Math.round((payNowAmount / totalCost) * 100)
               : 100,
           vendorAccount: Boolean(group.vendorUserId),
+          /** WhatsApp untuk "Chat vendor": data vendor, lalu profil portalnya. */
+          whatsapp:
+            group.lines[0]?.product.vendor?.whatsapp ??
+            profiles.find((p) => p.userId === group.vendorUserId)?.whatsapp ??
+            null,
+          belowMinimum: belowMinimum(group, items),
           proofUrl: record?.dpProofUrl ?? null,
           finalProofUrl: record?.finalProofUrl ?? null,
           /** PIC sudah memberi ulasan untuk vendor ini. */

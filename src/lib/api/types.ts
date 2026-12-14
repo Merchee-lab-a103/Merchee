@@ -395,6 +395,10 @@ export type VendorOrder = {
   dpPercent: number;
   /** Vendor punya akun Merchee: pesanan masuk ke portal vendornya. */
   vendorAccount: boolean;
+  /** WhatsApp vendor untuk "Chat vendor". */
+  whatsapp: string | null;
+  /** Barang yang dipesan di bawah minimal order penawaran vendor Merchee. */
+  belowMinimum: { productName: string; qty: number; minimum: number }[];
   proofUrl: string | null;
   finalProofUrl?: string | null;
   /** PIC sudah memberi ulasan untuk vendor ini (diisi saat atau setelah PO selesai). */
@@ -412,7 +416,7 @@ export type Production = {
   productionStartedAt: string | null;
   estimatedArrivalDate: string | null;
   allVendorsSent: boolean;
-  vendorOrders: (VendorOrder & { whatsapp: string | null })[];
+  vendorOrders: VendorOrder[];
   arrivalChecklist: ArrivalRow[];
 };
 
@@ -488,7 +492,7 @@ type PicOrderItem = {
   amount?: number;
 };
 
-/** GET /api/pos/[poId]/orders/[orderId]: hasil scan QR pembagian (hi-fi 35e). */
+/** GET /api/pos/[poId]/orders/[orderId]: hasil scan QR pembagian. */
 export type PicOrderDetail = {
   id: string;
   buyerName: string;

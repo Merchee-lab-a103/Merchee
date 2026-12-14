@@ -1,7 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { CheckIcon, ClockIcon, CreditCardIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ClockIcon,
+  CreditCardIcon,
+  MessageCircleIcon,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,10 +15,12 @@ import { rupiah, shortDate } from "@/lib/format";
 
 import { usePo } from "../po-context";
 import {
+  ActionLink,
   Alert,
   BankAccountBox,
   Card,
   CardHeader,
+  chatLink,
   Done,
   Line,
   ProofLink,
@@ -102,7 +109,7 @@ export function VendorPanel(props: PanelProps) {
   );
 }
 
-/** Status kartu vendor Merchee (R4-3), dari pesanan dan konfirmasi vendor. */
+/** Status kartu vendor Merchee, dari pesanan dan konfirmasi vendor. */
 function mercheeStatus(vo: VendorOrder) {
   if (vo.sendStatus !== "SENT") return "PAY" as const;
   const dp = vo.progress?.dp.status;
@@ -171,6 +178,7 @@ function MercheeCard({
           />
         )}
       </div>
+      {status === "PAY" && !readOnly && <MinimumWarning vo={vo} />}
       {payable && !readOnly ? (
         <>
           {vo.bankAccount ? (
@@ -203,6 +211,36 @@ function MercheeCard({
         )
       )}
     </Card>
+  );
+}
+
+/**
+ * Pesanan di bawah minimal order penawaran vendor. Tombol kirim tetap aktif:
+ * PIC mungkin sudah sepakat dengan vendor lewat chat.
+ */
+function MinimumWarning({ vo }: { vo: VendorOrder }) {
+  const { po } = usePo();
+  if (!vo.belowMinimum.length) return null;
+  const chat = chatLink(vo, po.title);
+  const many = vo.belowMinimum.length > 1;
+  return (
+    <>
+      <Alert
+        tone="warning"
+        title="Di bawah minimal order vendor."
+        note={vo.belowMinimum
+          .map(
+            (b) =>
+              `Pesanan ${many ? `${b.productName} ` : ""}${b.qty} pcs, minimal ${b.minimum} pcs.`,
+          )
+          .join(" ")}
+      />
+      {chat && (
+        <ActionLink icon={MessageCircleIcon} href={chat}>
+          Chat vendor
+        </ActionLink>
+      )}
+    </>
   );
 }
 
