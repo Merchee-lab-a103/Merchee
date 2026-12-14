@@ -1,65 +1,62 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
-import { CheckIcon, ChevronDownIcon, UploadIcon } from "lucide-react";
+import Link from "next/link";
+import {
+  CheckIcon,
+  CircleAlertIcon,
+  ClockIcon,
+  CopyIcon,
+  CreditCardIcon,
+  FileIcon,
+  UploadIcon,
+} from "lucide-react";
 
 import { ImageViewer } from "@/components/image-viewer";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { FieldError } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
 import { listPaymentProviders, uploadFile } from "@/lib/api/endpoints";
 import type { VendorBankAccount, VendorOrder } from "@/lib/api/types";
 import { useApi } from "@/lib/api/use-api";
 import { copyText } from "@/lib/copy-text";
 import { isImageFile } from "@/lib/files";
-import { rupiah } from "@/lib/format";
+import { rupiah, shortDate } from "@/lib/format";
 import { paymentProofMaxBytes } from "@/lib/payment-proof";
-import { checkAccountName, checkAccountNumber } from "@/lib/po-rules";
 import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 
 import { usePo } from "../po-context";
 
-/**
- * Isian PIC sebelum "Kirim bukti" (rekening vendor manual diisi PIC). Disimpan di
- * halaman dan dikirim bersama request bayar.
- */
+/** Bukti yang dipilih PIC sebelum dikirim; disimpan di halaman. */
 export type VendorDraft = {
-  bankAccount?: VendorBankAccount;
   proofUrl?: string;
   proofName?: string;
 };
 
-export function withDraft(vo: VendorOrder, draft?: VendorDraft) {
-  return {
-    bankAccount: draft?.bankAccount ?? vo.bankAccount,
-    // Bukti lama tidak dipakai lagi: kalau vendor bilang belum masuk, unggah baru.
-    proofUrl: draft?.proofUrl ?? null,
-  };
-}
-
-/** Siap dibayar: bukti sudah diunggah, dan rekening terisi (kecuali toko online). */
-export function isReady(vo: VendorOrder, draft?: VendorDraft) {
-  const { bankAccount, proofUrl } = withDraft(vo, draft);
-  return !!proofUrl && (vo.paymentScheme === "ONLINE_STORE" || !!bankAccount);
-}
-
 const itemsLine = (vo: VendorOrder) =>
-  vo.items.map((i) => `${i.productName} ${i.qty}`).join(" · ");
+  vo.items.map((i) => `${i.qty} ${i.productName}`).join(" · ");
 
-const proofLabel = (vo: VendorOrder) =>
-  vo.paymentScheme === "DP_50" ? "bukti DP" : "bukti bayar";
+/** Vendor Merchee: pesanan dan bukti DP masuk ke portal vendor. */
+const isMerchee = (vo: VendorOrder) =>
+  vo.vendorAccount && vo.paymentScheme !== "ONLINE_STORE";
+
+/**
+ * Dari sisi PIC sudah beres: terkirim dan dibayar. Sama dengan aturan BE yang
+ * membuka Produksi.
+ */
+export const isSettled = (vo: VendorOrder) =>
+  vo.sendStatus === "SENT" && vo.paymentStatus !== "UNPAID";
+
+/** Masih ada yang harus dikerjakan PIC di kartu ini. */
+const needsAction = (vo: VendorOrder) =>
+  vo.paymentScheme === "ONLINE_STORE" ? vo.sendStatus !== "SENT" : vo.payable;
 
 type PanelProps = {
   vendorOrders: VendorOrder[];
-  /** Vendor pertama yang bisa dibayar (bukan toko online); kartunya terbuka di awal. */
-  nextId?: string;
   /** PO Selesai: kartu hanya ringkasan, tanpa tombol. */
   readOnly?: boolean;
   drafts: Record<string, VendorDraft>;
@@ -68,424 +65,373 @@ type PanelProps = {
   onSend: (vo: VendorOrder) => void;
 };
 
-/** Daftar vendor di tahap Bayar vendor: kartu tiap vendor dan toko online. */
+/**
+ * Kartu tiap vendor di tahap Kirim & bayar vendor, dibagi Vendor Merchee dan
+ * Non-Merchee. Yang masih butuh aksi di atas, yang sudah selesai di bawah.
+ */
 export function VendorPanel(props: PanelProps) {
-  const { vendorOrders, nextId, readOnly } = props;
-  // Kartu yang dipilih PIC (null = semua ditutup). Selama belum memilih, atau
-  // pilihannya sudah dibayar, yang terbuka vendor pertama yang bisa dibayar.
-  const [chosen, setChosen] = useState<string | null>();
-  const [storesOpen, setStoresOpen] = useState(false);
-  const vendors = vendorOrders.filter(
-    (v) => v.paymentScheme !== "ONLINE_STORE",
+  const { po } = usePo();
+  const { vendorOrders, readOnly } = props;
+  // sort bawaan stabil: urutan nama di tiap kelompok tetap.
+  const sorted = [...vendorOrders].sort(
+    (a, b) => Number(needsAction(b)) - Number(needsAction(a)),
   );
-  const chosenDone = chosen && !vendors.find((v) => v.id === chosen)?.payable;
-  const openId = chosen === undefined || chosenDone ? nextId : chosen;
-  const stores = vendorOrders.filter((v) => v.paymentScheme === "ONLINE_STORE");
+  const sections = [
+    { title: "Vendor Merchee", list: sorted.filter(isMerchee) },
+    { title: "Non-Merchee", list: sorted.filter((vo) => !isMerchee(vo)) },
+  ].filter((section) => section.list.length);
 
+  if (!vendorOrders.length)
+    return (
+      <section className="bg-card shadow-card flex flex-col gap-3.5 rounded-xl border p-4.5 md:max-w-sm">
+        <p className="text-body-sm">Belum ada vendor untuk barang di PO ini.</p>
+        {!readOnly && (
+          <Button
+            size="lg"
+            nativeButton={false}
+            render={<Link href={`/dashboard/po/${po.id}/vendor`} />}
+          >
+            Isi vendor
+          </Button>
+        )}
+      </section>
+    );
   return (
-    <section className="flex flex-col gap-3.5">
-      <h2 className="text-h6">Bayar ke</h2>
-      {!vendorOrders.length && (
-        <p className="text-body-sm text-foreground-secondary bg-card rounded-xl border p-4">
-          Belum ada vendor. Isi vendor dan modal per pcs tiap barang di langkah
-          Vendor.
-        </p>
-      )}
-      <div className="flex flex-col gap-3.5 md:grid md:grid-cols-2 md:items-start xl:grid-cols-3">
-        {vendors.map((vo) => {
-          // Hanya vendor yang belum dibayar yang bisa dibuka; satu kartu sekaligus.
-          const expandable = vo.payable && !readOnly;
-          const expanded = expandable && vo.id === openId;
-          return (
-            <div
-              key={vo.id}
-              className={cn(
-                "bg-card shadow-card flex flex-col rounded-xl p-4.5",
-                expanded ? "border-primary gap-3.5 border-2" : "gap-3 border",
-              )}
-            >
-              {expandable ? (
-                <button
-                  type="button"
-                  aria-expanded={expanded}
-                  onClick={() => setChosen(expanded ? null : vo.id)}
-                  className="focus-visible:ring-ring -m-1 rounded-md p-1 text-left outline-none focus-visible:ring-4"
-                >
-                  <VendorHeader vo={vo} expanded={expanded} />
-                </button>
+    <div className="flex flex-col gap-5 md:gap-7">
+      {sections.map(({ title, list }) => (
+        <section key={title} className="flex flex-col gap-3">
+          <h2 className="text-h6">{title}</h2>
+          <div className="flex flex-col gap-3 md:grid md:grid-cols-2 md:items-start xl:grid-cols-3">
+            {list.map((vo) =>
+              isMerchee(vo) ? (
+                <MercheeCard key={vo.id} vo={vo} {...props} />
               ) : (
-                <VendorHeader vo={vo} />
-              )}
-              {expanded ? (
-                <>
-                  <VendorForm vo={vo} {...props} />
-                  <SendButton vo={vo} {...props} />
-                </>
-              ) : expandable ? (
-                <>
-                  <PayLine vo={vo} />
-                  <Button variant="outline" onClick={() => setChosen(vo.id)}>
-                    Buka detail &amp; bayar
-                  </Button>
-                </>
-              ) : (
-                <PayLine vo={vo} />
-              )}
-            </div>
-          );
-        })}
-        {stores.length > 0 && (
-          <div className="bg-card shadow-card flex flex-col gap-3 rounded-xl border p-4.5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-body-lg font-extrabold">
-                  Toko online · {stores.length} toko
-                </p>
-                <p className="text-label text-foreground-secondary">
-                  {stores.map(itemsLine).join(" · ")}
-                </p>
-              </div>
-              {stores.every((s) => s.sendStatus === "SENT") ? (
-                <Badge variant="info">Dicatat</Badge>
-              ) : (
-                <Badge variant="outline">Belum dicatat</Badge>
-              )}
-            </div>
-            {!props.readOnly && (
-              <Button variant="outline" onClick={() => setStoresOpen(true)}>
-                Catat pembelian
-              </Button>
+                <OtherCard key={vo.id} vo={vo} {...props} />
+              ),
             )}
           </div>
-        )}
-      </div>
-
-      <ResponsiveSheet
-        open={storesOpen}
-        onOpenChange={setStoresOpen}
-        title="Catat pembelian"
-        description="Unggah struk atau bukti bayar tiap toko, lalu catat."
-      >
-        <ul className="flex flex-col divide-y">
-          {stores.map((vo) => (
-            <li key={vo.id} className="flex flex-col gap-2.5 py-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-body font-extrabold">{vo.vendorName}</p>
-                  <p className="text-label text-foreground-secondary">
-                    {itemsLine(vo)}
-                  </p>
-                </div>
-                <span className="text-body shrink-0 font-extrabold">
-                  {rupiah(vo.totalCost)}
-                </span>
-              </div>
-              {vo.sendStatus === "SENT" ? (
-                <Badge variant="info" className="self-start">
-                  <CheckIcon strokeWidth={3} />
-                  Dicatat
-                </Badge>
-              ) : (
-                <div className="flex items-start gap-2">
-                  <ProofUpload
-                    vo={vo}
-                    draft={props.drafts[vo.id]}
-                    onDraft={props.onDraft}
-                    label="Upload struk"
-                    className="flex-1"
-                  />
-                  <Button
-                    disabled={
-                      !isReady(vo, props.drafts[vo.id]) ||
-                      props.sendingId === vo.id
-                    }
-                    onClick={() => props.onSend(vo)}
-                  >
-                    Catat
-                  </Button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      </ResponsiveSheet>
-    </section>
+        </section>
+      ))}
+    </div>
   );
 }
 
-/** Tombol kirim di bawah form tiap vendor; aktif setelah rekening dan bukti lengkap. */
-function SendButton({
-  vo,
-  drafts,
-  sendingId,
-  onSend,
-}: { vo: VendorOrder } & PanelProps) {
-  const ready = isReady(vo, drafts[vo.id]);
+function Card({ children }: { children: ReactNode }) {
   return (
-    <Button
-      size="lg"
-      disabled={!ready || !!sendingId}
-      title={
-        ready ? undefined : `Isi rekening dan upload ${proofLabel(vo)} dulu`
-      }
-      onClick={() => onSend(vo)}
-    >
-      {sendingId === vo.id ? "Mengirim…" : `Kirim ${proofLabel(vo)}`}
-    </Button>
+    <div className="bg-card shadow-card flex min-w-0 flex-col gap-3.5 rounded-xl border p-4.5 md:p-5">
+      {children}
+    </div>
   );
 }
 
-/** `expanded` diisi untuk kartu yang bisa dibuka-tutup (ada panah). */
-function VendorHeader({
-  vo,
-  expanded,
-}: {
-  vo: VendorOrder;
-  expanded?: boolean;
-}) {
+function CardHeader({ vo, badge }: { vo: VendorOrder; badge: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
         <p className="text-body-lg font-extrabold">{vo.vendorName}</p>
-        <p className="text-label text-foreground-secondary">
-          {vo.vendorSource && `${vo.vendorSource} · `}
-          {itemsLine(vo)}
-        </p>
+        <p className="text-label text-foreground-secondary">{itemsLine(vo)}</p>
       </div>
-      <span className="flex shrink-0 items-center gap-1.5">
-        <StatusBadge vo={vo} />
-        {expanded !== undefined && (
-          <ChevronDownIcon
-            aria-hidden
-            className={cn(
-              "text-foreground-secondary size-4 transition-transform",
-              expanded && "rotate-180",
-            )}
-          />
-        )}
-      </span>
+      <span className="shrink-0">{badge}</span>
     </div>
   );
 }
 
-function StatusBadge({ vo }: { vo: VendorOrder }) {
-  if (vo.progress?.dp.status === "NOT_RECEIVED")
-    return <Badge variant="destructive">Belum masuk</Badge>;
-  if (vo.paymentStatus === "UNPAID")
-    return <Badge variant="warning">Belum dibayar</Badge>;
-  return (
-    <Badge variant="info">
-      <CheckIcon strokeWidth={3} />
-      Dibayar
-    </Badge>
-  );
-}
-
-/** Baris ringkas di kartu kecil: "164 × Rp8.000 · bayar penuh   Rp1.312.000". */
-function PayLine({ vo }: { vo: VendorOrder }) {
-  const [only] = vo.items;
+/** Satu baris "ikon · label · nominal"; `strong` = nominal yang dibayar sekarang. */
+function Line({
+  icon: Icon,
+  label,
+  value,
+  strong = false,
+}: {
+  icon: typeof ClockIcon;
+  label: string;
+  value: string;
+  strong?: boolean;
+}) {
   return (
     <div className="text-body-sm flex items-center justify-between gap-3">
-      <span className="text-foreground-secondary">
-        {vo.items.length === 1
-          ? `${only.qty} × ${rupiah(only.costPerPiece)}`
-          : `${vo.items.length} barang`}
-        {vo.paymentScheme === "DP_50"
-          ? ` · DP ${vo.dpPercent}%`
-          : " · bayar penuh"}
+      <span
+        className={cn(
+          "flex min-w-0 items-center gap-2.5",
+          strong ? "font-bold" : "text-foreground-secondary",
+        )}
+      >
+        {/* Yang sudah dibayar: centang biru tebal, supaya kartu selesai tidak polos. */}
+        <Icon
+          aria-hidden
+          strokeWidth={Icon === CheckIcon ? 3 : undefined}
+          className={cn(
+            "size-4 shrink-0",
+            (strong || Icon === CheckIcon) && "text-primary",
+          )}
+        />
+        {label}
       </span>
-      <span className="text-body font-extrabold">
-        {rupiah(vo.payNowAmount)}
+      <span
+        className={cn(
+          "shrink-0",
+          strong ? "text-body-lg font-extrabold" : "text-foreground-secondary",
+        )}
+      >
+        {value}
       </span>
     </div>
   );
 }
 
-/** Rincian biaya, rekening vendor, dan upload bukti. */
-function VendorForm({ vo, drafts, onDraft }: { vo: VendorOrder } & PanelProps) {
-  const draft = drafts[vo.id];
+const Done = ({ label }: { label: string }) => (
+  <Badge variant="info">
+    <CheckIcon strokeWidth={3} />
+    {label}
+  </Badge>
+);
+
+/** Status kartu vendor Merchee (R4-3), dari pesanan dan konfirmasi vendor. */
+function mercheeStatus(vo: VendorOrder) {
+  if (vo.sendStatus !== "SENT") return "PAY" as const;
+  const dp = vo.progress?.dp.status;
+  if (dp === "NOT_RECEIVED") return "NOT_RECEIVED" as const;
+  if (dp !== "CONFIRMED" && vo.paymentStatus !== "PAID")
+    return "PENDING" as const;
+  return vo.paymentStatus === "PAID" ? ("PAID" as const) : ("DP" as const);
+}
+
+/**
+ * Vendor Merchee: bukti DP (atau bayar penuh) terkirim bersama pesanannya, lalu
+ * vendor mengonfirmasi buktinya di portal. Rekening dari profil vendor.
+ */
+function MercheeCard({
+  vo,
+  readOnly,
+  drafts,
+  onDraft,
+  sendingId,
+  onSend,
+}: { vo: VendorOrder } & PanelProps) {
+  const status = mercheeStatus(vo);
+  const full = vo.dpPercent >= 100;
+  const payLabel = full ? "Bayar penuh" : `DP ${vo.dpPercent}%`;
+  const rest = vo.totalCost - vo.payNowAmount;
   const dp = vo.progress?.dp;
+  const draft = drafts[vo.id];
+  const proof = full ? "bukti bayar" : "bukti DP";
+  const payable = status === "PAY" || status === "NOT_RECEIVED";
+  const badge = {
+    PAY: <Badge>{payLabel}</Badge>,
+    NOT_RECEIVED: <Badge variant="destructive">Belum masuk</Badge>,
+    PENDING: <Badge variant="warning">Menunggu konfirmasi</Badge>,
+    DP: <Done label="DP dibayar" />,
+    PAID: <Done label="Lunas" />,
+  }[status];
   return (
-    <>
-      {dp?.status === "NOT_RECEIVED" && (
-        <div className="bg-destructive-tint text-destructive text-body-sm flex flex-col gap-1 rounded-lg p-3.5">
-          <p className="font-bold">
-            {vo.vendorName} bilang pembayarannya belum masuk.
-          </p>
-          {dp.note && (
-            <p className="wrap-break-word">Alasan vendor: {dp.note}</p>
-          )}
-          <p>Cek lagi transfernya, lalu unggah bukti terbaru.</p>
+    <Card>
+      <CardHeader vo={vo} badge={badge} />
+      {status === "NOT_RECEIVED" && (
+        <div className="bg-destructive-tint text-destructive text-body-sm flex gap-2.5 rounded-lg p-3.5">
+          <CircleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <div className="min-w-0">
+            <p className="font-bold">
+              Vendor bilang {full ? "pembayaran" : "DP"} belum masuk
+            </p>
+            {dp?.note && <p className="wrap-break-word">{dp.note}</p>}
+          </div>
         </div>
       )}
-      <dl className="text-body-sm flex flex-col gap-1.5 border-b pb-3">
-        {vo.items.map((i) => (
-          <div key={i.productName} className="flex justify-between gap-3">
-            <dt className="text-foreground-secondary">
-              {i.qty} × {rupiah(i.costPerPiece)}
-            </dt>
-            <dd className="font-bold">{rupiah(i.subtotal)}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="flex items-end justify-between gap-3">
-        <span className="text-body-sm font-semibold">Total</span>
-        <span className="text-h5 md:text-h4">{rupiah(vo.totalCost)}</span>
+      <div className="flex flex-col gap-2.5">
+        {payable ? (
+          <Line
+            icon={CreditCardIcon}
+            label={payLabel}
+            value={rupiah(vo.payNowAmount)}
+            strong
+          />
+        ) : (
+          <Line
+            icon={status === "PENDING" ? ClockIcon : CheckIcon}
+            label={status === "PENDING" ? `${payLabel} dikirim` : payLabel}
+            value={rupiah(vo.payNowAmount)}
+          />
+        )}
+        {!full && (
+          <Line
+            icon={status === "PAID" ? CheckIcon : ClockIcon}
+            label="Pelunasan"
+            value={rupiah(rest)}
+          />
+        )}
       </div>
-      <div className="text-body-sm text-primary flex items-center justify-between gap-3 font-bold">
-        <span>
-          {vo.paymentScheme === "DP_50"
-            ? `DP ${vo.dpPercent}% (bayar sekarang)`
-            : "Bayar penuh · bayar sekarang"}
-        </span>
-        <span className="text-h6">{rupiah(vo.payNowAmount)}</span>
-      </div>
-      <BankAccountBox vo={vo} draft={draft} onDraft={onDraft} />
-      <ProofUpload
-        vo={vo}
-        draft={draft}
-        onDraft={onDraft}
-        label={`Upload ${proofLabel(vo)}`}
-      />
-    </>
+      {payable && !readOnly ? (
+        <>
+          {vo.bankAccount ? (
+            <BankAccountBox account={vo.bankAccount} />
+          ) : (
+            <p className="text-caption text-warning">
+              {vo.vendorName} belum mengisi rekening di akun vendornya.
+            </p>
+          )}
+          <ProofUpload
+            vo={vo}
+            draft={draft}
+            onDraft={onDraft}
+            label={`Upload ${status === "NOT_RECEIVED" ? "ulang " : ""}${proof}`}
+            primary
+          />
+          {draft?.proofUrl && (
+            <Button
+              size="lg"
+              disabled={!vo.bankAccount || !!sendingId}
+              onClick={() => onSend(vo)}
+            >
+              {sendingId === vo.id ? "Mengirim…" : `Kirim ${proof}`}
+            </Button>
+          )}
+        </>
+      ) : (
+        vo.proofUrl && (
+          <ProofLink src={vo.proofUrl} alt={`Bukti bayar ${vo.vendorName}`} />
+        )
+      )}
+    </Card>
   );
 }
 
-/** Rekening vendor: tampil + Salin, atau isian manual (Sprint 1). */
-function BankAccountBox({
+/**
+ * Non-Merchee: toko online (struk) dan vendor tanpa akun Merchee dari data lama
+ * (bukti bayar). Dibayar di luar Merchee, jadi tanpa rekening; langsung dicatat.
+ */
+function OtherCard({
   vo,
-  draft,
+  readOnly,
+  drafts,
   onDraft,
-}: {
-  vo: VendorOrder;
-  draft?: VendorDraft;
-  onDraft: PanelProps["onDraft"];
-}) {
-  const account = withDraft(vo, draft).bankAccount;
-  const [editing, setEditing] = useState(!account);
-  const { data: providers } = useApi("payment-providers", listPaymentProviders);
-  const [form, setForm] = useState<VendorBankAccount>(
-    account ?? { providerCode: "", accountNumber: "", accountName: "" },
-  );
-  const [checked, setChecked] = useState(false);
-
-  if (account && !editing)
+  sendingId,
+  onSend,
+}: { vo: VendorOrder } & PanelProps) {
+  const draft = drafts[vo.id];
+  const store = vo.paymentScheme === "ONLINE_STORE";
+  const dp = !store && vo.dpPercent < 100;
+  const proof = store ? "struk" : "bukti bayar";
+  if (!needsAction(vo))
     return (
-      <div className="bg-muted flex items-center gap-3 rounded-lg border p-3">
-        <span className="bg-card text-caption flex h-10 min-w-10 shrink-0 items-center justify-center self-start rounded-md border px-1.5 font-extrabold">
-          {account.providerCode || "–"}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-caption text-foreground-secondary">
-            Rekening vendor
-          </p>
-          <p className="text-body font-extrabold break-all">
-            {account.accountNumber}
-          </p>
-          <p className="text-caption text-foreground-secondary wrap-break-word">
-            a.n. {account.accountName}
-          </p>
-          {/* Rekening vendor Merchee diisi vendor sendiri di portalnya, jadi tidak diubah PIC. */}
-          {!vo.vendorAccount && (
-            <button
-              type="button"
-              className="text-caption text-primary font-bold hover:underline"
-              onClick={() => setEditing(true)}
-            >
-              Ubah
-            </button>
-          )}
-        </div>
-        <Button
-          variant="outline"
-          size="md"
-          onClick={() =>
-            copyText(account.accountNumber, "Nomor rekening disalin")
-          }
-        >
-          Salin
-        </Button>
-      </div>
-    );
-
-  const type = providers?.find((p) => p.code === form.providerCode)?.type;
-  const numberError = form.accountNumber.trim()
-    ? checkAccountNumber(type, form.accountNumber)
-    : "Nomor rekening wajib diisi.";
-  const nameError = form.accountName.trim()
-    ? checkAccountName(form.accountName)
-    : "Atas nama wajib diisi.";
-  const providerError = form.providerCode ? null : "Pilih bank atau e-wallet.";
-
-  function save() {
-    setChecked(true);
-    if (providerError || numberError || nameError) return;
-    onDraft(vo.id, {
-      bankAccount: {
-        providerCode: form.providerCode,
-        accountNumber: form.accountNumber.trim(),
-        accountName: form.accountName.trim(),
-      },
-    });
-    setEditing(false);
-  }
-
-  const id = `vendor-${vo.id}`;
-  return (
-    <div className="bg-muted flex flex-col gap-2.5 rounded-lg border p-3">
-      <p className="text-body-sm font-bold">Rekening vendor</p>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-provider`}>Bank / e-wallet</Label>
-        <select
-          id={`${id}-provider`}
-          value={form.providerCode}
-          onChange={(e) => setForm({ ...form, providerCode: e.target.value })}
-          className="border-input bg-card text-body h-11 rounded-md border px-3 font-semibold"
-        >
-          <option value="">Pilih</option>
-          {providers
-            ?.filter((p) => p.type !== "QRIS")
-            .map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.name}
-              </option>
-            ))}
-        </select>
-        {checked && providerError && <FieldError>{providerError}</FieldError>}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-number`}>Nomor rekening</Label>
-        <Input
-          id={`${id}-number`}
-          inputMode="numeric"
-          value={form.accountNumber}
-          aria-invalid={(checked && !!numberError) || undefined}
-          onChange={(e) => setForm({ ...form, accountNumber: e.target.value })}
-          className="h-11"
+      <Card>
+        <CardHeader vo={vo} badge={<Done label="Dicatat" />} />
+        <Line
+          icon={CheckIcon}
+          label={`${dp ? `DP ${vo.dpPercent}% · ` : ""}${rupiah(vo.payNowAmount)}`}
+          value={vo.sentAt ? shortDate(vo.sentAt) : ""}
         />
-        {checked && numberError && <FieldError>{numberError}</FieldError>}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-name`}>Atas nama</Label>
-        <Input
-          id={`${id}-name`}
-          value={form.accountName}
-          aria-invalid={(checked && !!nameError) || undefined}
-          onChange={(e) => setForm({ ...form, accountName: e.target.value })}
-          className="h-11"
-        />
-        {checked && nameError && <FieldError>{nameError}</FieldError>}
-      </div>
-      <div className="flex justify-end gap-2">
-        {account && (
-          <Button variant="ghost" size="md" onClick={() => setEditing(false)}>
-            Batal
-          </Button>
+        {vo.proofUrl && (
+          <ProofLink
+            src={vo.proofUrl}
+            alt={`${store ? "Struk" : "Bukti bayar"} ${vo.vendorName}`}
+            label={`Lihat ${proof}`}
+          />
         )}
-        <Button size="md" onClick={save}>
-          Simpan rekening
-        </Button>
+      </Card>
+    );
+  return (
+    <Card>
+      <CardHeader
+        vo={vo}
+        badge={<Badge variant="outline">Belum dicatat</Badge>}
+      />
+      <div className="flex flex-col gap-2.5">
+        <Line
+          icon={CreditCardIcon}
+          label={dp ? `DP ${vo.dpPercent}%` : "Total"}
+          value={rupiah(vo.payNowAmount)}
+          strong
+        />
+        {dp && (
+          <Line
+            icon={ClockIcon}
+            label="Pelunasan"
+            value={rupiah(vo.totalCost - vo.payNowAmount)}
+          />
+        )}
       </div>
+      {!readOnly && (
+        <>
+          <ProofUpload
+            vo={vo}
+            draft={draft}
+            onDraft={onDraft}
+            label={`Upload ${proof}`}
+            primary
+          />
+          {draft?.proofUrl && (
+            <Button size="lg" disabled={!!sendingId} onClick={() => onSend(vo)}>
+              {sendingId === vo.id
+                ? "Mengirim…"
+                : store
+                  ? "Catat pembelian"
+                  : "Catat pembayaran"}
+            </Button>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+function ProofLink({
+  src,
+  alt,
+  label = "Lihat bukti",
+}: {
+  src: string;
+  alt: string;
+  label?: string;
+}) {
+  return (
+    <span className="text-primary flex items-center gap-2">
+      <FileIcon aria-hidden className="size-4 shrink-0" />
+      <ImageViewer src={src} alt={alt} label={label} className="h-auto p-0" />
+    </span>
+  );
+}
+
+/** Rekening vendor Merchee dari profil portalnya: tampil + salin, tidak diubah PIC. */
+function BankAccountBox({ account }: { account: VendorBankAccount }) {
+  const { data: providers } = useApi("payment-providers", listPaymentProviders);
+  const provider = providers?.find(
+    (p) => p.code === account.providerCode.toUpperCase(),
+  );
+  return (
+    <div className="bg-accent/60 flex items-center gap-3 rounded-lg p-3">
+      {/* Logo bank/e-wallet; kode teks kalau penyedianya tidak dikenal. */}
+      <span className="bg-card text-caption relative flex h-9 min-w-13 shrink-0 items-center justify-center self-start overflow-hidden rounded-md border px-1.5 font-extrabold">
+        {provider ? (
+          <Image
+            src={provider.logoUrl}
+            alt={provider.name}
+            fill
+            className="object-contain p-1.5"
+          />
+        ) : (
+          account.providerCode || "–"
+        )}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-body font-extrabold break-all">
+          {account.accountNumber}
+        </p>
+        <p className="text-caption text-foreground-secondary wrap-break-word">
+          {account.accountName}
+        </p>
+      </div>
+      <Button
+        variant="outline"
+        size="icon-xs"
+        aria-label="Salin nomor rekening"
+        title="Salin"
+        className="rounded-full"
+        onClick={() =>
+          copyText(account.accountNumber, "Nomor rekening disalin")
+        }
+      >
+        <CopyIcon />
+      </Button>
     </div>
   );
 }
@@ -495,19 +441,22 @@ function ProofUpload({
   draft,
   onDraft,
   label,
+  primary,
   className,
 }: {
   vo: VendorOrder;
   draft?: VendorDraft;
   onDraft: PanelProps["onDraft"];
   label: string;
+  primary?: boolean;
   className?: string;
 }) {
   const { po } = usePo();
   return (
     <ProofPicker
+      primary={primary}
       poId={po.id}
-      proofUrl={withDraft(vo, draft).proofUrl}
+      proofUrl={draft?.proofUrl}
       proofName={draft?.proofName}
       alt={`Bukti bayar ${vo.vendorName}`}
       label={label}
@@ -530,6 +479,7 @@ export function ProofPicker({
   alt,
   label,
   onUploaded,
+  primary = false,
   className,
 }: {
   poId: string;
@@ -538,6 +488,8 @@ export function ProofPicker({
   alt: string;
   label: string;
   onUploaded: (proofUrl: string, proofName: string) => void;
+  /** Tombol unggah utama (biru, besar) sebagai aksi kartu, bukan kotak putus-putus. */
+  primary?: boolean;
   className?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -617,19 +569,21 @@ export function ProofPicker({
         </div>
       ) : (
         <Button
-          variant="dashed"
+          variant={primary ? "default" : "dashed"}
+          size={primary ? "lg" : "default"}
           disabled={uploading}
           onClick={() => input.current?.click()}
-          className="text-primary min-w-0"
+          className={cn("min-w-0", !primary && "text-primary")}
         >
-          <UploadIcon />
+          {!primary && <UploadIcon />}
           {uploading ? "Mengunggah…" : label}
         </Button>
       )}
       {error ? (
         <FieldError>{error}</FieldError>
       ) : (
-        !proofUrl && (
+        !proofUrl &&
+        !primary && (
           <p className="text-caption text-muted-foreground">
             JPG, PNG, atau PDF, maks. 5 MB.
           </p>

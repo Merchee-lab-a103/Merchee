@@ -434,8 +434,6 @@ export type SendVendorOrderBody = {
 
 /** Bayar DP / penuh setelah vendor menerima pesanan. */
 export type PayVendorDpBody = {
-  /** Wajib untuk vendor manual tanpa rekening tersimpan. */
-  bankAccount?: VendorBankAccount;
   proofUrl: string;
 };
 

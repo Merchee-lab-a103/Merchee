@@ -299,15 +299,6 @@ async function openProduction(
     });
 }
 
-const verifyBank = (
-  view: Awaited<ReturnType<typeof getVendorOrders>>["result"][number]["view"],
-  body: Record<string, unknown>,
-) =>
-  // Vendor Merchee: rekening dari profil portalnya, bukan isian PIC.
-  (view.vendorAccount && view.bankAccount) ||
-  bankDetails(body.bankAccount) ||
-  view.bankAccount;
-
 const missing = () => fail("Pesanan vendor tidak ditemukan.", 404, "NOT_FOUND");
 
 type VendorMatch = Awaited<
@@ -478,13 +469,17 @@ export async function payVendorDp(
     if (record?.dpProofUrl === proofUrl && view.paymentStatus !== "UNPAID")
       return ok({ vendorOrderId, paymentStatus: view.paymentStatus });
     if (!view.payable) return invalidStage();
-    const bank = verifyBank(view, body);
+    // Rekening hanya untuk vendor Merchee, dari profil portalnya. Vendor
+    // non-Merchee dibayar di luar Merchee, jadi cukup buktinya.
+    const bank = view.vendorAccount ? view.bankAccount : null;
     if (
-      !bank ||
+      (view.vendorAccount && !bank) ||
       !(await verifyAsset(tx, proofUrl, ownerId, poId, "VENDOR_PROOF"))
     )
       return fail(
-        "Lengkapi rekening dan bukti pembayaran vendor.",
+        view.vendorAccount
+          ? "Lengkapi rekening dan bukti pembayaran vendor."
+          : "Unggah bukti pembayaran vendor dulu.",
         409,
         "VENDOR_ORDER_INCOMPLETE",
       );
@@ -516,7 +511,7 @@ export async function payVendorDp(
       where: { id: record.id },
       data: {
         dpProofUrl: proofUrl,
-        bankAccountDetails: bank,
+        ...(bank && { bankAccountDetails: bank }),
         paymentStatus,
       },
     });
