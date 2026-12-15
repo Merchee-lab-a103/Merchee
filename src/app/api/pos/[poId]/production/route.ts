@@ -1,8 +1,7 @@
-import type { NextRequest } from "next/server";
 import { ok } from "@/lib/api-stub";
 import { requirePoOwner } from "@/lib/auth-session";
-import { invalidStage, requireSameOrigin } from "@/lib/po-workflow";
-import { arrivalChecklist, startProduction } from "@/lib/production";
+import { invalidStage } from "@/lib/po-workflow";
+import { arrivalChecklist } from "@/lib/production";
 import { prisma } from "@/lib/prisma";
 import { allSent, getVendorOrders } from "@/lib/vendor-orders";
 
@@ -28,12 +27,4 @@ export async function GET(_req: Request, { params }: Context) {
     },
     { isolationLevel: "RepeatableRead" },
   );
-}
-
-export async function POST(req: NextRequest, { params }: Context) {
-  const { poId } = await params;
-  const { errorResponse } = await requirePoOwner(poId);
-  if (errorResponse) return errorResponse;
-  const forbidden = requireSameOrigin(req);
-  return forbidden ?? startProduction(poId, await req.json().catch(() => null));
 }
