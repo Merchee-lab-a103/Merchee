@@ -36,7 +36,8 @@ export function ProductionPage() {
   const { po, reload } = usePo();
   const router = useRouter();
   const base = `/dashboard/po/${po.id}`;
-  const enabled = po.status === "CLOSED" || po.status === "COMPLETED";
+  // Dibuka lewat URL sebelum semua vendor dibayar: kembali ke tahapnya.
+  const enabled = canOpenPhase(po, 5);
   const readOnly = po.status === "COMPLETED";
   const production = useApi(enabled ? `production:${po.id}` : null, () =>
     getProduction(po.id),
@@ -47,7 +48,16 @@ export function ProductionPage() {
   useEffect(() => {
     if (po.status === "DRAFT") router.replace(`${base}/barang`);
     else if (po.status === "OPEN") router.replace(`${base}/pesanan`);
-  }, [po.status, base, router]);
+    else if (!enabled) {
+      router.replace(`${base}/bayar-vendor`);
+      // id tetap: efek yang jalan dua kali tidak memunculkan toast ganda.
+      toast.add({
+        id: "production-locked",
+        title: "Bayar semua vendor dulu.",
+        type: "error",
+      });
+    }
+  }, [po.status, enabled, base, router]);
 
   const data = production.data;
 
@@ -156,15 +166,7 @@ export function ProductionPage() {
         </div>
       ) : (
         <>
-          {!readOnly && !data.allVendorsSent && (
-            <p className="bg-warning-tint text-warning text-body-sm rounded-xl p-4 font-bold">
-              Kirim dan bayar semua vendor dulu sebelum mencatat barang datang.{" "}
-              <Link href={`${base}/bayar-vendor`} className="underline">
-                Buka bayar vendor
-              </Link>
-            </p>
-          )}
-          {!readOnly && data.allVendorsSent && locationMissing && (
+          {!readOnly && locationMissing && (
             <p className="bg-warning-tint text-warning text-body-sm rounded-xl p-4 font-bold">
               Isi lokasi pembagian dulu sebelum mencatat barang datang.{" "}
               <Link href={`${base}/bidang`} className="underline">

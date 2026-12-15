@@ -101,11 +101,12 @@ export function PhaseSteps({
   large?: boolean;
   className?: string;
 }) {
-  // Sampai mana PO berjalan
+  // Sampai mana PO berjalan: dari tahap PO, bukan halaman yang sedang dibuka,
+  // jadi Rekap baru dicentang setelah semua vendor dibayar.
   const reached = po
     ? po.status === "COMPLETED"
       ? phases.length + 1
-      : Math.max(poPhase(po), current)
+      : poPhase(po)
     : current;
   // Stepper HP di header PO
   const scroll = Boolean(po) && !large && !compact;

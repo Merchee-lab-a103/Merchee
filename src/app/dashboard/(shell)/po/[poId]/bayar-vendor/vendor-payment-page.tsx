@@ -52,9 +52,9 @@ export function VendorPaymentPage() {
   const vendorOrders = vendors.data?.orders ?? [];
   const settledCount = vendorOrders.filter(isSettled).length;
   const remaining = vendorOrders.length - settledCount;
-  // Produksi terbuka setelah semua vendor dibayar (sama dengan aturan stepper).
-  const productionOpen =
-    canOpenPhase(po, 5) || (vendorOrders.length > 0 && remaining === 0);
+  // Produksi terbuka setelah semua vendor dibayar, mengikuti tahap PO dari BE
+  // (sama dengan stepper dan pengaman halaman Produksi).
+  const productionOpen = canOpenPhase(po, 5);
 
   // Bukti sudah diunggah tapi belum dikirim: muat ulang atau tutup tab memunculkan
   // peringatan bawaan browser, karena isian hanya ada di state halaman ini.
