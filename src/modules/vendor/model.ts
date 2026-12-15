@@ -101,3 +101,16 @@ const stateLabels: Record<string, string> = {
 };
 
 export const stateLabel = (state: string) => stateLabels[state] ?? state;
+
+/**
+ * Warna badge status: kuning = perlu dijawab vendor, merah = ditolak,
+ * abu = selesai (lunas), biru = sedang berjalan.
+ */
+export const stateVariant = (state: string) =>
+  state === "NEW" || state === "DP" || state === "OPEN"
+    ? ("warning" as const)
+    : state === "REJECTED"
+      ? ("destructive" as const)
+      : state === "DONE"
+        ? ("outline" as const)
+        : ("info" as const);

@@ -26,6 +26,7 @@ import {
   stages,
   stageStates,
   stateLabel,
+  stateVariant,
   type History,
   type Item,
 } from "./model";
@@ -787,7 +788,7 @@ export function OrderDetail({
         back={{ href: "/vendor/pesanan", label: "Pesanan", desktopOnly: true }}
       >
         <div className="text-foreground-secondary text-label flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <Badge variant={order.state === "DP" ? "warning" : "default"}>
+          <Badge variant={stateVariant(order.state)}>
             {stateLabel(order.state)}
           </Badge>
           <p>
