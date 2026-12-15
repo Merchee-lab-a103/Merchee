@@ -6,9 +6,9 @@ type Line = RecapBuyer["items"][number];
 
 export type PackageRecap = {
   name: string;
-  /** Jumlah bungkus = pesanan yang memilih paket ini (satu pesanan maks. satu paket). */
+  /** Jumlah paket = pesanan yang memilih paket ini (satu pesanan maks. satu paket). */
   count: number;
-  /** Isi tiap bungkus menurut varian (satu baris per barang), dari yang paling banyak. */
+  /** Isi tiap paket menurut varian (satu baris per barang), dari yang paling banyak. */
   combos: { items: string[]; count: number }[];
 };
 
@@ -18,7 +18,7 @@ export type ProductSources = Map<string, { pkg: number; single: number }>;
 const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, "id");
 
-/** Isi satu bungkus: ["1 Celana (Mihu, hitam, L)", "1 Jaket"], ditampilkan dengan " + ". */
+/** Isi satu paket: ["1 Celana (Mihu, hitam, L)", "1 Jaket"], ditampilkan dengan " + ". */
 function comboItems(items: Line[]) {
   return [...items]
     .sort((a, b) => a.productName.localeCompare(b.productName, "id"))
@@ -101,7 +101,7 @@ export function recapFromLines(
   });
 }
 
-/** Kartu tiap paket: jumlah bungkus dan isi per bungkus. */
+/** Kartu tiap paket: jumlah paket dan isi per paket. */
 export function PackageRecapList({ packages }: { packages: PackageRecap[] }) {
   if (!packages.length) return null;
   return (
@@ -119,15 +119,15 @@ export function PackageRecapList({ packages }: { packages: PackageRecap[] }) {
               <span className="text-body-lg md:text-h6 font-extrabold">
                 {pkg.count}
               </span>{" "}
-              bungkus
+              paket
             </p>
           </div>
 
           <table className="text-body-sm w-full">
             <thead className="text-label text-foreground-secondary text-left">
               <tr className="border-b">
-                <th className="py-1.5 font-semibold">Isi per bungkus</th>
-                <th className="py-1.5 text-right font-semibold">Bungkus</th>
+                <th className="py-1.5 font-semibold">Isi per paket</th>
+                <th className="py-1.5 text-right font-semibold">Jumlah</th>
               </tr>
             </thead>
             <tbody className="divide-y">

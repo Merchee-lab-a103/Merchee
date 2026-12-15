@@ -278,8 +278,8 @@ function Group({
 const NO_SUBSECTION = "Tanpa bidang";
 
 /**
- * Tab Per bidang: tiap bidang menampilkan jumlah bungkus paket dan barang yang
- * dibeli satuan, jadi saat membagi jelas mana yang sudah terbungkus.
+ * Tab Per bidang: tiap bidang menampilkan jumlah paket dan barang yang dibeli
+ * satuan, jadi saat membagi jelas mana yang sudah dalam paket.
  */
 function SubsectionTab({
   buyers,

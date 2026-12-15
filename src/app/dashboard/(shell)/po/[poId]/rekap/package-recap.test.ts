@@ -45,7 +45,7 @@ const buyers = [
   buyer("IT Dev", [item("kaos", { Ukuran: "M" }, null, 2)]),
 ];
 
-test("summarizePackages: bungkus dan isi per bungkus", () => {
+test("summarizePackages: jumlah paket dan isi per paket", () => {
   const [pkg, ...rest] = summarizePackages(buyers);
   assert.equal(rest.length, 0);
   assert.equal(pkg.name, "Paket");
