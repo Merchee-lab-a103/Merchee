@@ -75,6 +75,15 @@ export function packageLines(summary: string) {
   return [first, rest.length ? rest.join(" · ") : null] as const;
 }
 
+/**
+ * Yang belum diambil di atas, yang sudah di bawah; urutan asli tetap di dalam
+ * tiap kelompok. Pindah begitu dicentang, jadi nama berikutnya selalu di atas.
+ */
+export const unclaimedFirst = (
+  members: DistributionMember[],
+  claimedOf: (m: DistributionMember) => boolean,
+) => [...members].sort((a, b) => Number(claimedOf(a)) - Number(claimedOf(b)));
+
 /** Daftar nama yang dipotong jadi 7 dulu; "+{n} orang lainnya" membuka sisanya. */
 export function useMemberPreview<T>(members: T[]) {
   const [all, setAll] = useState(false);

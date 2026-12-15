@@ -6,6 +6,7 @@ import { CheckIcon } from "lucide-react";
 import {
   ClaimCheckbox,
   MemberList,
+  unclaimedFirst,
   packageLines,
   ShowMore,
   useClaimToggle,
@@ -44,8 +45,9 @@ export function GeneralDistribution({
   const claimed = members.filter(claims.claimedOf).length;
   const remaining = members.filter((m) => m.claimable && !claims.claimedOf(m));
   const q = search.trim().toLowerCase();
-  const filtered = members.filter(
-    (m) => !q || m.buyerName.toLowerCase().includes(q),
+  const filtered = unclaimedFirst(
+    members.filter((m) => !q || m.buyerName.toLowerCase().includes(q)),
+    claims.claimedOf,
   );
   const { shown, hidden, showAll } = useMemberPreview(filtered);
 

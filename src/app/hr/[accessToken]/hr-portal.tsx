@@ -15,6 +15,7 @@ import { BottomBar } from "@/components/bottom-bar";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   MemberList,
+  unclaimedFirst,
   ProgressBar,
   useClaimToggle,
 } from "@/components/claim-list";
@@ -400,10 +401,13 @@ function ShareView({
     (member) => member.claimable && !claims.claimedOf(member),
   );
   const q = search.trim().toLowerCase();
-  const members = data.members.filter(
-    (m) =>
-      (!q || m.buyerName.toLowerCase().includes(q)) &&
-      (filter === "all" || claims.claimedOf(m) === (filter === "claimed")),
+  const members = unclaimedFirst(
+    data.members.filter(
+      (m) =>
+        (!q || m.buyerName.toLowerCase().includes(q)) &&
+        (filter === "all" || claims.claimedOf(m) === (filter === "claimed")),
+    ),
+    claims.claimedOf,
   );
   const missing = data.shortageCount;
 
