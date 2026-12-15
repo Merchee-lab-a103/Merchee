@@ -98,12 +98,12 @@ export async function getVendorOrders(
       vendorId: p.vendorId,
       vendorName: name,
       vendorSource: source,
+      // Jenis vendor tinggal Vendor Merchee (DP) dan Non-Merchee (pembelian
+      // dengan struk). "Konveksi" dari data lama tetap memakai DP.
       paymentScheme:
-        kind === "toko online"
-          ? "ONLINE_STORE"
-          : kind === "vendor merchee" || kind === "konveksi"
-            ? "DP_50"
-            : "FULL",
+        kind === "vendor merchee" || kind === "konveksi"
+          ? "DP_50"
+          : "ONLINE_STORE",
       account: p.vendor?.bankAccount ?? null,
       vendorUserId: p.vendor?.userId ?? null,
       items: new Map(),
