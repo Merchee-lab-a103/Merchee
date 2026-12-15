@@ -87,7 +87,24 @@ export async function downloadReport(
       const sheet = book.addWorksheet(table.name, {
         views: [{ state: "frozen", ySplit: 1 }],
       });
-      sheet.addRow(table.headers).font = { bold: true };
+      // Baris judul berwarna dengan filter, supaya mudah dibaca dan disaring.
+      const header = sheet.addRow(table.headers);
+      header.font = { bold: true, color: { argb: "FF0B1B3F" } };
+      header.eachCell((cell) => {
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "FFF4F7FF" },
+        };
+        cell.border = {
+          bottom: { style: "thin", color: { argb: "FFDDE5F6" } },
+        };
+      });
+      if (table.rows.length && !table.stats)
+        sheet.autoFilter = {
+          from: { row: 1, column: 1 },
+          to: { row: 1, column: table.headers.length },
+        };
       table.rows.forEach((values, r) => {
         const row = sheet.addRow(values);
         values.forEach((value, c) => {

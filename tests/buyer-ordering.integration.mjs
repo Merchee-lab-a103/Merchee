@@ -729,7 +729,8 @@ async function verifySprintOne(owner, outsider, paidBuyer, lateBuyer) {
   const shortage = distribution.subsections.find(
     ({ id }) => id === subsection.id,
   );
-  assert.equal(shortage.status, "COMPLETED");
+  // Bidang selesai baru saat semua anggota yang lunas sudah mengambil.
+  assert.equal(shortage.status, "SHORTAGE");
   assert.equal(shortage.shortageCount, 1);
   assert.equal((await api(hr, null)).json.data.shortageCount, 1);
   assert.equal(
@@ -748,6 +749,10 @@ async function verifySprintOne(owner, outsider, paidBuyer, lateBuyer) {
     1,
   );
   assert.equal(await status(paid), "PICKED_UP");
+  const taken = (await load("/distribution")).json.data.subsections.find(
+    ({ id }) => id === subsection.id,
+  );
+  assert.equal(taken.status, "COMPLETED");
   assert.equal(
     (await write(`/orders/${paid.id}/claim`, { claimed: false }, "PATCH"))
       .status,

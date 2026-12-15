@@ -5,17 +5,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckIcon,
-  ChevronDownIcon,
+  CircleAlertIcon,
   EllipsisIcon,
   MessageCircleIcon,
 } from "lucide-react";
 
 import { BottomBar } from "@/components/bottom-bar";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   ClaimCheckbox,
-  MemberList,
-  packageLines,
-  ProgressBar,
   ShowMore,
   useClaimToggle,
   useMemberPreview,
@@ -26,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/client";
 import {
   completeSubsection,
@@ -35,7 +34,7 @@ import {
   setOrderClaim,
 } from "@/lib/api/endpoints";
 import type {
-  DistributionStatus,
+  DistributionMember,
   DistributionSubsection,
   PoDetail,
 } from "@/lib/api/types";
@@ -48,9 +47,9 @@ import { cn } from "@/lib/utils";
 import { ListSkeleton, usePo } from "../po-context";
 import { GeneralDistribution } from "./general-distribution";
 
-/** Tahap 5 "Pembagian" (hi-fi 35). Semuanya di satu halaman; jam tidak ditampilkan. */
+/** Tahap 5 "Pembagian". Semuanya di satu halaman; jam tidak ditampilkan. */
 export function DistributionPage() {
-  const { po } = usePo();
+  const { po, reload: reloadPo } = usePo();
   const router = useRouter();
   const desktop = useIsDesktop();
   const base = `/dashboard/po/${po.id}`;
@@ -58,28 +57,69 @@ export function DistributionPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** HP: kartu yang terbuka. `undefined` = kartu pertama. */
   const [openId, setOpenId] = useState<string | null | undefined>(undefined);
-  // Bidang yang sudah ditandai diambil dari halaman ini.
-  const [completed, setCompleted] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (po.status === "DRAFT") router.replace(`${base}/barang`);
     else if (po.status === "OPEN") router.replace(`${base}/pesanan`);
   }, [po.status, base, router]);
 
-  const subsections = (list.data?.subsections ?? []).map((s) =>
-    completed.has(s.id) ? { ...s, status: "COMPLETED" as const } : s,
-  );
+  const staff = po.targetType !== "GENERAL";
+  const subsections = list.data?.subsections ?? [];
   const selected =
     subsections.find((s) => s.id === selectedId) ?? subsections[0];
   const open = openId === undefined ? subsections[0]?.id : openId;
-  const onCompleted = (id: string) => {
-    setCompleted((all) => new Set(all).add(id));
+  const done = subsections.filter((s) => s.status === "COMPLETED").length;
+  // Keuangan terbuka saat semua bidang selesai; tahapnya tidak mundur lagi.
+  const left = staff && list.data ? subsections.length - done : 0;
+  const financeOpen =
+    !staff || po.status === "COMPLETED" || po.currentStep >= 6 || left === 0;
+  const onChanged = (financeOpened: boolean) => {
     list.reload();
+    if (!financeOpened) return;
+    toast.add({
+      title: "Semua bidang selesai. Keuangan terbuka.",
+      type: "success",
+    });
+    reloadPo();
   };
+  const reason = !financeOpen && list.data && (
+    <p className="text-label text-foreground-secondary">{left} bidang lagi</p>
+  );
+  const next = (className?: string) => (
+    <Button
+      size="lg"
+      nativeButton={!financeOpen}
+      disabled={!financeOpen}
+      render={financeOpen ? <Link href={`${base}/keuangan`} /> : undefined}
+      className={className}
+    >
+      Lanjut ke keuangan →
+    </Button>
+  );
 
   return (
-    <div className="flex flex-1 flex-col gap-3.5 pb-24 md:gap-5 md:pb-0">
-      <Header />
+    <div className="flex flex-1 flex-col gap-3.5 pb-28 md:gap-5 md:pb-0">
+      <Header
+        summary={
+          staff &&
+          list.data && (
+            <span>
+              {done} dari {subsections.length} bidang selesai
+              <span className="max-md:hidden">
+                {" "}
+                · {list.data.claimedMembers} dari {list.data.totalMembers} sudah
+                diambil
+              </span>
+            </span>
+          )
+        }
+        next={
+          <div className="flex flex-col items-end gap-1.5">
+            {next("md:h-12")}
+            {reason}
+          </div>
+        }
+      />
 
       {list.error ? (
         <LoadError
@@ -89,135 +129,97 @@ export function DistributionPage() {
         />
       ) : !list.data ? (
         <ListSkeleton />
-      ) : po.targetType === "GENERAL" ? (
+      ) : !staff ? (
         <GeneralDistribution
           members={list.data.members ?? []}
           onChanged={list.reload}
         />
-      ) : (
-        <div className="flex flex-col gap-3.5 md:grid md:grid-cols-[minmax(0,1fr)_27rem] md:items-start md:gap-5">
-          <div className="flex min-w-0 flex-col gap-3.5 md:gap-4">
-            <div className="grid grid-cols-2 gap-2.5 md:gap-4">
-              <Stat
-                label="Bidang selesai"
-                value={
-                  subsections.filter((s) => s.status === "COMPLETED").length
-                }
-                total={list.data.totalSubsections}
-                dark
+      ) : !subsections.length ? (
+        <p className="text-body-sm text-foreground-secondary bg-card rounded-xl border p-6 text-center">
+          Belum ada bidang.
+        </p>
+      ) : desktop ? (
+        <div className="grid grid-cols-[minmax(0,22.5rem)_minmax(0,35rem)] items-start gap-5">
+          <ul className="flex flex-col gap-3">
+            {subsections.map((s) => (
+              <li key={s.id}>
+                <SubsectionCard
+                  subsection={s}
+                  active={s.id === selected?.id}
+                  onSelect={() => setSelectedId(s.id)}
+                />
+              </li>
+            ))}
+          </ul>
+          {selected && (
+            <section className="bg-card shadow-card sticky top-8 rounded-2xl border p-5">
+              <SubsectionDetail
+                key={selected.id}
+                subsection={selected}
+                onChanged={onChanged}
               />
-              <Stat
-                label={
-                  <>
-                    <span className="hidden md:inline">
-                      Anggota sudah klaim
-                    </span>
-                    <span className="md:hidden">Sudah klaim</span>
-                  </>
-                }
-                value={list.data.claimedMembers}
-                total={list.data.totalMembers}
-              />
-            </div>
-
-            {!subsections.length && (
-              <p className="text-body-sm text-foreground-secondary bg-card rounded-xl border p-6 text-center">
-                Belum ada bidang.
-              </p>
-            )}
-
-            {desktop ? (
-              <ul className="grid grid-cols-2 gap-4">
-                {subsections.map((s) => (
-                  <li key={s.id}>
-                    <SubsectionCard
-                      subsection={s}
-                      active={s.id === selected?.id}
-                      onSelect={() => setSelectedId(s.id)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <ul className="flex flex-col gap-2.5">
-                {subsections.map((s) => (
-                  <li key={s.id}>
-                    <AccordionCard
-                      subsection={s}
-                      open={s.id === open}
-                      onToggle={() => setOpenId(s.id === open ? null : s.id)}
-                      onCompleted={onCompleted}
-                      onClaimed={list.reload}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {desktop && selected && (
-            <DetailPanel
-              key={selected.id}
-              subsection={selected}
-              onCompleted={onCompleted}
-              onClaimed={list.reload}
-            />
+            </section>
           )}
         </div>
+      ) : (
+        <ul className="flex flex-col gap-2.5">
+          {subsections.map((s) => (
+            <li key={s.id}>
+              {s.id === open ? (
+                <section className="bg-card shadow-card rounded-2xl border p-4.5">
+                  <SubsectionDetail
+                    subsection={s}
+                    onChanged={onChanged}
+                    onCollapse={() => setOpenId(null)}
+                  />
+                </section>
+              ) : (
+                <SubsectionCard
+                  subsection={s}
+                  onSelect={() => setOpenId(s.id)}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
       )}
 
-      <BottomBar>
-        <Button
-          size="lg"
-          nativeButton={false}
-          render={<Link href={`${base}/keuangan`} />}
-          className="w-full"
-        >
-          Lanjut ke keuangan →
-        </Button>
+      <BottomBar className="flex-col gap-2">
+        {reason && <div className="text-center">{reason}</div>}
+        {next("w-full")}
       </BottomBar>
     </div>
   );
 }
 
-function Header() {
+function Header({
+  summary,
+  next,
+}: {
+  /** PO staff: ringkasan bidang selesai dan anggota yang sudah mengambil. */
+  summary?: ReactNode;
+  next: ReactNode;
+}) {
   const { po } = usePo();
   const [menuOpen, setMenuOpen] = useState(false);
-  const base = `/dashboard/po/${po.id}`;
   const when = [
     po.distributionDate && shortDate(po.distributionDate),
     po.distributionLocation,
   ]
     .filter(Boolean)
     .join(" · ");
-  // PO umum: daftar diunduh sebagai spreadsheet, seperti Rekap.
-  const print =
-    po.targetType === "GENERAL" ? (
-      <Button
-        variant="outline"
-        size="lg"
-        nativeButton={false}
-        render={<a href={distributionExportUrl(po.id)} download />}
-        className="md:h-12"
-      >
-        Export daftar
-      </Button>
-    ) : (
-      <Button
-        variant="outline"
-        size="lg"
-        nativeButton={false}
-        render={
-          <Link
-            href={`/dashboard/po/${po.id}/cetak-pembagian`}
-            target="_blank"
-          />
-        }
-        className="md:h-12"
-      >
-        Cetak daftar per bidang
-      </Button>
-    );
+  // Daftar pengambilan diunduh sebagai spreadsheet, seperti Rekap.
+  const print = (
+    <Button
+      variant="outline"
+      size="lg"
+      nativeButton={false}
+      render={<a href={distributionExportUrl(po.id)} download />}
+      className="md:h-12"
+    >
+      Export daftar
+    </Button>
+  );
 
   return (
     <header className="flex flex-col gap-3 md:gap-5">
@@ -233,22 +235,15 @@ function Header() {
             {po.title}
           </h1>
           <p className="text-body-sm text-foreground-secondary flex flex-wrap items-center gap-2">
-            <Badge className="max-md:bg-primary bg-foreground text-primary-foreground">
-              {po.status === "COMPLETED" ? "Selesai" : "Pembagian"}
+            <Badge className="bg-foreground text-primary-foreground">
+              {po.status === "COMPLETED" ? "Selesai" : "Ditutup"}
             </Badge>
-            {when && <span>{when}</span>}
+            {summary ?? (when && <span>{when}</span>)}
           </p>
         </div>
-        <div className="hidden shrink-0 gap-2.5 md:flex">
+        <div className="hidden shrink-0 items-start gap-2.5 md:flex">
           {print}
-          <Button
-            size="lg"
-            nativeButton={false}
-            render={<Link href={`${base}/keuangan`} />}
-            className="md:h-12"
-          >
-            Lanjut ke keuangan →
-          </Button>
+          {next}
         </div>
         <Button
           variant="outline"
@@ -274,36 +269,6 @@ function Header() {
   );
 }
 
-function Stat({
-  label,
-  value,
-  total,
-  dark = false,
-}: {
-  label: ReactNode;
-  value: number;
-  total: number;
-  dark?: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "bg-card shadow-card flex flex-col gap-1 rounded-xl border p-3.5 md:p-5",
-        dark &&
-          "md:bg-foreground md:text-primary-foreground md:border-foreground md:shadow-card-raised",
-      )}
-    >
-      <span className="text-body-sm font-semibold">{label}</span>
-      <span className="flex items-baseline gap-1">
-        <span className="text-[26px] leading-none font-extrabold tracking-[-0.02em] md:text-[40px]">
-          {value}
-        </span>
-        <span className="text-body-sm font-bold">/ {total}</span>
-      </span>
-    </div>
-  );
-}
-
 /** "Kurang 1 kaos L panjang" kalau rinciannya ada, kalau tidak "Kurang 1". */
 function shortageText(s: {
   shortageCount: number;
@@ -316,39 +281,31 @@ function shortageText(s: {
     : String(s.shortageCount);
 }
 
-function StatusBadge({
-  subsection,
-  detailed = false,
-}: {
-  subsection: DistributionSubsection;
-  /** HP menuliskan barang yang kurang. */
-  detailed?: boolean;
-}) {
-  const status: DistributionStatus = subsection.status;
-  if (status === "COMPLETED")
+function StatusBadge({ subsection }: { subsection: DistributionSubsection }) {
+  if (subsection.status === "COMPLETED")
     return (
       <Badge variant="info">
         <CheckIcon strokeWidth={3} />
         Selesai
       </Badge>
     );
-  if (status === "SHORTAGE")
+  if (subsection.status === "SHORTAGE")
     return (
       <Badge variant="destructive" className="max-w-48 truncate">
-        Kurang {detailed ? shortageText(subsection) : subsection.shortageCount}
+        Kurang {subsection.shortageCount}
       </Badge>
     );
-  return <Badge variant="warning">Siap</Badge>;
+  return <Badge variant="outline">Belum selesai</Badge>;
 }
 
-/** Desktop: kartu bidang; klik = detail di kanan berganti. */
+/** Kartu bidang: desktop memilih detail di kanan, HP membuka kartunya di tempat. */
 function SubsectionCard({
   subsection: s,
-  active,
+  active = false,
   onSelect,
 }: {
   subsection: DistributionSubsection;
-  active: boolean;
+  active?: boolean;
   onSelect: () => void;
 }) {
   return (
@@ -357,29 +314,17 @@ function SubsectionCard({
       aria-pressed={active}
       onClick={onSelect}
       className={cn(
-        "bg-card shadow-card focus-visible:ring-ring hover:border-primary flex w-full flex-col gap-3 rounded-xl border p-4.5 text-left outline-none focus-visible:ring-4",
+        "bg-card shadow-card focus-visible:ring-ring hover:border-primary flex w-full items-center justify-between gap-3 rounded-xl border p-4 text-left outline-none focus-visible:ring-4 md:p-4.5",
         active && "border-primary ring-primary ring-1",
       )}
     >
-      <div className="flex w-full items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-h6">{s.name}</p>
-          <p className="text-label text-foreground-secondary">HR {s.hrName}</p>
-        </div>
-        <StatusBadge subsection={s} />
-      </div>
-      <div className="flex w-full flex-col gap-2">
-        <div className="flex items-baseline justify-between">
-          <span className="text-body-sm">Klaim</span>
-          <span>
-            <span className="text-h6">{s.claimedCount}</span>{" "}
-            <span className="text-label text-foreground-secondary">
-              / {s.totalCount}
-            </span>
-          </span>
-        </div>
-        <ProgressBar value={s.claimedCount} max={s.totalCount} />
-      </div>
+      <span className="min-w-0">
+        <span className="text-h6 block">{s.name}</span>
+        <span className="text-label text-foreground-secondary">
+          {s.claimedCount}/{s.totalCount} diambil
+        </span>
+      </span>
+      <StatusBadge subsection={s} />
     </button>
   );
 }
@@ -393,7 +338,7 @@ function hrChatLink(po: PoDetail, s: DistributionSubsection) {
     .filter(Boolean)
     .join(", ");
   const link = s.hrAccessToken
-    ? ` Konfirmasi penerimaan dan centang anggota yang sudah klaim di sini: ${location.origin}/hr/${s.hrAccessToken}`
+    ? ` Konfirmasi penerimaan dan centang anggota yang sudah mengambil di sini: ${location.origin}/hr/${s.hrAccessToken}`
     : "";
   return waLink(
     s.hrWhatsapp,
@@ -401,31 +346,63 @@ function hrChatLink(po: PoDetail, s: DistributionSubsection) {
   );
 }
 
-/** Data detail + centang klaim + "Tandai sudah diambil" untuk satu bidang. */
-function useSubsectionDetail(
-  subsection: DistributionSubsection,
-  onCompleted: (id: string) => void,
-  onClaimed: () => void,
-) {
+const byName = (a: DistributionMember, b: DistributionMember) =>
+  a.buyerName.localeCompare(b.buyerName, "id");
+
+/**
+ * Detail satu bidang: chat HR, "Tandai sudah semua", lalu anggota urut nama,
+ * yang belum diambil di atas dan yang sudah di bawah garis.
+ */
+function SubsectionDetail({
+  subsection: s,
+  onChanged,
+  onCollapse,
+}: {
+  subsection: DistributionSubsection;
+  /** `financeOpened` = aksi ini membuat semua bidang selesai. */
+  onChanged: (financeOpened: boolean) => void;
+  /** HP: ketuk judul untuk menutup kartu. */
+  onCollapse?: () => void;
+}) {
   const { po } = usePo();
-  const detail = useApi(`distribution-detail:${subsection.id}`, () =>
-    getDistributionDetail(po.id, subsection.id),
+  const detail = useApi(`distribution-detail:${s.id}`, () =>
+    getDistributionDetail(po.id, s.id),
   );
-  const toggle = useClaimToggle(
-    (orderId, claimed) => setOrderClaim(po.id, orderId, claimed),
-    onClaimed,
-  );
+  const toggle = useClaimToggle(async (orderId, claimed) => {
+    const result = await setOrderClaim(po.id, orderId, claimed);
+    // Muat ulang daftar bidang sekalian memberi tahu kalau Keuangan baru terbuka.
+    onChanged(Boolean(result.financeOpened));
+  });
   // PO Selesai: hanya baca, jadi semua centang dan tombol nonaktif.
   const readOnly = po.status === "COMPLETED";
   const claims = readOnly ? { ...toggle, isBusy: () => true } : toggle;
+  const [confirming, setConfirming] = useState(false);
   const [completing, setCompleting] = useState(false);
+
+  const members = detail.data?.members ?? [];
+  const waiting = members
+    .filter((m) => !claims.claimedOf(m))
+    .sort(
+      (a, b) => Number(!a.claimable) - Number(!b.claimable) || byName(a, b),
+    );
+  const taken = members.filter(claims.claimedOf).sort(byName);
+  const remaining = waiting.filter((m) => m.claimable);
+  const { shown, hidden, showAll } = useMemberPreview([...waiting, ...taken]);
 
   async function complete() {
     setCompleting(true);
     try {
-      await completeSubsection(po.id, subsection.id);
-      onCompleted(subsection.id);
+      const result = await completeSubsection(po.id, s.id);
+      claims.markClaimed(remaining.map((m) => m.orderId));
+      setConfirming(false);
+      if (!result.financeOpened)
+        toast.add({
+          title: `${remaining.length} anggota ${s.name} ditandai sudah diambil`,
+          type: "success",
+        });
+      onChanged(Boolean(result.financeOpened));
     } catch (e) {
+      setConfirming(false);
       if (!(e instanceof ApiError && e.status === 401))
         toastSaveFailed(complete);
     } finally {
@@ -433,90 +410,68 @@ function useSubsectionDetail(
     }
   }
 
-  const members = detail.data?.members ?? [];
-  const claimedCount = members.filter(claims.claimedOf).length;
-  const done = subsection.status === "COMPLETED";
-  const completeButton = (className?: string) => (
-    <Button
-      size="lg"
-      disabled={done || completing || readOnly}
-      onClick={complete}
-      className={cn(
-        "bg-foreground hover:bg-foreground/90 shadow-none",
-        className,
-      )}
-    >
-      {done ? (
-        <>
-          <CheckIcon strokeWidth={3} />
-          Sudah diambil
-        </>
-      ) : (
-        "Tandai sudah diambil"
-      )}
-    </Button>
-  );
-  return {
-    detail,
-    claims,
-    members,
-    claimedCount,
-    completeButton,
-    chatHref: hrChatLink(po, subsection),
-  };
-}
-
-/** Kekurangan tetap tertulis walau bidang sudah ditandai diambil. */
-function ShortageNote({ subsection }: { subsection: DistributionSubsection }) {
-  if (!subsection.shortageCount && !subsection.shortages.length) return null;
+  const title = <span className="text-h5 block">{s.name}</span>;
   return (
-    <p className="bg-destructive-tint text-destructive text-label rounded-lg px-3 py-2 font-bold">
-      Kurang {shortageText(subsection)}
-    </p>
-  );
-}
-
-/** Desktop: detail bidang terpilih (kartu kanan). */
-function DetailPanel({
-  subsection: s,
-  onCompleted,
-  onClaimed,
-}: {
-  subsection: DistributionSubsection;
-  onCompleted: (id: string) => void;
-  onClaimed: () => void;
-}) {
-  const { detail, claims, members, claimedCount, completeButton, chatHref } =
-    useSubsectionDetail(s, onCompleted, onClaimed);
-  const { shown, hidden, showAll } = useMemberPreview(members);
-
-  return (
-    <section className="bg-card shadow-card sticky top-8 flex flex-col overflow-hidden rounded-2xl border">
-      <div className="flex items-start justify-between gap-3 p-5.5">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="text-h4">{s.name}</h2>
-          <p className="text-body-sm text-foreground-secondary">
-            HR {s.hrName}
-          </p>
-          <Button
-            variant="outline"
-            size="md"
-            nativeButton={false}
-            render={<a href={chatHref} target="_blank" rel="noreferrer" />}
-            className="text-accent-foreground mt-2 self-start rounded-full"
+    <div className="flex flex-col gap-3.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h2>
+            {onCollapse ? (
+              <button
+                type="button"
+                aria-expanded
+                onClick={onCollapse}
+                className="text-left"
+              >
+                {title}
+              </button>
+            ) : (
+              title
+            )}
+          </h2>
+          <a
+            href={hrChatLink(po, s)}
+            target="_blank"
+            rel="noreferrer"
+            className="text-label text-primary flex items-center gap-1 self-start font-semibold hover:underline"
           >
-            <MessageCircleIcon className="size-4" />
-            Chat HR
-          </Button>
+            <MessageCircleIcon aria-hidden className="size-3.5" />
+            {s.hrName} (HR)
+          </a>
         </div>
-        <p className="shrink-0">
-          <span className="text-primary text-h2">{claimedCount}</span>{" "}
-          <span className="text-body-sm font-bold">
-            / {members.length || s.totalCount} klaim
-          </span>
+        <p className="text-h4 shrink-0">
+          {detail.data ? taken.length : s.claimedCount}/
+          {detail.data ? members.length : s.totalCount}
         </p>
       </div>
-      <ShortageNote subsection={s} />
+
+      {(s.shortageCount > 0 || s.shortages.length > 0) && (
+        <p className="bg-destructive-tint text-destructive text-body-sm flex items-center gap-2 rounded-lg px-3.5 py-3 font-semibold">
+          <CircleAlertIcon aria-hidden className="size-4 shrink-0" />
+          Kurang {shortageText(s)}
+        </p>
+      )}
+
+      {detail.data && remaining.length > 0 && (
+        <Button
+          variant="outline"
+          size="lg"
+          disabled={readOnly || completing}
+          onClick={() => setConfirming(true)}
+          className="w-full rounded-full"
+        >
+          Tandai sudah semua
+        </Button>
+      )}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Tandai ${remaining.length} anggota ${s.name} sudah diambil?`}
+        confirmLabel="Tandai"
+        tone="default"
+        pending={completing}
+        onConfirm={complete}
+      />
 
       {detail.error ? (
         <LoadError
@@ -525,168 +480,54 @@ function DetailPanel({
           onRetry={detail.reload}
         />
       ) : !detail.data ? (
-        <div className="flex flex-col gap-2 p-5">
+        <div className="flex flex-col gap-2">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-10" />
           ))}
         </div>
       ) : (
-        <>
-          <table className="w-full">
-            <thead className="bg-muted text-caption text-foreground-secondary text-left font-bold tracking-[0.06em] uppercase">
-              <tr>
-                {/* Nama diberi lebar tetap supaya tidak terdesak isi paket yang panjang. */}
-                <th className="w-[34%] py-3 pr-3 pl-5.5 font-bold">Nama</th>
-                <th className="py-3 font-bold">Isi paket</th>
-                <th className="py-3 pr-5.5 text-right font-bold">Klaim</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y border-b">
-              {shown.map((m) => {
-                const [first, rest] = packageLines(m.packageSummary);
-                const claimed = claims.claimedOf(m);
-                return (
-                  <tr key={m.orderId}>
-                    <td className="text-body-sm py-3 pr-3 pl-5.5 font-bold">
+        <div className="flex flex-col">
+          <ul className="flex flex-col">
+            {shown.map((m, i) => {
+              const claimed = claims.claimedOf(m);
+              // Satu garis di antara yang belum dan yang sudah diambil.
+              const divider =
+                i > 0 && claimed && !claims.claimedOf(shown[i - 1]);
+              return (
+                <li
+                  key={m.orderId}
+                  className={cn(
+                    "flex items-center gap-3 py-2",
+                    divider && "mt-2 border-t pt-4",
+                  )}
+                >
+                  <ClaimCheckbox
+                    checked={claimed}
+                    disabled={claims.isBusy(m)}
+                    onChange={(value) => claims.toggle(m, value)}
+                    label={`${m.buyerName} sudah diambil`}
+                  />
+                  <span
+                    className={cn(
+                      "min-w-0 flex-1",
+                      !m.claimable && "opacity-60",
+                    )}
+                  >
+                    <span className="text-body-sm block font-bold">
                       {m.buyerName}
-                    </td>
-                    <td className="text-body-sm py-3 pr-3">
-                      <p>{first}</p>
-                      {rest && (
-                        <p className="text-label text-foreground-secondary">
-                          {rest}
-                        </p>
-                      )}
-                    </td>
-                    <td className="py-3 pr-5.5">
-                      <span className="flex items-center justify-end gap-2.5">
-                        <span
-                          className={cn(
-                            "text-label",
-                            claimed ? "font-bold" : "text-foreground-secondary",
-                          )}
-                        >
-                          {claimed
-                            ? "Sudah"
-                            : m.claimable
-                              ? "Belum"
-                              : "Belum lunas"}
-                        </span>
-                        <ClaimCheckbox
-                          checked={claimed}
-                          disabled={claims.isBusy(m)}
-                          onChange={(value) => claims.toggle(m, value)}
-                          label={`${m.buyerName} sudah klaim`}
-                        />
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <ShowMore
-            hidden={hidden}
-            onClick={showAll}
-            className="border-b px-5.5 py-3.5"
-          />
-        </>
-      )}
-      <div className="p-5.5">{completeButton("w-full")}</div>
-    </section>
-  );
-}
-
-/** HP: kartu bidang yang diketuk terbuka di tempat. */
-function AccordionCard({
-  subsection: s,
-  open,
-  onToggle,
-  onCompleted,
-  onClaimed,
-}: {
-  subsection: DistributionSubsection;
-  open: boolean;
-  onToggle: () => void;
-  onCompleted: (id: string) => void;
-  onClaimed: () => void;
-}) {
-  return (
-    <div
-      className={cn(
-        "bg-card shadow-card rounded-xl border",
-        open && "border-primary border-2",
-      )}
-    >
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="flex w-full items-center gap-2.5 p-3.5 text-left"
-      >
-        <div className="min-w-0 flex-1">
-          <p className="text-body-lg font-extrabold">{s.name}</p>
-          <p className="text-label text-foreground-secondary">
-            HR {s.hrName} · {s.claimedCount} / {s.totalCount} klaim
-          </p>
+                    </span>
+                    <span className="text-label text-foreground-secondary block">
+                      {m.packageSummary}
+                    </span>
+                  </span>
+                  {!m.claimable && <Badge variant="warning">Belum lunas</Badge>}
+                </li>
+              );
+            })}
+          </ul>
+          <ShowMore hidden={hidden} onClick={showAll} className="pt-2" />
         </div>
-        <StatusBadge subsection={s} detailed />
-        <ChevronDownIcon
-          className={cn(
-            "size-4 shrink-0 transition-transform",
-            open && "rotate-180",
-          )}
-        />
-      </button>
-      {open && (
-        <AccordionBody
-          subsection={s}
-          onCompleted={onCompleted}
-          onClaimed={onClaimed}
-        />
       )}
-    </div>
-  );
-}
-
-function AccordionBody({
-  subsection: s,
-  onCompleted,
-  onClaimed,
-}: {
-  subsection: DistributionSubsection;
-  onCompleted: (id: string) => void;
-  onClaimed: () => void;
-}) {
-  const { detail, claims, members, completeButton, chatHref } =
-    useSubsectionDetail(s, onCompleted, onClaimed);
-  return (
-    <div className="flex flex-col gap-3 border-t px-3.5 pb-3.5">
-      {detail.error ? (
-        <LoadError
-          error={detail.error}
-          title="Anggota gagal dimuat"
-          onRetry={detail.reload}
-        />
-      ) : !detail.data ? (
-        <Skeleton className="mt-3 h-40" />
-      ) : (
-        <MemberList members={members} claims={claims} withLabel />
-      )}
-      <ShortageNote subsection={s} />
-      {/* Chat selebar isinya, sisa lebar untuk tombol utama supaya tidak keluar kartu di 375 px. */}
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2.5">
-        <Button
-          variant="secondary"
-          size="lg"
-          nativeButton={false}
-          render={<a href={chatHref} target="_blank" rel="noreferrer" />}
-          className="bg-accent text-accent-foreground text-body px-4"
-        >
-          Chat HR
-        </Button>
-        {completeButton("text-body min-w-0 px-4")}
-      </div>
     </div>
   );
 }

@@ -436,7 +436,7 @@ function ShareView({
 
       <section className="bg-card shadow-card flex flex-col gap-3 rounded-2xl border p-4.5">
         <div className="flex items-end justify-between">
-          <span className="text-body-sm font-semibold">Sudah klaim</span>
+          <span className="text-body-sm font-semibold">Sudah diambil</span>
           <span>
             <span className="text-h2">{claimed.length}</span>{" "}
             <span className="text-body-sm text-foreground-secondary font-bold">
@@ -499,7 +499,7 @@ function ShareView({
           onClick={claimAll}
           className="w-full"
         >
-          {unclaimed ? "Tandai semua sudah klaim" : "Semua sudah klaim"}
+          {unclaimed ? "Tandai sudah semua" : "Semua sudah diambil"}
         </Button>
       </BottomBar>
     </div>

@@ -104,7 +104,7 @@ export function PrintDistribution() {
                 <th className="w-10 py-2 font-bold">No</th>
                 <th className="py-2 font-bold">Nama</th>
                 <th className="py-2 font-bold">Isi paket &amp; ukuran</th>
-                <th className="w-20 py-2 text-center font-bold">Klaim</th>
+                <th className="w-20 py-2 text-center font-bold">Diambil</th>
               </tr>
             </thead>
             <tbody>
