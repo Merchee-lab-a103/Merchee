@@ -24,7 +24,13 @@ test("canOpenPhase: tahap terbuka per kelompok", () => {
   assert.deepEqual(open({ status: "OPEN", currentStep: 2 }), [1, 2]);
   assert.deepEqual(open(closed(3)), [1, 2, 3, 4]);
   assert.deepEqual(open(closed(4)), [1, 2, 3, 4, 5]);
-  assert.deepEqual(open(closed(5)), [1, 2, 3, 4, 5, 6, 7]);
+  // PO staff: Keuangan menunggu semua bidang selesai; PO umum bersama Pembagian.
+  assert.deepEqual(open(closed(5)), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(open(closed(6)), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(
+    open({ ...closed(5), targetType: "GENERAL" }),
+    [1, 2, 3, 4, 5, 6, 7],
+  );
   assert.deepEqual(
     open({ status: "COMPLETED", currentStep: 6 }),
     [1, 2, 3, 4, 5, 6, 7],
