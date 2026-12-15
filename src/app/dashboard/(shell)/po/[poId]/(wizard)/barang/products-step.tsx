@@ -40,6 +40,7 @@ import { toastSaveFailed } from "@/lib/toast-save-failed";
 import { cn } from "@/lib/utils";
 
 import { ListSkeleton, usePo } from "../../po-context";
+import { BulkAdd } from "./bulk-add";
 
 const PRESET_TYPES = ["Ukuran", "Warna", "Lengan", "Model"];
 const MAX_DESIGN_BYTES = 20 * 1024 * 1024;
@@ -154,9 +155,12 @@ export function ProductsStep() {
     <section className="flex flex-col gap-3.5 md:max-w-235">
       <div className="hidden items-center justify-between md:flex">
         <h2 className="text-h4">Barang</h2>
-        <Button variant="outline" size="md" {...addButton}>
-          + Tambah barang
-        </Button>
+        <div className="flex gap-2.5">
+          <BulkAdd poId={poId} disabled={readOnly} onAdded={reload} />
+          <Button variant="outline" size="md" {...addButton}>
+            + Tambah barang
+          </Button>
+        </div>
       </div>
 
       {products.map((p) =>
@@ -211,6 +215,12 @@ export function ProductsStep() {
       <Button variant="dashed" size="lg" className="md:hidden" {...addButton}>
         + Tambah barang
       </Button>
+      <BulkAdd
+        poId={poId}
+        disabled={readOnly}
+        onAdded={reload}
+        className="h-12 md:hidden"
+      />
     </section>
   );
 }
