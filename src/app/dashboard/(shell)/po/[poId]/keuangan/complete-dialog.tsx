@@ -105,6 +105,14 @@ export function CompletePoDialog({
         });
         onStale();
         vendors.reload();
+      } else if (
+        e instanceof ApiError &&
+        e.code === "DISTRIBUTION_INCOMPLETE"
+      ) {
+        // Pembagian belum selesai (mis. dibuka lewat tab lama): ke tahapnya.
+        toast.add({ title: e.message, type: "error" });
+        reload();
+        router.replace(`/dashboard/po/${po.id}/pembagian`);
       } else toastSaveFailed(() => complete(withReviews));
     }
   }

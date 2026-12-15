@@ -299,6 +299,15 @@ async function verifyPoCompletion(open, owner, outsider, buyer, pendingBuyer) {
     (await complete(owner, { confirmOutstandingPayments: "yes" })).status,
     400,
   );
+  // Pembagian belum selesai: PO staff baru bisa diselesaikan di tahap Keuangan.
+  assert.equal(
+    (await complete(owner)).json.error.code,
+    "DISTRIBUTION_INCOMPLETE",
+  );
+  await prisma.preOrder.update({
+    where: { id: po.id },
+    data: { currentStep: 6 },
+  });
   assert.equal((await complete(owner)).json.error.code, "PO_COSTS_MISSING");
   assert.equal((await api(financePath, owner)).json.data.netProfit, null);
   assert.equal((await saveVendor(shirt, outsider)).status, 403);

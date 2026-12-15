@@ -49,6 +49,18 @@ export async function POST(
     const finance = await getPoFinance(tx, poId);
     let { completedAt } = po;
     if (po.status === "CLOSED") {
+      // Sama dengan Keuangan di stepper: PO staff setelah semua bidang selesai,
+      // PO umum setelah barang dicatat datang.
+      const { currentStep, targetType } = await tx.preOrder.findUniqueOrThrow({
+        where: { id: poId },
+        select: { currentStep: true, targetType: true },
+      });
+      if (currentStep < (targetType === "GENERAL" ? 5 : 6))
+        return fail(
+          "Selesaikan pembagian dulu sebelum menyelesaikan PO.",
+          409,
+          "DISTRIBUTION_INCOMPLETE",
+        );
       if (finance.missingCosts.length)
         return fail(
           "Lengkapi modal barang sebelum menyelesaikan PO.",
