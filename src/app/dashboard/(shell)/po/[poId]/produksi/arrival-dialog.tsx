@@ -324,8 +324,8 @@ function QtyInput({
 }) {
   const tooMany = Number(value || 0) > row.promisedQty;
   return (
-    // Grid, bukan flex-wrap: pesan di bawah isian tidak ikut melebarkan baris
-    // isian, jadi isiannya tidak bergeser saat pesan muncul.
+    // Grid, bukan flex-wrap: keterangan "Maksimal"/"Kurang" di bawah isian tidak ikut
+    // melebarkan baris isian, jadi isiannya tidak bergeser saat muncul.
     <span className="grid justify-items-start gap-1">
       <span className="flex items-center gap-2">
         <Input
@@ -339,22 +339,11 @@ function QtyInput({
         <span className="text-caption text-foreground-secondary whitespace-nowrap">
           dari {row.promisedQty}
         </span>
-        {!tooMany && missing > 0 && (
-          <Badge variant="destructive" className="max-md:hidden">
-            Kurang {missing}
-          </Badge>
-        )}
       </span>
-      {tooMany ? (
+      {(tooMany || missing > 0) && (
         <span className="text-caption text-destructive font-bold">
-          Maksimal {row.promisedQty}
+          {tooMany ? `Maksimal ${row.promisedQty}` : `Kurang ${missing}`}
         </span>
-      ) : (
-        missing > 0 && (
-          <Badge variant="destructive" className="md:hidden">
-            Kurang {missing}
-          </Badge>
-        )
       )}
     </span>
   );

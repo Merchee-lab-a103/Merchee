@@ -9,7 +9,12 @@ import { BottomBar } from "@/components/bottom-bar";
 import { ExportReportDialog } from "@/components/export-report-dialog";
 import { ImageViewer } from "@/components/image-viewer";
 import { LoadError } from "@/components/load-failed";
-import { PhaseSteps } from "@/components/phase-steps";
+import {
+  canOpenPhase,
+  phasePath,
+  PhaseSteps,
+  poPhase,
+} from "@/components/phase-steps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { VendorReviewPrompt } from "@/components/vendor-review";
@@ -37,10 +42,13 @@ export function FinancePage() {
   const [exporting, setExporting] = useState(false);
   const [completing, setCompleting] = useState(false);
 
+  // Dibuka lewat URL sebelum waktunya: ke tahap yang sedang berjalan.
+  // PO staff baru boleh ke sini setelah semua bidang selesai.
+  const allowed = canOpenPhase(po, 7);
+  const phase = poPhase(po);
   useEffect(() => {
-    if (po.status === "DRAFT") router.replace(`${base}/barang`);
-    else if (po.status === "OPEN") router.replace(`${base}/pesanan`);
-  }, [po.status, base, router]);
+    if (!allowed) router.replace(phasePath(po.id, phase));
+  }, [allowed, phase, po.id, router]);
 
   const picked = distribution.data && (
     <span>

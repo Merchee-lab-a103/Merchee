@@ -375,18 +375,57 @@ function OrderPayments({
   );
 }
 
+/** Ukuran pakaian: S, M, XL, 2XL, XXS, All size, atau angka seperti 28/42. */
+const SIZE = /^(x{0,3}[sml]|[2-5]xl|all ?size|\d{1,3})$/i;
+const SIZE_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL"];
+
+/** Urutan ukuran: XS < S < M < L < XL < 2XL…, angka dari kecil; lainnya di akhir. */
+function sizeRank(size: string) {
+  const upper = size
+    .toUpperCase()
+    .replace(/^([2-5])XL$/, (_, n: string) => "X".repeat(Number(n)) + "L");
+  const known = SIZE_ORDER.indexOf(upper);
+  if (known >= 0) return known;
+  if (upper === "XXXXL" || upper === "XXXXXL") return SIZE_ORDER.length;
+  return /^\d+$/.test(size) ? 100 + Number(size) : 1000;
+}
+
+/**
+ * Pisahkan ukuran dari bagian varian lain. Ukuran = bagian varian (dipisah "/")
+ * yang di semua varian barang ini berbentuk ukuran, mis. "M" dari
+ * "Katun / Baru / Hitam / Panjang / M". Tidak ketemu: bagian pertama.
+ */
+function sizeSplitter(variants: Item[]) {
+  const parts = variants.map(({ variant }) =>
+    variant.split("/").map((part) => part.trim()),
+  );
+  const width = Math.min(...parts.map((p) => p.length));
+  const found = Array.from({ length: width }, (_, i) => i).findLast((i) =>
+    parts.every((p) => SIZE.test(p[i])),
+  );
+  const at = found ?? 0;
+  return (variant: string) => {
+    const segments = variant.split("/").map((part) => part.trim());
+    const [size] = segments.splice(at, 1);
+    return { size: size || "—", rest: segments };
+  };
+}
+
+/** Pasangan [ukuran, nilai] diurutkan menurut ukuran. */
+const bySize = <T,>(entries: Iterable<[string, T]>) =>
+  [...entries].sort(([a], [b]) => sizeRank(a) - sizeRank(b));
+
 function SizeTable({ variants }: { variants: Item[] }) {
   const counts = new Map<string, Map<string, number>>();
   const labels = new Set<string>();
+  const split = sizeSplitter(variants);
   for (const item of variants) {
-    const [size, ...details] = item.variant
-      .split("/")
-      .map((part) => part.trim());
+    const { size, rest: details } = split(item.variant);
     const label = details.join(" / ").replace(/^lengan\s+/i, "");
     labels.add(label);
-    const row = counts.get(size || "—") ?? new Map<string, number>();
+    const row = counts.get(size) ?? new Map<string, number>();
     row.set(label, (row.get(label) ?? 0) + item.qty);
-    counts.set(size || "—", row);
+    counts.set(size, row);
   }
   const columns = [...labels];
   const withOptions = columns.some(Boolean);
@@ -412,7 +451,7 @@ function SizeTable({ variants }: { variants: Item[] }) {
           </tr>
         </thead>
         <tbody>
-          {[...counts].map(([size, row]) => (
+          {bySize(counts).map(([size, row]) => (
             <tr key={size} className="border-t">
               <th scope="row" className="px-2.5 py-2 text-left font-bold">
                 {size}
@@ -451,14 +490,15 @@ function SizeTable({ variants }: { variants: Item[] }) {
   );
 }
 
-/** Jumlah per ukuran (bagian pertama varian, mis. "L" dari "L / Lengan panjang"). */
+/** Jumlah per ukuran, mis. "L" dari "L / Lengan panjang" atau "Katun / L". */
 function sizeTotals(variants: Item[]) {
   const sizes = new Map<string, number>();
+  const split = sizeSplitter(variants);
   for (const { variant, qty } of variants) {
-    const size = variant.split("/")[0].trim() || "—";
+    const { size } = split(variant);
     sizes.set(size, (sizes.get(size) ?? 0) + qty);
   }
-  return [...sizes];
+  return bySize(sizes);
 }
 
 /** Satu barang: nama, jumlah, dan jumlah per ukuran; rincian lain dibuka lewat link. */
