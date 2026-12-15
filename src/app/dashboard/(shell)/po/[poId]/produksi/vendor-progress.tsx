@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   CheckIcon,
   CircleAlertIcon,
@@ -9,6 +10,7 @@ import {
   MessageCircleIcon,
   PackageIcon,
   SendIcon,
+  UploadIcon,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +48,7 @@ export const arrivedAll = (vendor: ProductionVendor, rows: ArrivalRow[]) =>
   productStatus(vendorRows(vendor, rows)).kind === "COMPLETE";
 
 /**
- * Status pelunasan dari vendor Merchee 
+ * Status pelunasan dari vendor Merchee
  */
 function finalState(vendor: ProductionVendor) {
   const hasFinal =
@@ -108,6 +110,7 @@ export function ProductionCard({
   const canPay = !readOnly && final.payable;
   const record = !readOnly && canRecord;
   const chat = chatLink(vendor, poTitle);
+  const router = useRouter();
 
   async function send() {
     if (!proof || sending) return;
@@ -194,18 +197,41 @@ export function ProductionCard({
     />
   );
 
-  // 1 · Vendor Merchee belum mengonfirmasi DP: produksi belum mulai.
-  if (progress?.state === "DP")
+  // 1 · Vendor Merchee belum mengonfirmasi DP: produksi belum mulai. Kalau
+  // vendor bilang DP belum masuk, bukti baru dikirim dari Bayar vendor.
+  if (progress?.state === "DP") {
+    const unreceivedDp = progress.dp.status === "NOT_RECEIVED";
+    const payment = vendor.dpPercent >= 100 ? "Pembayaran" : "DP";
     return (
       <Card>
         <CardHeader
           vo={vendor}
-          badge={<Badge variant="warning">Menunggu DP</Badge>}
+          badge={
+            unreceivedDp ? (
+              <Badge variant="destructive">{payment} belum masuk</Badge>
+            ) : (
+              <Badge variant="warning">Menunggu DP</Badge>
+            )
+          }
         />
+        {unreceivedDp && (
+          <Alert
+            title={`Vendor bilang ${payment.toLowerCase()} belum masuk`}
+            note={progress.dp.note}
+          />
+        )}
         <div className="flex flex-col gap-2.5">
           {stageLine}
           {arrivalLine}
         </div>
+        {unreceivedDp && !readOnly && (
+          <ActionLink
+            icon={UploadIcon}
+            onClick={() => router.push(`/dashboard/po/${poId}/bayar-vendor`)}
+          >
+            Kirim bukti baru
+          </ActionLink>
+        )}
         {chat && (
           <ActionLink icon={MessageCircleIcon} href={chat}>
             Chat vendor
@@ -213,6 +239,7 @@ export function ProductionCard({
         )}
       </Card>
     );
+  }
 
   // 7–9 · Pelunasan: unggah bukti, menunggu konfirmasi, atau dibilang belum masuk.
   const pending = final.status === "PENDING";
