@@ -19,14 +19,9 @@ import {
   useClaimToggle,
 } from "@/components/claim-list";
 import { LoadError } from "@/components/load-failed";
+import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTitle,
-} from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -231,7 +226,14 @@ function ReceiveView({
           <div className="flex items-center justify-between border-b py-3.5">
             <h2 className="text-body font-extrabold">Yang kamu terima</h2>
             <span className="text-body-sm text-foreground-secondary font-bold">
-              {data.packageCount} paket
+              {/* Barang satuan tidak dihitung sebagai paket, jadi total barang
+                  (termasuk isi paket) selalu ditulis. */}
+              {[
+                data.packageCount > 0 && `${data.packageCount} paket`,
+                `${data.products.reduce((sum, p) => sum + p.qty, 0)} barang`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
           </div>
           <ul className="divide-y">
@@ -270,7 +272,8 @@ function ReceiveView({
 }
 
 /**
- * "Ada yang kurang": jumlah kurang per barang + catatan.
+ * "Ada yang kurang": jumlah kurang per barang + catatan. Pop-up di desktop,
+ * sheet dari bawah di HP.
  * Setelah dikirim, barang tetap dianggap diterima dan kekurangannya tampil di kartu bidang PIC.
  */
 function ShortageSheet({
@@ -306,73 +309,67 @@ function ShortageSheet({
   }
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange} showSwipeHandle>
-      <DrawerContent>
-        <div className="flex max-h-[85dvh] flex-col gap-4 overflow-y-auto px-4.5 pt-2 pb-6">
-          <div className="flex flex-col gap-1">
-            <DrawerTitle className="text-h5">Ada yang kurang?</DrawerTitle>
-            <DrawerDescription>
-              Isi jumlah barang yang kurang. PIC akan melihatnya di kartu
-              bidangmu.
-            </DrawerDescription>
-          </div>
-          <ul className="divide-y rounded-xl border px-3.5">
-            {products.map((p) => {
-              const qty = missing[p.id] ?? 0;
-              return (
-                <li key={p.name} className="flex items-center gap-3 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-body font-bold">{p.name}</p>
-                    <p className="text-label text-foreground-secondary">
-                      Harusnya {p.qty}
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label={`Kurangi ${p.name}`}
-                    disabled={!qty}
-                    onClick={() => change(p.id, qty - 1, p.qty)}
-                  >
-                    <MinusIcon />
-                  </Button>
-                  <span
-                    className={cn(
-                      "text-h6 w-7 text-center tabular-nums",
-                      qty && "text-destructive",
-                    )}
-                    aria-label={`${p.name} kurang ${qty}`}
-                  >
-                    {qty}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label={`Tambah kekurangan ${p.name}`}
-                    disabled={qty >= p.qty}
-                    onClick={() => change(p.id, qty + 1, p.qty)}
-                  >
-                    <PlusIcon />
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="shortage-note">Catatan (opsional)</Label>
-            <Input
-              id="shortage-note"
-              value={note}
-              placeholder="Contoh: kaos L panjang kurang 1"
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </div>
-          <Button size="lg" disabled={!total || saving} onClick={submit}>
-            Kirim laporan{total ? ` (${total} kurang)` : ""}
-          </Button>
-        </div>
-      </DrawerContent>
-    </Drawer>
+    <ResponsiveSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Ada yang kurang?"
+      description="Isi jumlah barang yang kurang. PIC akan melihatnya di kartu bidangmu."
+    >
+      <ul className="divide-y rounded-xl border px-3.5">
+        {products.map((p) => {
+          const qty = missing[p.id] ?? 0;
+          return (
+            <li key={p.name} className="flex items-center gap-3 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-body font-bold">{p.name}</p>
+                <p className="text-label text-foreground-secondary">
+                  Harusnya {p.qty}
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label={`Kurangi ${p.name}`}
+                disabled={!qty}
+                onClick={() => change(p.id, qty - 1, p.qty)}
+              >
+                <MinusIcon />
+              </Button>
+              <span
+                className={cn(
+                  "text-h6 w-7 text-center tabular-nums",
+                  qty && "text-destructive",
+                )}
+                aria-label={`${p.name} kurang ${qty}`}
+              >
+                {qty}
+              </span>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label={`Tambah kekurangan ${p.name}`}
+                disabled={qty >= p.qty}
+                onClick={() => change(p.id, qty + 1, p.qty)}
+              >
+                <PlusIcon />
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="shortage-note">Catatan (opsional)</Label>
+        <Input
+          id="shortage-note"
+          value={note}
+          placeholder="Contoh: kaos L panjang kurang 1"
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </div>
+      <Button size="lg" disabled={!total || saving} onClick={submit}>
+        Kirim laporan{total ? ` (${total} kurang)` : ""}
+      </Button>
+    </ResponsiveSheet>
   );
 }
 
