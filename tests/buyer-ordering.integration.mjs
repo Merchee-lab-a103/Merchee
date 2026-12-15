@@ -801,7 +801,8 @@ async function verifySprintOne(owner, outsider, paidBuyer, lateBuyer) {
     /^%PDF-/,
   );
   assert.equal((await write("/complete", {})).status, 200);
-  assert.equal((await api(hr + "/claim-all", null, {})).status, 409);
+  // PO Selesai: yang baru mengambil belakangan masih bisa dicentang.
+  assert.equal((await api(hr + "/claim-all", null, {})).status, 200);
   const copy = await write("/duplicate", {
     title: "Salinan Sprint 1",
     targetType: "STAFF",

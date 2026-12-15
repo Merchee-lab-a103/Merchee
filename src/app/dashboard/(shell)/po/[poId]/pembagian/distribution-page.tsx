@@ -368,14 +368,11 @@ function SubsectionDetail({
   const detail = useApi(`distribution-detail:${s.id}`, () =>
     getDistributionDetail(po.id, s.id),
   );
-  const toggle = useClaimToggle(async (orderId, claimed) => {
+  const claims = useClaimToggle(async (orderId, claimed) => {
     const result = await setOrderClaim(po.id, orderId, claimed);
     // Muat ulang daftar bidang sekalian memberi tahu kalau Keuangan baru terbuka.
     onChanged(Boolean(result.financeOpened));
   });
-  // PO Selesai: hanya baca, jadi semua centang dan tombol nonaktif.
-  const readOnly = po.status === "COMPLETED";
-  const claims = readOnly ? { ...toggle, isBusy: () => true } : toggle;
   const [confirming, setConfirming] = useState(false);
   const [completing, setCompleting] = useState(false);
 
@@ -456,7 +453,7 @@ function SubsectionDetail({
         <Button
           variant="outline"
           size="lg"
-          disabled={readOnly || completing}
+          disabled={completing}
           onClick={() => setConfirming(true)}
           className="w-full rounded-full"
         >

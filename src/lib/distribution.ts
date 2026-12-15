@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { fail, ok } from "@/lib/api-stub";
 import { isRecord } from "@/lib/buyer-variants";
-import { lockPo, poCompleted } from "@/lib/po-lifecycle";
+import { lockPo } from "@/lib/po-lifecycle";
 import {
   getWorkflowOrders,
   invalidStage,
@@ -219,7 +219,6 @@ export async function readHr(token: string) {
         picWhatsapp: po.picWhatsapp ?? "",
         distributionDate: po.distributionDate,
         distributionLocation: po.distributionLocation,
-        readOnly: po.status === "COMPLETED",
         receivedConfirmed: detail.receivedConfirmed,
         shortages: detail.shortages,
         shortageCount: detail.shortageCount,
@@ -263,7 +262,7 @@ async function withDistribution(
       return notFound();
     if (!po || po.status === "DRAFT" || po.status === "OPEN")
       return token ? notFound() : invalidStage();
-    if (po.status === "COMPLETED") return poCompleted();
+    // PO Selesai tetap boleh: orang yang baru mengambil masih bisa dicentang.
     const stage = await tx.preOrder.findUniqueOrThrow({
       where: { id: poId },
       select: { currentStep: true },

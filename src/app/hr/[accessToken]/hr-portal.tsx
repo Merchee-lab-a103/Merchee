@@ -176,7 +176,7 @@ function ReceiveView({
     <>
       <Button
         size="lg"
-        disabled={saving || data.readOnly}
+        disabled={saving}
         onClick={() => confirm()}
         className="md:flex-1"
       >
@@ -186,7 +186,7 @@ function ReceiveView({
         variant="outline"
         size="lg"
         onClick={() => setReporting(true)}
-        disabled={saving || data.readOnly}
+        disabled={saving}
       >
         Ada yang kurang
       </Button>
@@ -388,11 +388,10 @@ function ShareView({
   token: string;
   onReload: () => void;
 }) {
-  const toggle = useClaimToggle(
+  const claims = useClaimToggle(
     (orderId, claimed) => hrSetClaim(token, orderId, claimed),
     onReload,
   );
-  const claims = data.readOnly ? { ...toggle, isBusy: () => true } : toggle;
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [claimingAll, setClaimingAll] = useState(false);
@@ -434,7 +433,7 @@ function ShareView({
   const claimAllButton = (
     <Button
       size="lg"
-      disabled={!eligible.length || claimingAll || data.readOnly}
+      disabled={!eligible.length || claimingAll}
       onClick={() => setConfirming(true)}
       className="w-full"
     >
