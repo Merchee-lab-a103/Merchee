@@ -13,6 +13,7 @@ import {
   displayDate,
   displayLongDate,
   stateLabel,
+  stateVariant,
   type Item,
   type ProductRule,
 } from "@/modules/vendor/model";
@@ -138,7 +139,7 @@ export default async function VendorPage({
     content = (
       <>
         <VendorHeading title="Profil vendor" />
-        <div className="w-full max-w-144">
+        <div className="w-full max-w-xl">
           <ProfileForm email={user.email} profile={profile} />
         </div>
       </>
@@ -231,7 +232,7 @@ export default async function VendorPage({
                   className={`${card} hover:border-primary flex flex-wrap items-center justify-between gap-3`}
                 >
                   <div className="min-w-0">
-                    <strong className="text-h6 break-words">{row.title}</strong>
+                    <strong className="text-h6 wrap-break-word">{row.title}</strong>
                     <p className="text-muted-foreground text-label">
                       {(row.items as unknown as Item[]).reduce(
                         (sum, item) => sum + item.qty,
@@ -241,14 +242,9 @@ export default async function VendorPage({
                     </p>
                   </div>
                   <div className="flex items-center gap-2.5">
-                    {/* Kuning = perlu dijawab vendor (bukti DP/permintaan baru). */}
                     <Badge
                       variant={
-                        row.waiting
-                          ? "outline"
-                          : row.state === "DP" || row.state === "OPEN"
-                            ? "warning"
-                            : "info"
+                        row.waiting ? "outline" : stateVariant(row.state)
                       }
                     >
                       {row.waiting
