@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   CheckIcon,
@@ -38,11 +39,13 @@ const isMerchee = (vo: VendorOrder) =>
   vo.vendorAccount && vo.paymentScheme !== "ONLINE_STORE";
 
 /**
- * Dari sisi PIC sudah beres: terkirim dan dibayar. Sama dengan aturan BE yang
- * membuka Produksi.
+ * Dari sisi PIC sudah beres: terkirim dan dibayar, dan DP-nya tidak dibilang
+ * belum masuk. Sama dengan aturan BE yang membuka Produksi.
  */
 export const isSettled = (vo: VendorOrder) =>
-  vo.sendStatus === "SENT" && vo.paymentStatus !== "UNPAID";
+  vo.sendStatus === "SENT" &&
+  vo.paymentStatus !== "UNPAID" &&
+  vo.progress?.dp.status !== "NOT_RECEIVED";
 
 /** Masih ada yang harus dikerjakan PIC di kartu ini. */
 const needsAction = (vo: VendorOrder) =>
@@ -156,20 +159,23 @@ function MercheeCard({
         />
       )}
       <div className="flex flex-col gap-2.5">
-        {payable ? (
-          <Line
-            icon={CreditCardIcon}
-            label={payLabel}
-            value={rupiah(vo.payNowAmount)}
-            strong
-          />
-        ) : (
-          <Line
-            icon={status === "PENDING" ? ClockIcon : CheckIcon}
-            label={status === "PENDING" ? `${payLabel} dikirim` : payLabel}
-            value={rupiah(vo.payNowAmount)}
-          />
-        )}
+        <div className="flex flex-col gap-1.5">
+          {payable ? (
+            <Line
+              icon={CreditCardIcon}
+              label={payLabel}
+              value={rupiah(vo.payNowAmount)}
+              strong
+            />
+          ) : (
+            <Line
+              icon={status === "PENDING" ? ClockIcon : CheckIcon}
+              label={status === "PENDING" ? `${payLabel} dikirim` : payLabel}
+              value={rupiah(vo.payNowAmount)}
+            />
+          )}
+          {vo.dpBreakdown && <DpBreakdown rows={vo.dpBreakdown} />}
+        </div>
         {!full && (
           <Line
             icon={status === "PAID" ? CheckIcon : ClockIcon}
@@ -211,6 +217,44 @@ function MercheeCard({
         )
       )}
     </Card>
+  );
+}
+
+/**
+ * "Lihat hitungan" di bawah DP gabungan: persen DP tiap barang dari subtotalnya,
+ * supaya jelas kenapa persennya mis. 37%.
+ */
+function DpBreakdown({
+  rows,
+}: {
+  rows: NonNullable<VendorOrder["dpBreakdown"]>;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex flex-col gap-2 pl-6.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="text-primary text-caption focus-visible:ring-ring w-fit rounded-sm font-bold outline-none hover:underline focus-visible:ring-4"
+      >
+        {open ? "Tutup hitungan" : "Lihat hitungan"}
+      </button>
+      {open && (
+        <ul className="bg-accent/60 text-caption flex flex-col gap-1.5 rounded-lg p-3">
+          {rows.map((row, index) => (
+            <li key={index} className="flex justify-between gap-3">
+              <span className="text-foreground-secondary min-w-0">
+                {row.productName} · {row.percent}% dari {rupiah(row.subtotal)}
+              </span>
+              <span className="shrink-0 font-bold">
+                {rupiah(Math.round(row.amount))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

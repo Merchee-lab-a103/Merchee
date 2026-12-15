@@ -393,6 +393,18 @@ export type VendorOrder = {
   payNowAmount: number;
   /** Persen DP untuk label; 100 untuk bayar penuh. */
   dpPercent: number;
+  /**
+   * Rincian DP per barang (subtotal × persen DP barang); hanya kalau persen DP
+   * barangnya berbeda, mis. Kaos 30% + Topi 50% = DP 37%.
+   */
+  dpBreakdown:
+    | {
+        productName: string;
+        subtotal: number;
+        percent: number;
+        amount: number;
+      }[]
+    | null;
   /** Vendor punya akun Merchee: pesanan masuk ke portal vendornya. */
   vendorAccount: boolean;
   /** WhatsApp vendor untuk "Chat vendor". */
@@ -521,7 +533,6 @@ export type DistributionDetail = {
 
 /** GET /api/hr/subsections/[accessToken] */
 export type HrSubsection = {
-  readOnly: boolean;
   shortageCount: number;
   organizationName: string | null;
   poTitle: string;

@@ -15,13 +15,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { progressOf } from "@/lib/production-progress";
 import type { Offer } from "@/modules/vendor/model";
-import {
-  hasShortage,
-  pickPortal,
-  sendProof,
-  sendToPortal,
-  snapshotProductIds,
-} from "@/lib/vendor-portal-link";
+import { pickPortal, sendProof, sendToPortal } from "@/lib/vendor-portal-link";
 
 type VendorItem = {
   productId: string;
@@ -128,8 +122,6 @@ export async function getVendorOrders(
     group.lines.push(line);
     groups.set(key, group);
   }
-  // Persen DP dari penawaran vendor Merchee yang dipilih di Cari vendor.
-  // Kosong/0% = vendor tidak menentukan, jadi tetap 50%; 100% = bayar penuh.
   const owners = [...groups.values()].flatMap((g) => g.vendorUserId ?? []);
   const [quotes, profiles] = owners.length
     ? await Promise.all([
@@ -161,25 +153,48 @@ export async function getVendorOrders(
         }
       : null;
   };
-  const quoteDp = (ownerId: string | null) =>
-    Math.max(
+  /**
+   * Penawaran yang dipilih PIC untuk barang itu di Cari vendor. Satu vendor hanya
+   * punya satu penawaran aktif per barang, dan memilihnya mengisi vendor barang.
+   */
+  const selectedOffer = (group: Group, productId: string) =>
+    (quotes.find(
+      (q) => q.ownerId === group.vendorUserId && q.productId === productId,
+    )?.offer ?? null) as Offer | null;
+  /** Persen DP barang dari penawarannya. Kosong/0% = vendor tidak menentukan: 50%. */
+  const itemDp = (group: Group, item: VendorItem) =>
+    Math.min(Number(selectedOffer(group, item.productId)?.dp) || 50, 100);
+  /** DP vendor = jumlah DP tiap barang (subtotal × persen DP barang itu). */
+  const quoteDp = (group: Group, items: VendorItem[]) =>
+    items.reduce(
+      (sum, item) => sum + (item.subtotal * itemDp(group, item)) / 100,
       0,
-      ...quotes
-        .filter((q) => q.ownerId === ownerId)
-        .map((q) => Number((q.offer as { dp?: unknown } | null)?.dp) || 0),
     );
+  /**
+   * Rincian DP per barang untuk "Lihat hitungan". Hanya kalau persen DP barangnya
+   * berbeda dan jumlahnya sama dengan DP yang dibayar.
+   */
+  const dpBreakdown = (group: Group, items: VendorItem[], payNow: number) => {
+    const rows = items.map((item) => {
+      const percent = itemDp(group, item);
+      return {
+        productName: item.productName,
+        subtotal: item.subtotal,
+        percent,
+        amount: (item.subtotal * percent) / 100,
+      };
+    });
+    const mixed = new Set(rows.map((row) => row.percent)).size > 1;
+    const sum = Math.ceil(rows.reduce((total, row) => total + row.amount, 0));
+    return mixed && sum === payNow ? rows : null;
+  };
   /**
    * Barang yang dipesan di bawah minimal order di penawaran vendor Merchee yang
    * dipilih. Hanya peringatan: PIC bisa sudah sepakat lewat chat.
    */
   const belowMinimum = (group: Group, items: VendorItem[]) =>
     items.flatMap((item) => {
-      const tiers = (
-        quotes.find(
-          (q) =>
-            q.ownerId === group.vendorUserId && q.productId === item.productId,
-        )?.offer as Offer | null
-      )?.tiers;
+      const tiers = selectedOffer(group, item.productId)?.tiers;
       if (!tiers?.length) return [];
       const minimum = Math.min(...tiers.map((t) => t.minimum));
       return item.qty < minimum
@@ -217,11 +232,12 @@ export async function getVendorOrders(
         record && sent ? pickPortal(portals, record.id) : undefined;
       const progress = portal ? progressOf(portal) : null;
       const paymentStatus = record?.paymentStatus ?? "UNPAID";
-      const offerDp =
-        group.paymentScheme === "DP_50" ? quoteDp(group.vendorUserId) : 0;
+      const offerDp = Math.ceil(quoteDp(group, items));
       const paymentScheme = sent
         ? record.paymentScheme
-        : offerDp >= 100
+        : group.paymentScheme === "DP_50" &&
+            totalCost > 0 &&
+            offerDp >= totalCost
           ? "FULL"
           : group.paymentScheme;
       const payNowAmount =
@@ -229,7 +245,7 @@ export async function getVendorOrders(
           ? totalCost
           : sent
             ? record.dpAmount || Math.ceil(totalCost / 2)
-            : Math.ceil((totalCost * (offerDp || 50)) / 100);
+            : offerDp;
       return {
         group,
         record,
@@ -260,11 +276,18 @@ export async function getVendorOrders(
           items,
           totalCost,
           payNowAmount,
-          /** Persen DP untuk label "DP {n}%"; 100 untuk bayar penuh. */
+          /**
+           * Persen DP untuk label "DP {n}%"; 100 hanya untuk bayar penuh. Barang
+           * dengan persen DP berbeda menghasilkan persen gabungan, mis. 37%.
+           */
           dpPercent:
             paymentScheme === "DP_50" && totalCost > 0
-              ? Math.round((payNowAmount / totalCost) * 100)
+              ? Math.min(99, Math.round((payNowAmount / totalCost) * 100))
               : 100,
+          dpBreakdown:
+            paymentScheme === "DP_50"
+              ? dpBreakdown(group, items, payNowAmount)
+              : null,
           vendorAccount: Boolean(group.vendorUserId),
           /** WhatsApp untuk "Chat vendor": data vendor, lalu profil portalnya. */
           whatsapp:
@@ -295,10 +318,17 @@ export const allSent = ({
   result.length > 0 &&
   result.every(({ view }) => view.sendStatus === "SENT");
 
-/** Semua vendor sudah dibayar (DP/penuh/struk toko): Produksi terbuka. */
+/**
+ * Semua vendor sudah dibayar (DP/penuh/struk toko): Produksi terbuka. Vendor
+ * yang bilang DP-nya belum masuk tidak dihitung dibayar.
+ */
 export const allPaid = (data: Awaited<ReturnType<typeof getVendorOrders>>) =>
   allSent(data) &&
-  data.result.every(({ view }) => view.paymentStatus !== "UNPAID");
+  data.result.every(
+    ({ view }) =>
+      view.paymentStatus !== "UNPAID" &&
+      view.progress?.dp.status !== "NOT_RECEIVED",
+  );
 
 /**
  * Pesanan vendor yang sudah dikirim tapi belum lunas. Memblokir "Selesaikan PO",
@@ -559,6 +589,10 @@ export async function payVendorDp(
       },
     });
     view.paymentStatus = paymentStatus;
+    // Bukti baru setelah "belum masuk": vendor kembali menunggu konfirmasi, jadi
+    // Produksi bisa terbuka kalau vendor lain sudah beres.
+    if (view.progress?.dp.status === "NOT_RECEIVED")
+      view.progress.dp = { status: "PENDING", at: new Date().toISOString() };
     await openProduction(tx, poId, data);
     return ok({ vendorOrderId, paymentStatus, paidAt: new Date() });
   });
@@ -619,12 +653,6 @@ export async function payVendor(
       return invalidStage();
     if (!(await verifyAsset(tx, finalProofUrl, ownerId, poId, "VENDOR_PROOF")))
       return fail("Bukti pelunasan tidak valid.");
-    if (await hasShortage(tx, poId, snapshotProductIds(record.itemsSnapshot)))
-      return fail(
-        "Pelunasan bisa dibayar setelah kekurangan barang beres.",
-        409,
-        "SHORTAGE_PENDING",
-      );
     if (portal) await sendProof(tx, portal, "final", finalProofUrl);
     const paymentStatus = portal ? "DP_PAID" : "PAID";
     await tx.vendorOrder.update({

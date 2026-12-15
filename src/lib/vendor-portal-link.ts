@@ -208,15 +208,6 @@ export async function rejectedOrderIds(
   return ids.filter((id) => pickPortal(portals, id)?.state === "REJECTED");
 }
 
-/** Barang dari `productIds` yang dicatat datang kurang dari pesanan. */
-export async function hasShortage(tx: Tx, poId: string, productIds: string[]) {
-  const records = await tx.arrivalRecord.findMany({
-    where: { poId, productId: { in: productIds } },
-    select: { promisedQty: true, receivedQty: true },
-  });
-  return records.some((r) => r.receivedQty < r.promisedQty);
-}
-
 /** Id barang di snapshot pesanan vendor. */
 export function snapshotProductIds(snapshot: Prisma.JsonValue) {
   return Array.isArray(snapshot)

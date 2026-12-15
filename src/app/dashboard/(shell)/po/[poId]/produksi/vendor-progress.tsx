@@ -46,8 +46,7 @@ export const arrivedAll = (vendor: ProductionVendor, rows: ArrivalRow[]) =>
   productStatus(vendorRows(vendor, rows)).kind === "COMPLETE";
 
 /**
- * Status pelunasan: vendor Merchee dari konfirmasinya di portal, vendor manual
- * dari status bayar (langsung Lunas setelah dicatat).
+ * Status pelunasan dari vendor Merchee 
  */
 function finalState(vendor: ProductionVendor) {
   const hasFinal =
@@ -61,7 +60,6 @@ function finalState(vendor: ProductionVendor) {
     hasFinal,
     status,
     note: vendor.progress?.final.note,
-    // Pelunasan dibayar setelah DP; bisa diunggah ulang kalau dibilang belum masuk.
     payable:
       hasFinal &&
       vendor.paymentStatus === "DP_PAID" &&
@@ -107,8 +105,7 @@ export function ProductionCard({
   const rest = vendor.totalCost - vendor.payNowAmount;
   const shortage = arrival.kind === "SHORT";
   const complete = arrival.kind === "COMPLETE";
-  // Pelunasan ditahan selama ada barang kurang (aturan BE).
-  const canPay = !readOnly && final.payable && !shortage;
+  const canPay = !readOnly && final.payable;
   const record = !readOnly && canRecord;
   const chat = chatLink(vendor, poTitle);
 
