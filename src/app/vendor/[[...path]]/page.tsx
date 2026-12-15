@@ -232,7 +232,9 @@ export default async function VendorPage({
                   className={`${card} hover:border-primary flex flex-wrap items-center justify-between gap-3`}
                 >
                   <div className="min-w-0">
-                    <strong className="text-h6 wrap-break-word">{row.title}</strong>
+                    <strong className="text-h6 wrap-break-word">
+                      {row.title}
+                    </strong>
                     <p className="text-muted-foreground text-label">
                       {(row.items as unknown as Item[]).reduce(
                         (sum, item) => sum + item.qty,

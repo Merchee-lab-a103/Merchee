@@ -38,7 +38,7 @@ export function nameFromFile(fileName: string) {
 }
 
 /**
- * "Unggah beberapa foto": tiap foto jadi satu barang. 
+ * "Unggah beberapa foto": tiap foto jadi satu barang.
  */
 export function BulkAdd({
   poId,
