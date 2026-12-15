@@ -808,8 +808,7 @@ function ProfitBox({
         </span>
       </span>
       <span className="text-caption">
-        Harga jual {Math.round((profit / price) * 100)}% dari
-        harga modal
+        Untung {Math.round((profit / price) * 100)}% dari harga jual
       </span>
     </div>
   );
