@@ -220,6 +220,7 @@ function Directory({
                 vendorId: row.id,
                 quantity: quantity!,
                 dueDate: before,
+                item,
               }),
             `Permintaan penawaran terkirim ke ${row.name}.`,
           )

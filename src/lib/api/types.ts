@@ -627,4 +627,6 @@ export type QuoteRequestBody = {
   quantity: number;
   /** "YYYY-MM-DD" */
   dueDate: string;
+  /** Jenis barang di Ketersediaan vendor yang dipilih di Cari vendor. */
+  item?: string;
 };

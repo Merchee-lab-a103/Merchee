@@ -182,6 +182,7 @@ export default async function VendorPage({
       <QuoteDetail
         key={id}
         quote={quote}
+        closedDates={profile.closedDates as string[]}
         files={files}
         requests={requests.map((request) => ({
           ...request,

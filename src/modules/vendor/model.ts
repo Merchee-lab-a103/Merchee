@@ -16,6 +16,11 @@ export type Item = {
   variant: string;
   qty: number;
   designKey?: string;
+  /**
+   * Salinan barang di Ketersediaan vendor yang dipilih PIC saat meminta
+   * penawaran: isian awal penawaran, sama dengan yang PIC lihat.
+   */
+  rule?: Pick<ProductRule, "minimum" | "price" | "days">;
 };
 export type History = {
   action: string;

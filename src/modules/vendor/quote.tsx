@@ -7,8 +7,10 @@ import type { PortalVendorQuote } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { addWorkDays } from "@/lib/vendor-directory";
 import {
   displayDate,
+  jakartaDay,
   rupiah,
   tierTotal,
   type Item,
@@ -33,22 +35,36 @@ export type QuoteSummary = {
 
 export function QuoteDetail({
   quote,
+  closedDates,
   files,
   requests,
 }: {
   quote: PortalVendorQuote;
+  /** Tanggal tutup di Ketersediaan, untuk tanggal sampai awal. */
+  closedDates: string[];
   files: DesignFile[];
   requests: QuoteSummary[];
 }) {
   const { submit, busy, message } = useVendorMutation(`penawaran/${quote.id}`);
   const offer = quote.offer as unknown as Offer | null;
+  const items = quote.items as unknown as Item[];
+  // Isian awal dari Ketersediaan saat PIC meminta penawaran; vendor tinggal
+  // mengubah kalau ada ketentuan khusus.
+  const rule = items.find((item) => item.rule)?.rule;
   const [tiers, setTiers] = useState<Tier[]>(
-    offer?.tiers ?? [{ minimum: 1, price: 0 }],
+    offer?.tiers ?? [
+      rule
+        ? { minimum: rule.minimum, price: rule.price }
+        : { minimum: 1, price: 0 },
+    ],
   );
-  const [delivery, setDelivery] = useState(offer?.delivery ?? "");
+  const [delivery, setDelivery] = useState(
+    () =>
+      offer?.delivery ??
+      (rule ? addWorkDays(jakartaDay(), rule.days, closedDates) : ""),
+  );
   const [dp, setDp] = useState(String(offer?.dp ?? ""));
   const [asking, setAsking] = useState(false);
-  const items = quote.items as unknown as Item[];
   const quantity = items.reduce((sum, item) => sum + item.qty, 0);
   const editable = quote.state === "OPEN";
   const total = editable ? tierTotal(tiers, quantity) : (offer?.total ?? null);

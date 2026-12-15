@@ -12,7 +12,12 @@ import { lockPo, poCompleted } from "@/lib/po-lifecycle";
 import { requireSameOrigin } from "@/lib/po-workflow";
 import { prisma } from "@/lib/prisma";
 import { copyAsset, rejectedOrderIds } from "@/lib/vendor-portal-link";
-import { jakartaDay, validDate, type Item } from "@/modules/vendor/model";
+import {
+  jakartaDay,
+  validDate,
+  type Item,
+  type ProductRule,
+} from "@/modules/vendor/model";
 
 /** Minta penawaran barang PO ke satu vendor portal; muncul di menu Penawaran vendor. */
 export async function POST(
@@ -32,10 +37,12 @@ export async function POST(
     !validPositiveInt(body.quantity) ||
     body.quantity > 2_147_483_647 ||
     !validDate(body.dueDate) ||
-    body.dueDate <= jakartaDay()
+    body.dueDate <= jakartaDay() ||
+    (body.item !== undefined && typeof body.item !== "string")
   )
     return fail("Isi jumlah dan tanggal sampai yang valid.");
   const { vendorId, quantity, dueDate } = body;
+  const itemName = body.item?.trim().toLowerCase();
 
   return prisma.$transaction(async (tx) => {
     const locked = await lockPo(tx, poId);
@@ -62,7 +69,7 @@ export async function POST(
       }),
       tx.portalVendorProfile.findUnique({
         where: { userId: vendorId },
-        select: { userId: true },
+        select: { userId: true, products: true },
       }),
     ]);
     if (!product) return fail("Barang tidak ditemukan.", 404, "NOT_FOUND");
@@ -77,6 +84,11 @@ export async function POST(
     if (active) return ok(active);
     // File desain ikut, supaya vendor bisa menghitung harga sablonnya.
     const designKey = await copyAsset(tx, product.designFileUrl);
+    // Harga dan lama pengerjaan di Ketersediaan disalin sekarang, supaya isian
+    // awal vendor sama dengan yang PIC lihat walau Ketersediaan diubah nanti.
+    const rule = (vendor.products as unknown as ProductRule[]).find(
+      (r) => r.enabled && r.name.trim().toLowerCase() === itemName,
+    );
     const items: Item[] = [
       {
         name: product.name,
@@ -85,6 +97,9 @@ export async function POST(
           "Tanpa varian",
         qty: quantity,
         ...(designKey && { designKey }),
+        ...(rule && {
+          rule: { minimum: rule.minimum, price: rule.price, days: rule.days },
+        }),
       },
     ];
     const quote = await tx.portalVendorQuote.create({
