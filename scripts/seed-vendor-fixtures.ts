@@ -80,6 +80,8 @@ try {
     finalAmount: 720_000,
     dpProofKey,
     finalProofKey,
+    // Pesanan masuk bersama bukti DP; vendor tinggal mengonfirmasi DP.
+    state: "DP",
     shortages: [
       { name: "Kaos panitia", variant: "L / Lengan panjang", qty: 1 },
     ],

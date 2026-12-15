@@ -4,13 +4,8 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileRow } from "@/components/file-row";
+import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -161,7 +156,6 @@ export function ReasonDialog({
   open,
   onOpenChange,
   title,
-  description,
   placeholder,
   confirm,
   busy,
@@ -171,7 +165,6 @@ export function ReasonDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description: string;
   placeholder: string;
   confirm: string;
   busy: boolean;
@@ -200,50 +193,51 @@ export function ReasonDialog({
     }
   }
   return (
-    <Dialog open={open} onOpenChange={(next) => !busy && close(next)}>
-      <DialogContent className="gap-4 sm:max-w-108">
-        <div className="flex flex-col gap-2 pr-10">
-          <DialogTitle className="text-h5">{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+    // Pop-up di desktop, bottom sheet di HP: cukup judul, isian Alasan, dan tombol.
+    <ResponsiveSheet
+      open={open}
+      onOpenChange={(next) => !busy && close(next)}
+      title={title}
+      showClose={false}
+      className="sm:max-w-108"
+    >
+      <form onSubmit={send} className="flex flex-col gap-4" noValidate>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="vendor-reason">Alasan</Label>
+          <Textarea
+            id="vendor-reason"
+            value={reason}
+            maxLength={300}
+            placeholder={placeholder}
+            aria-invalid={missing || undefined}
+            onChange={(e) => {
+              setReason(e.target.value);
+              setMissing(false);
+            }}
+          />
+          {missing && <FieldError>Isi alasannya dulu.</FieldError>}
+          {failed && message && <FieldError>{message}</FieldError>}
         </div>
-        <form onSubmit={send} className="flex flex-col gap-4" noValidate>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="vendor-reason">Alasan</Label>
-            <Textarea
-              id="vendor-reason"
-              value={reason}
-              maxLength={300}
-              placeholder={placeholder}
-              aria-invalid={missing || undefined}
-              onChange={(e) => {
-                setReason(e.target.value);
-                setMissing(false);
-              }}
-            />
-            {missing && <FieldError>Isi alasannya dulu.</FieldError>}
-            {failed && message && <FieldError>{message}</FieldError>}
-          </div>
-          <div className="flex gap-2.5">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => close(false)}
-              className="flex-1"
-            >
-              Batal
-            </Button>
-            <Button
-              type="submit"
-              variant="destructive"
-              disabled={busy}
-              className="flex-1"
-            >
-              {busy ? "Mengirim…" : confirm}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        <div className="flex gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => close(false)}
+            className="flex-1"
+          >
+            Batal
+          </Button>
+          <Button
+            type="submit"
+            variant="destructive"
+            disabled={busy}
+            className="flex-1"
+          >
+            {busy ? "Mengirim…" : confirm}
+          </Button>
+        </div>
+      </form>
+    </ResponsiveSheet>
   );
 }

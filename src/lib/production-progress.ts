@@ -1,24 +1,22 @@
-import { stages, stageStates, type History } from "@/modules/vendor/model";
+import {
+  stageEntry,
+  stages,
+  stageStates,
+  type History,
+} from "@/modules/vendor/model";
 
 /** Riwayat yang ditambahkan sisi PIC saat bukti pelunasan dikirim ke vendor. */
 export const FINAL_PROOF_SENT = "Bukti pelunasan dikirim";
-/** Riwayat saat PIC mengirim bukti DP (setelah vendor menerima pesanan). */
+/** Riwayat saat PIC mengirim bukti DP (bersama pesanannya, atau bukti ulang). */
 export const DP_PROOF_SENT = "Bukti DP dikirim";
 
 /**
  * Status satu pembayaran ke vendor berakun Merchee:
- * NONE tidak perlu dibayar, UNPAID belum ada bukti, WAITING_ACCEPT pesanan belum
- * diterima vendor, PENDING menunggu konfirmasi vendor, NOT_RECEIVED vendor bilang
- * belum masuk, CONFIRMED dikonfirmasi vendor.
+ * NONE tidak perlu dibayar, UNPAID belum ada bukti, PENDING menunggu konfirmasi
+ * vendor, NOT_RECEIVED vendor bilang belum masuk, CONFIRMED dikonfirmasi vendor.
  */
 export type PaymentState = {
-  status:
-    | "NONE"
-    | "UNPAID"
-    | "WAITING_ACCEPT"
-    | "PENDING"
-    | "NOT_RECEIVED"
-    | "CONFIRMED";
+  status: "NONE" | "UNPAID" | "PENDING" | "NOT_RECEIVED" | "CONFIRMED";
   at: string | null;
   /** Alasan vendor saat bilang pembayaran belum masuk. */
   note?: string;
@@ -28,17 +26,15 @@ export type PaymentState = {
 export type VendorProgress = {
   state: string;
   dueDate: string;
-  /** Diterima, Bahan, Produksi, QC, Dikirim beserta tanggal tercapainya. */
+  /** Diterima, Bahan, Dikerjakan, QC, Dikirim beserta tanggal tercapainya. */
   stages: { label: string; at: string | null }[];
-  /** Indeks tahap sekarang; -1 = belum diterima vendor. */
+  /** Indeks tahap sekarang; -1 = DP belum dikonfirmasi vendor. */
   current: number;
   updatedAt: string | null;
   dp: PaymentState;
   final: PaymentState;
   shortages: { name: string; variant: string; qty: number }[];
   replacementSentAt: string | null;
-  /** Alasan vendor menolak pesanan (state REJECTED). */
-  rejectReason: string | null;
 };
 
 type PortalOrder = {
@@ -82,13 +78,11 @@ export function progressOf(order: PortalOrder): VendorProgress {
     ? { status: "NONE", at: null }
     : dpConfirmed
       ? { status: "CONFIRMED", at: dpConfirmed }
-      : order.state === "NEW"
-        ? { status: "WAITING_ACCEPT", at: null }
-        : dpLast?.action === "DP belum masuk"
-          ? notReceived(dpLast)
-          : order.dpProofKey
-            ? { status: "PENDING", at: dpLast?.at ?? null }
-            : { status: "UNPAID", at: null };
+      : dpLast?.action === "DP belum masuk"
+        ? notReceived(dpLast)
+        : order.dpProofKey
+          ? { status: "PENDING", at: dpLast?.at ?? null }
+          : { status: "UNPAID", at: null };
 
   const finalConfirmed = at(history, "Pelunasan dikonfirmasi");
   const finalLast = latest(history, [
@@ -110,7 +104,7 @@ export function progressOf(order: PortalOrder): VendorProgress {
     dueDate: order.dueDate,
     stages: stages.map((label, i) => ({
       label,
-      at: i === 0 ? received : at(history, label),
+      at: i === 0 ? received : (stageEntry(history, label)?.at ?? null),
     })),
     current: index,
     updatedAt: history.at(-1)?.at ?? null,
@@ -120,9 +114,5 @@ export function progressOf(order: PortalOrder): VendorProgress {
       ? (order.shortages as VendorProgress["shortages"])
       : [],
     replacementSentAt: order.replacementSentAt?.toISOString() ?? null,
-    rejectReason:
-      order.state === "REJECTED"
-        ? (latest(history, ["Pesanan ditolak"])?.note ?? null)
-        : null,
   };
 }

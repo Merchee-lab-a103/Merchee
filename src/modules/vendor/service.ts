@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { fail, ok } from "@/lib/api-stub";
 import { lockPo } from "@/lib/po-lifecycle";
-import { beginProduction } from "@/lib/production";
+import { progressOf } from "@/lib/production-progress";
 import {
   providers,
   stages,
@@ -239,7 +239,7 @@ export async function respondToOrder(ownerId: string, id: string, body: Body) {
     return ok({ saved: true });
   if (expected !== order.state) return conflict();
   const note = reasonOf(body.reason);
-  if ((action === "reject" || action === "unreceived") && !note) return bad();
+  if (action === "unreceived" && !note) return bad();
   const now = new Date();
   let state = order.state;
   let label: string;
@@ -250,17 +250,14 @@ export async function respondToOrder(ownerId: string, id: string, body: Body) {
     (order.shortages as unknown[]).length > 0 &&
     !order.replacementSentAt;
 
+  // Pesanan masuk bersama bukti DP, jadi vendor tidak menerima/menolak pesanan;
+  // yang dijawab hanya buktinya. Setelah "belum masuk", tunggu bukti baru dari PIC.
+  const progress = progressOf(order);
   if (replacement) {
     label = "Susulan dikirim";
-  } else if (state === "NEW" && action === "accept") {
-    state = order.dpAmount > 0 ? "DP" : "RECEIVED";
-    label = "Pesanan diterima";
-  } else if (state === "NEW" && action === "reject") {
-    state = "REJECTED";
-    label = "Pesanan ditolak";
   } else if (
     state === "DP" &&
-    order.dpProofKey &&
+    progress.dp.status === "PENDING" &&
     (action === "confirm" || action === "unreceived")
   ) {
     if (action === "confirm") state = "RECEIVED";
@@ -270,8 +267,7 @@ export async function respondToOrder(ownerId: string, id: string, body: Body) {
     label = stages[index + 1];
   } else if (
     state === "SHIPPED" &&
-    order.finalAmount > 0 &&
-    order.finalProofKey &&
+    progress.final.status === "PENDING" &&
     (action === "confirm" || action === "unreceived")
   ) {
     if (action === "confirm") state = "DONE";
@@ -297,9 +293,7 @@ export async function respondToOrder(ownerId: string, id: string, body: Body) {
             action: label,
             at: now.toISOString(),
             requestId,
-            ...(note && (action === "reject" || action === "unreceived")
-              ? { note }
-              : {}),
+            ...(note && action === "unreceived" ? { note } : {}),
           },
         ],
         ...(replacement && { replacementSentAt: now }),
@@ -318,9 +312,6 @@ export async function respondToOrder(ownerId: string, id: string, body: Body) {
         where: { id: order.poRef, paymentStatus: "DP_PAID" },
         data: { paymentStatus: "PAID" },
       });
-    // Vendor mulai mengerjakan: pembeli pindah ke Diproduksi.
-    if (state === "RECEIVED" && expected !== "RECEIVED")
-      await beginProduction(tx, linked.poId);
     return count;
   });
   return count ? ok({ saved: true }) : conflict();

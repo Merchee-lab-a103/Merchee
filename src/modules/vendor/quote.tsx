@@ -1,14 +1,15 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
 import { PlusIcon, XIcon } from "lucide-react";
 import type { PortalVendorQuote } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { addWorkDays } from "@/lib/vendor-directory";
 import {
   displayDate,
+  jakartaDay,
   rupiah,
   tierTotal,
   type Item,
@@ -24,31 +25,39 @@ import {
 } from "./portal-ui";
 import { card, mobileActions } from "./styles";
 
-export type QuoteSummary = {
-  id: string;
-  title: string;
-  dueDate: string;
-  items: Item[];
-};
+/** DP kalau vendor tidak mengisi; PIC juga menghitung kosong/0 sebagai 50%. */
+const DEFAULT_DP = 50;
 
 export function QuoteDetail({
   quote,
+  closedDates,
   files,
-  requests,
 }: {
   quote: PortalVendorQuote;
+  /** Tanggal tutup di Ketersediaan, untuk tanggal sampai awal. */
+  closedDates: string[];
   files: DesignFile[];
-  requests: QuoteSummary[];
 }) {
   const { submit, busy, message } = useVendorMutation(`penawaran/${quote.id}`);
   const offer = quote.offer as unknown as Offer | null;
+  const items = quote.items as unknown as Item[];
+  // Isian awal dari Ketersediaan saat PIC meminta penawaran; vendor tinggal
+  // mengubah kalau ada ketentuan khusus.
+  const rule = items.find((item) => item.rule)?.rule;
   const [tiers, setTiers] = useState<Tier[]>(
-    offer?.tiers ?? [{ minimum: 1, price: 0 }],
+    offer?.tiers ?? [
+      rule
+        ? { minimum: rule.minimum, price: rule.price }
+        : { minimum: 1, price: 0 },
+    ],
   );
-  const [delivery, setDelivery] = useState(offer?.delivery ?? "");
+  const [delivery, setDelivery] = useState(
+    () =>
+      offer?.delivery ??
+      (rule ? addWorkDays(jakartaDay(), rule.days, closedDates) : ""),
+  );
   const [dp, setDp] = useState(String(offer?.dp ?? ""));
   const [asking, setAsking] = useState(false);
-  const items = quote.items as unknown as Item[];
   const quantity = items.reduce((sum, item) => sum + item.qty, 0);
   const editable = quote.state === "OPEN";
   const total = editable ? tierTotal(tiers, quantity) : (offer?.total ?? null);
@@ -81,7 +90,6 @@ export function QuoteDetail({
         open={asking}
         onOpenChange={setAsking}
         title="Tolak permintaan penawaran?"
-        description="Alasanmu akan dilihat PIC saat memilih vendor."
         placeholder="Contoh: bahan yang diminta sedang kosong"
         confirm="Tolak permintaan"
         busy={busy}
@@ -112,27 +120,6 @@ export function QuoteDetail({
           Sampai sebelum {displayDate(quote.dueDate)}
         </p>
       </VendorHeading>
-      {requests.length > 0 && (
-        <nav
-          aria-label="Permintaan penawaran"
-          className="hidden flex-wrap gap-3 md:flex"
-        >
-          {requests.map((request) => (
-            <Link
-              key={request.id}
-              href={`/vendor/penawaran/${request.id}`}
-              aria-current={request.id === quote.id ? "page" : undefined}
-              className="bg-card aria-[current=page]:border-primary aria-[current=page]:shadow-card-raised rounded-lg border px-4.5 py-3"
-            >
-              <strong className="text-body-sm block">{request.title}</strong>
-              <span className="text-muted-foreground text-label">
-                {request.items.reduce((sum, item) => sum + item.qty, 0)} pcs ·
-                sebelum {displayDate(request.dueDate)}
-              </span>
-            </Link>
-          ))}
-        </nav>
-      )}
       <div className="grid min-w-0 items-start gap-3.5 lg:grid-cols-[minmax(0,2fr)_minmax(0,2.9fr)] lg:gap-5">
         <section className={`${card} grid gap-3`}>
           <h2 className="text-h6 md:text-h5">Yang diminta</h2>
@@ -273,27 +260,45 @@ export function QuoteDetail({
                 DP (%)
                 <Input
                   type="number"
-                  min={0}
+                  min={1}
                   max={100}
+                  placeholder={String(DEFAULT_DP)}
                   disabled={!editable}
-                  value={editable ? dp : (offer?.dp ?? "")}
+                  value={editable ? dp : offer?.dp || DEFAULT_DP}
                   onChange={(e) => setDp(e.target.value)}
                 />
               </label>
+              <p className="text-foreground-secondary text-label col-span-2">
+                {editable
+                  ? `Default DP ${DEFAULT_DP}%. Isi 100 kalau minta dibayar penuh di muka.`
+                  : offer?.dp
+                    ? `Customer membayar DP ${offer.dp}% sebelum pesanan dikerjakan.`
+                    : `DP default ${DEFAULT_DP}%.`}
+              </p>
               {delivery > quote.dueDate && (
                 <p role="status" className="text-warning text-label col-span-2">
-                  Tanggal melewati batas PIC.
+                  Tanggal melewati batas customer.
                 </p>
               )}
             </div>
-            <div className="md:bg-foreground md:text-card flex flex-wrap items-baseline justify-between gap-1.5 border-t pt-3 md:rounded-lg md:border-0 md:px-5 md:py-4">
-              <p className="text-label">
-                Untuk {quantity} pcs
-                {total !== null &&
-                  quantity > 0 &&
-                  ` · ${rupiah(total / quantity)}/pcs`}
-              </p>
-              <strong className="text-title-lg md:text-h3">
+            {/* Ringkasan biasa (bukan blok gelap), supaya tidak terlihat seperti tombol. */}
+            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-t pt-3.5">
+              <div className="grid gap-0.5">
+                <p className="text-body-sm font-bold">Total penawaran</p>
+                <p className="text-foreground-secondary text-label">
+                  {quantity} pcs
+                  {total !== null &&
+                    quantity > 0 &&
+                    ` × ${rupiah(total / quantity)}/pcs`}
+                </p>
+              </div>
+              <strong
+                className={cn(
+                  total === null
+                    ? "text-body-sm text-warning"
+                    : "text-title-lg md:text-h4 text-accent-foreground",
+                )}
+              >
                 {total === null ? "Belum ada harga yang sesuai" : rupiah(total)}
               </strong>
             </div>

@@ -299,6 +299,15 @@ async function verifyPoCompletion(open, owner, outsider, buyer, pendingBuyer) {
     (await complete(owner, { confirmOutstandingPayments: "yes" })).status,
     400,
   );
+  // Pembagian belum selesai: PO staff baru bisa diselesaikan di tahap Keuangan.
+  assert.equal(
+    (await complete(owner)).json.error.code,
+    "DISTRIBUTION_INCOMPLETE",
+  );
+  await prisma.preOrder.update({
+    where: { id: po.id },
+    data: { currentStep: 6 },
+  });
   assert.equal((await complete(owner)).json.error.code, "PO_COSTS_MISSING");
   assert.equal((await api(financePath, owner)).json.data.netProfit, null);
   assert.equal((await saveVendor(shirt, outsider)).status, 403);
@@ -673,12 +682,18 @@ async function verifySprintOne(owner, outsider, paidBuyer, lateBuyer) {
       accountName: "Vendor",
     },
   };
+  // Pesanan vendor terkirim bersama bukti DP/bayar penuhnya.
   const sent = await Promise.all([
-    write(`/vendor-orders/${vendor.id}/send`, body),
-    write(`/vendor-orders/${vendor.id}/send`, body),
+    write(`/vendor-orders/${vendor.id}/dp-payment`, body),
+    write(`/vendor-orders/${vendor.id}/dp-payment`, body),
   ]);
-  assert.ok(sent.every((result) => result.json.data.allVendorsSent));
-  assert.equal(await status(paid), "SENT_TO_VENDOR");
+  assert.ok(sent.every((result) => result.status === 200));
+  assert.equal(
+    (await write(`/vendor-orders/${vendor.id}/send`, body)).status,
+    409,
+  );
+  // Semua vendor selesai dibayar: produksi tercatat mulai.
+  assert.equal(await status(paid), "IN_PRODUCTION");
   assert.equal(await status(late), "PENDING_VERIFICATION");
   const spec = await binary(`/vendor-orders/${vendor.id}/export-spec`);
   assert.equal(spec.status, 200);
@@ -687,11 +702,6 @@ async function verifySprintOne(owner, outsider, paidBuyer, lateBuyer) {
     /^%PDF-/,
   );
 
-  assert.equal(
-    (await write("/production", { estimatedArrivalDate: "2027-01-12" })).status,
-    200,
-  );
-  assert.equal(await status(paid), "IN_PRODUCTION");
   assert.equal(
     (
       await write(`/vendor-orders/${vendor.id}/final-payment`, {
@@ -728,7 +738,8 @@ async function verifySprintOne(owner, outsider, paidBuyer, lateBuyer) {
   const shortage = distribution.subsections.find(
     ({ id }) => id === subsection.id,
   );
-  assert.equal(shortage.status, "COMPLETED");
+  // Bidang selesai baru saat semua anggota yang lunas sudah mengambil.
+  assert.equal(shortage.status, "SHORTAGE");
   assert.equal(shortage.shortageCount, 1);
   assert.equal((await api(hr, null)).json.data.shortageCount, 1);
   assert.equal(
@@ -747,6 +758,10 @@ async function verifySprintOne(owner, outsider, paidBuyer, lateBuyer) {
     1,
   );
   assert.equal(await status(paid), "PICKED_UP");
+  const taken = (await load("/distribution")).json.data.subsections.find(
+    ({ id }) => id === subsection.id,
+  );
+  assert.equal(taken.status, "COMPLETED");
   assert.equal(
     (await write(`/orders/${paid.id}/claim`, { claimed: false }, "PATCH"))
       .status,
@@ -795,7 +810,8 @@ async function verifySprintOne(owner, outsider, paidBuyer, lateBuyer) {
     /^%PDF-/,
   );
   assert.equal((await write("/complete", {})).status, 200);
-  assert.equal((await api(hr + "/claim-all", null, {})).status, 409);
+  // PO Selesai: yang baru mengambil belakangan masih bisa dicentang.
+  assert.equal((await api(hr + "/claim-all", null, {})).status, 200);
   const copy = await write("/duplicate", {
     title: "Salinan Sprint 1",
     targetType: "STAFF",

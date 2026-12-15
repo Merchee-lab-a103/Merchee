@@ -220,6 +220,7 @@ function Directory({
                 vendorId: row.id,
                 quantity: quantity!,
                 dueDate: before,
+                item,
               }),
             `Permintaan penawaran terkirim ke ${row.name}.`,
           )
@@ -489,11 +490,22 @@ function Directory({
         </div>
 
         {rows.length === 0 ? (
-          <p className="text-body-sm text-muted-foreground bg-card rounded-xl border px-5.75 py-8 text-center md:rounded-none md:border-0">
-            {vendors.length
-              ? "Belum ada vendor yang sanggup. Coba ubah jumlah, tanggal, atau jenis barang."
-              : "Belum ada vendor yang terdaftar di Merchee."}
-          </p>
+          <div className="bg-card flex flex-col items-center gap-2 rounded-xl border px-5.75 py-8 text-center md:rounded-none md:border-0">
+            <p className="text-body-sm text-muted-foreground">
+              {vendors.length
+                ? "Belum ada vendor yang sanggup. Coba ubah jumlah, tanggal, atau jenis barang."
+                : "Belum ada vendor yang terdaftar di Merchee."}
+            </p>
+            {/* Jalan keluar supaya PIC tidak buntu: barang ini dibeli di toko saja. */}
+            {context?.poStatus === "DRAFT" && (
+              <Link
+                href={`/dashboard/po/${context.poId}/vendor?${new URLSearchParams({ toko: context.productId })}`}
+                className="text-primary text-body-sm font-bold hover:underline"
+              >
+                Beli di toko (non-Merchee)
+              </Link>
+            )}
+          </div>
         ) : (
           <ul className="flex flex-col gap-3 md:gap-0 md:divide-y">
             {rows.map((row) => (

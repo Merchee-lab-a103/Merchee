@@ -21,14 +21,19 @@ import {
 } from "@/components/ui/drawer";
 import { useIsDesktop } from "@/lib/use-is-desktop";
 
-/** Konfirmasi aksi berbahaya: pop-up di desktop, bottom sheet di mobile. */
+/**
+ * Konfirmasi aksi: pop-up di desktop, bottom sheet di mobile.
+ * Tombolnya merah (aksi berbahaya) kecuali `tone="default"`.
+ */
 export function ConfirmDialog({
   open,
   onOpenChange,
   title,
   description,
   confirmLabel,
+  cancelLabel = "Batal",
   pending = false,
+  tone = "destructive",
   onConfirm,
 }: {
   open: boolean;
@@ -36,7 +41,9 @@ export function ConfirmDialog({
   title: string;
   description?: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   pending?: boolean;
+  tone?: "destructive" | "default";
   onConfirm: () => void;
 }) {
   const desktop = useIsDesktop();
@@ -47,16 +54,11 @@ export function ConfirmDialog({
       disabled={pending}
       onClick={() => onOpenChange(false)}
     >
-      Batal
+      {cancelLabel}
     </Button>
   );
   const confirm = (
-    <Button
-      variant="destructive"
-      size="lg"
-      disabled={pending}
-      onClick={onConfirm}
-    >
+    <Button variant={tone} size="lg" disabled={pending} onClick={onConfirm}>
       {confirmLabel}
     </Button>
   );

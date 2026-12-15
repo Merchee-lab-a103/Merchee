@@ -4,6 +4,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { getServerSession } from "@/lib/auth-session";
 import { prisma } from "@/lib/prisma";
+import { progressOf } from "@/lib/production-progress";
 import { Availability } from "@/modules/vendor/availability";
 import { OrderDetail } from "@/modules/vendor/order";
 import { ProfileForm } from "@/modules/vendor/profile";
@@ -170,23 +171,16 @@ export default async function VendorPage({
       where: { id, ownerId },
     });
     if (!quote) notFound();
-    const [files, requests] = await Promise.all([
-      designFiles(quote.items as unknown as Item[], `penawaran/${id}`),
-      prisma.portalVendorQuote.findMany({
-        where: { ownerId, OR: [{ state: "OPEN" }, { id }] },
-        orderBy: [{ dueDate: "asc" }, { id: "asc" }],
-        select: { id: true, title: true, dueDate: true, items: true },
-      }),
-    ]);
+    const files = await designFiles(
+      quote.items as unknown as Item[],
+      `penawaran/${id}`,
+    );
     content = (
       <QuoteDetail
         key={id}
         quote={quote}
+        closedDates={profile.closedDates as string[]}
         files={files}
-        requests={requests.map((request) => ({
-          ...request,
-          items: request.items as unknown as Item[],
-        }))}
       />
     );
   } else if (section === "pesanan" || section === "penawaran") {
@@ -198,17 +192,29 @@ export default async function VendorPage({
       state: true,
       items: true,
     } as const;
+    const orderBy = [{ dueDate: "asc" as const }, { id: "asc" as const }];
     const rows = orders
-      ? await prisma.portalVendorOrder.findMany({
-          where: { ownerId },
-          orderBy: [{ dueDate: "asc" }, { id: "asc" }],
-          select,
+      ? (
+          await prisma.portalVendorOrder.findMany({
+            where: { ownerId },
+            orderBy,
+          })
+        ).map(({ id, title, dueDate, state, items, ...order }) => {
+          const progress = progressOf({ state, dueDate, ...order });
+          // Vendor sudah bilang DP/pelunasan belum masuk: tinggal menunggu
+          // bukti baru dari PIC, jadi tidak perlu dijawab vendor.
+          const waiting =
+            (state === "DP" && progress.dp.status === "NOT_RECEIVED") ||
+            (state === "SHIPPED" && progress.final.status === "NOT_RECEIVED");
+          return { id, title, dueDate, state, items, waiting };
         })
-      : await prisma.portalVendorQuote.findMany({
-          where: { ownerId },
-          orderBy: [{ dueDate: "asc" }, { id: "asc" }],
-          select,
-        });
+      : (
+          await prisma.portalVendorQuote.findMany({
+            where: { ownerId },
+            orderBy,
+            select,
+          })
+        ).map((quote) => ({ ...quote, waiting: false }));
     content = (
       <>
         <VendorHeading title={orders ? "Pesanan" : "Penawaran"} />
@@ -235,15 +241,19 @@ export default async function VendorPage({
                     </p>
                   </div>
                   <div className="flex items-center gap-2.5">
-                    {/* Kuning = perlu dijawab vendor (pesanan/permintaan baru). */}
+                    {/* Kuning = perlu dijawab vendor (bukti DP/permintaan baru). */}
                     <Badge
                       variant={
-                        row.state === "NEW" || row.state === "OPEN"
-                          ? "warning"
-                          : "info"
+                        row.waiting
+                          ? "outline"
+                          : row.state === "DP" || row.state === "OPEN"
+                            ? "warning"
+                            : "info"
                       }
                     >
-                      {stateLabel(row.state)}
+                      {row.waiting
+                        ? "Menunggu bukti baru"
+                        : stateLabel(row.state)}
                     </Badge>
                     <ChevronRightIcon className="size-4" aria-hidden="true" />
                   </div>

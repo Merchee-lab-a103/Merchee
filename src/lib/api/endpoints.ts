@@ -265,11 +265,6 @@ export const vendorSpecUrl = (poId: string, vendorOrderId: string) =>
 
 export const getProduction = (poId: string) =>
   apiFetch<Production>(`${po(poId)}/production`);
-export const startProduction = (poId: string, estimatedArrivalDate?: string) =>
-  apiFetch<Pick<Production, "productionStartedAt" | "estimatedArrivalDate">>(
-    `${po(poId)}/production`,
-    send("POST", { estimatedArrivalDate }),
-  );
 export const recordArrivals = (
   poId: string,
   items: ArrivalInput[],
@@ -312,12 +307,13 @@ export const getDistributionDetail = (poId: string, subsectionId: string) =>
 export const getPicOrder = (poId: string, orderId: string) =>
   apiFetch<PicOrderDetail>(`${orders(poId)}/${encodeURIComponent(orderId)}`);
 /** Centang klaim anggota (bisa dibatalkan). */
+/** `financeOpened`: centang ini membuat semua bidang selesai dan Keuangan terbuka. */
 export const setOrderClaim = (
   poId: string,
   orderId: string,
   claimed: boolean,
 ) =>
-  apiFetch<{ claimed: boolean }>(
+  apiFetch<{ claimed: boolean; financeOpened?: boolean }>(
     `${orders(poId)}/${encodeURIComponent(orderId)}/claim`,
     send("PATCH", { claimed }),
   );
@@ -330,9 +326,9 @@ export const claimAllOrders = (poId: string) =>
     `${distribution(poId)}/claim-all`,
     send("POST"),
   );
-/** "Tandai sudah diambil": bidang jadi Selesai. */
+/** "Tandai sudah semua": anggota yang sudah lunas diambil, bidang jadi Selesai. */
 export const completeSubsection = (poId: string, subsectionId: string) =>
-  apiFetch<{ status: string }>(
+  apiFetch<{ status: string; updatedCount: number; financeOpened?: boolean }>(
     `${distribution(poId)}/subsections/${encodeURIComponent(subsectionId)}/complete`,
     send("PATCH"),
   );

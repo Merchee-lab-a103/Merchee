@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import type { ArrivalRow } from "@/lib/api/types";
 import {
   allocationProblem,
-  arrivalTabs,
   defaultAllocation,
   groupProducts,
   productStatus,
@@ -97,45 +96,5 @@ test("status barang datang", () => {
       row("L", "Panjang", { receivedQty: 12, recordedAt: "2026-11-28" }),
     ]),
     { kind: "COMPLETE", at: "2026-11-28" },
-  );
-});
-
-test("tab per vendor, toko online digabung", () => {
-  const rows = [
-    row("S", "Pendek"),
-    { ...row("S", "Pendek"), productId: "sticker" },
-    { ...row("S", "Pendek"), productId: "tumbler" },
-    { ...row("S", "Pendek"), productId: "pin" },
-  ];
-  const tabs = arrivalTabs(
-    [
-      {
-        id: "vo1",
-        vendorName: "Sinar Jaya",
-        paymentScheme: "DP_50",
-        items: [{ productId: "kaos" }],
-      },
-      {
-        id: "vo2",
-        vendorName: "Stickerin",
-        paymentScheme: "ONLINE_STORE",
-        items: [{ productId: "sticker" }],
-      },
-      {
-        id: "vo3",
-        vendorName: "Tumblr.co",
-        paymentScheme: "ONLINE_STORE",
-        items: [{ productId: "tumbler" }],
-      },
-    ],
-    rows,
-  );
-  assert.deepEqual(
-    tabs.map((t) => [t.label, t.productIds]),
-    [
-      ["Sinar Jaya", ["kaos"]],
-      ["Toko online", ["sticker", "tumbler"]],
-      ["Lainnya", ["pin"]],
-    ],
   );
 });

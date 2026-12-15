@@ -1,5 +1,14 @@
 export const providers = ["BCA", "Mandiri", "BNI", "BRI", "GoPay"];
-export const stages = ["Diterima", "Bahan", "Produksi", "QC", "Dikirim"];
+export const stages = ["Diterima", "Bahan", "Dikerjakan", "QC", "Dikirim"];
+
+/** Riwayat lama mencatat tahap ketiga sebagai "Produksi". */
+const oldStageNames: Record<string, string> = { Dikerjakan: "Produksi" };
+
+/** Entri riwayat saat pesanan masuk `stage`, termasuk nama tahap lama. */
+export const stageEntry = (history: History[], stage: string) =>
+  history.find(
+    ({ action }) => action === stage || action === oldStageNames[stage],
+  );
 export const stageStates = ["RECEIVED", "MATERIALS", "SEWING", "QC", "SHIPPED"];
 
 export type Item = {
@@ -7,6 +16,11 @@ export type Item = {
   variant: string;
   qty: number;
   designKey?: string;
+  /**
+   * Salinan barang di Ketersediaan vendor yang dipilih PIC saat meminta
+   * penawaran: isian awal penawaran, sama dengan yang PIC lihat.
+   */
+  rule?: Pick<ProductRule, "minimum" | "price" | "days">;
 };
 export type History = {
   action: string;
@@ -77,7 +91,7 @@ const stateLabels: Record<string, string> = {
   DP: "Konfirmasi DP",
   RECEIVED: "Diterima",
   MATERIALS: "Bahan",
-  SEWING: "Produksi",
+  SEWING: "Dikerjakan",
   QC: "QC",
   SHIPPED: "Dikirim",
   DONE: "Lunas",

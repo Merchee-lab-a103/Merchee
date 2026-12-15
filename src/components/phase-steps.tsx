@@ -29,7 +29,13 @@ const phasePaths = [
 ];
 
 /** Data PO yang menentukan fase: status dan `currentStep` dari BE. */
-type PoStage = { id: string; status: PoStatus; currentStep: number };
+type PoStage = {
+  id: string;
+  status: PoStatus;
+  currentStep: number;
+  /** PO umum tidak punya bidang, jadi Keuangan terbuka bersama Pembagian. */
+  targetType?: string;
+};
 
 export const phasePath = (poId: string, phase: number) =>
   `/dashboard/po/${poId}/${phasePaths[phase - 1]}`;
@@ -53,7 +59,9 @@ export function poPhase({ status, currentStep }: Omit<PoStage, "id">) {
  * - Dibuka: 1–2.
  * - Ditutup: 3 Rekap + 4 Bayar vendor bersamaan;
  *   5 Produksi setelah semua vendor dibayar (BE: `currentStep` ≥ 4);
- *   6 Pembagian + 7 Keuangan setelah barang ditandai datang (BE: `currentStep` ≥ 5).
+ *   6 Pembagian setelah barang ditandai datang (BE: `currentStep` ≥ 5);
+ *   7 Keuangan setelah semua bidang selesai (BE: `currentStep` ≥ 6), atau
+ *   bersama Pembagian untuk PO umum.
  * - Selesai: semua, hanya baca.
  */
 export function canOpenPhase(po: Omit<PoStage, "id">, phase: number) {
@@ -62,7 +70,9 @@ export function canOpenPhase(po: Omit<PoStage, "id">, phase: number) {
   if (po.status === "OPEN") return phase === 2;
   if (po.status === "COMPLETED") return true;
   if (phase <= 4) return true;
-  return po.currentStep >= (phase === 5 ? 4 : 5);
+  if (phase === 5) return po.currentStep >= 4;
+  if (phase === 6 || po.targetType === "GENERAL") return po.currentStep >= 5;
+  return po.currentStep >= 6;
 }
 
 /**
@@ -91,16 +101,14 @@ export function PhaseSteps({
   large?: boolean;
   className?: string;
 }) {
-  // Sampai mana PO berjalan; PO selesai berarti semua fase beres. Fase sebelum
-  // halaman yang dibuka juga dianggap beres, mis. Rekap saat di Bayar vendor
-  // (keduanya terbuka bersamaan dan Rekap tidak punya langkah penyelesaian).
+  // Sampai mana PO berjalan: dari tahap PO, bukan halaman yang sedang dibuka,
+  // jadi Rekap baru dicentang setelah semua vendor dibayar.
   const reached = po
     ? po.status === "COMPLETED"
       ? phases.length + 1
-      : Math.max(poPhase(po), current)
+      : poPhase(po)
     : current;
-  // Stepper HP di header PO: kalau tidak muat, bisa digeser, dan tahap aktif
-  // langsung terlihat (digulir ke tengah).
+  // Stepper HP di header PO
   const scroll = Boolean(po) && !large && !compact;
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
@@ -119,7 +127,7 @@ export function PhaseSteps({
       className={cn(
         "flex items-center",
         compact ? "gap-1" : large ? "gap-2" : "gap-1.5",
-        // Ruang untuk cincin fokus, karena overflow memotong tepi.
+        // Ruang untuk cincin fokus
         scroll &&
           "-m-1 [scrollbar-width:none] overflow-x-auto p-1 [&::-webkit-scrollbar]:hidden",
         className,
@@ -141,7 +149,7 @@ export function PhaseSteps({
             className={cn(
               "group/step flex items-center",
               compact ? "gap-1" : large ? "gap-2" : "gap-1.5",
-              // Fase yang di-hover naik ke atas, supaya pilnya menimpa tetangganya.
+              // Fase yang di-hover naik ke atas
               large && "relative focus-within:z-20 hover:z-20",
               !last && !large && "flex-1",
               scroll && "shrink-0",
@@ -179,12 +187,7 @@ export function PhaseSteps({
                   </span>
                 </span>
               ) : large ? (
-                // Label fase lain muncul saat diarahkan kursor atau difokus, sebagai
-                // pil abu-abu yang melayang di atas tetangganya, jadi barisan tidak
-                // bergeser. Pil tidak menangkap kursor, jadi hover tetap mengikuti
-                // area asli tiap fase (titik + garisnya) dan pindah ke fase sebelah
-                // begitu kursor masuk ke areanya. Bingkai transparan menyamakan
-                // ukuran dengan pil aktif.
+                // Hover fase
                 <span className="relative flex h-9.5 items-center rounded-full border border-transparent px-1.25">
                   <Dot
                     step={step}
@@ -243,7 +246,7 @@ export function PhaseSteps({
   );
 }
 
-/** Tahap yang punya halaman jadi link, fase berikutnya bisa jadi tombol; sisanya tampil biasa. */
+/** Tahap yang punya halaman jadi link, fase berikutnya bisa jadi tombol, sisanya tampil biasa. */
 function StepLink({
   href,
   onClick,
@@ -254,7 +257,6 @@ function StepLink({
   href?: string;
   onClick?: () => void;
   label: string;
-  /** Desktop sudah punya pil hover: tanpa tooltip bawaan dan tanpa efek pudar. */
   large?: boolean;
   children: ReactNode;
 }) {

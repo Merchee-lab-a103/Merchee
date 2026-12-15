@@ -374,11 +374,9 @@ export type VendorOrder = {
   sentAt: string | null;
   paymentStatus: "UNPAID" | "DP_PAID" | "PAID";
   /**
-   * Jawaban vendor atas pesanan yang dikirim dari Rekap. Vendor manual dan toko
-   * online langsung ACCEPTED setelah dikirim/dicatat.
+   * Form bayar DP/penuh terbuka: belum dikirim (pesanan terkirim bersama
+   * buktinya), belum dibayar, atau vendor bilang belum masuk.
    */
-  vendorStatus: "NOT_SENT" | "WAITING" | "ACCEPTED" | "REJECTED";
-  /** Form bayar DP/penuh terbuka (diterima vendor, belum dibayar atau dibilang belum masuk). */
   payable: boolean;
   /** Progres di portal vendor Merchee; null untuk vendor manual. */
   progress: VendorProgress | null;
@@ -395,8 +393,24 @@ export type VendorOrder = {
   payNowAmount: number;
   /** Persen DP untuk label; 100 untuk bayar penuh. */
   dpPercent: number;
+  /**
+   * Rincian DP per barang (subtotal × persen DP barang); hanya kalau persen DP
+   * barangnya berbeda, mis. Kaos 30% + Topi 50% = DP 37%.
+   */
+  dpBreakdown:
+    | {
+        productName: string;
+        subtotal: number;
+        percent: number;
+        amount: number;
+      }[]
+    | null;
   /** Vendor punya akun Merchee: pesanan masuk ke portal vendornya. */
   vendorAccount: boolean;
+  /** WhatsApp vendor untuk "Chat vendor". */
+  whatsapp: string | null;
+  /** Barang yang dipesan di bawah minimal order penawaran vendor Merchee. */
+  belowMinimum: { productName: string; qty: number; minimum: number }[];
   proofUrl: string | null;
   finalProofUrl?: string | null;
   /** PIC sudah memberi ulasan untuk vendor ini (diisi saat atau setelah PO selesai). */
@@ -414,7 +428,7 @@ export type Production = {
   productionStartedAt: string | null;
   estimatedArrivalDate: string | null;
   allVendorsSent: boolean;
-  vendorOrders: (VendorOrder & { whatsapp: string | null })[];
+  vendorOrders: VendorOrder[];
   arrivalChecklist: ArrivalRow[];
 };
 
@@ -436,8 +450,6 @@ export type SendVendorOrderBody = {
 
 /** Bayar DP / penuh setelah vendor menerima pesanan. */
 export type PayVendorDpBody = {
-  /** Wajib untuk vendor manual tanpa rekening tersimpan. */
-  bankAccount?: VendorBankAccount;
   proofUrl: string;
 };
 
@@ -492,7 +504,7 @@ type PicOrderItem = {
   amount?: number;
 };
 
-/** GET /api/pos/[poId]/orders/[orderId]: hasil scan QR pembagian (hi-fi 35e). */
+/** GET /api/pos/[poId]/orders/[orderId]: hasil scan QR pembagian. */
 export type PicOrderDetail = {
   id: string;
   buyerName: string;
@@ -521,7 +533,6 @@ export type DistributionDetail = {
 
 /** GET /api/hr/subsections/[accessToken] */
 export type HrSubsection = {
-  readOnly: boolean;
   shortageCount: number;
   organizationName: string | null;
   poTitle: string;
@@ -616,4 +627,6 @@ export type QuoteRequestBody = {
   quantity: number;
   /** "YYYY-MM-DD" */
   dueDate: string;
+  /** Jenis barang di Ketersediaan vendor yang dipilih di Cari vendor. */
+  item?: string;
 };

@@ -101,8 +101,8 @@ type Allocation = { subsectionId: string; missingQty: number; note?: string };
 
 /**
  * Mulai produksi tanpa tanggal perkiraan: pembeli pindah ke Diproduksi.
- * Dipakai saat vendor Merchee mulai mengerjakan pesanan (tahap Diterima) dan
- * saat barang dicatat datang sebelum produksi tercatat mulai.
+ * Produksi biasanya tercatat mulai saat semua vendor selesai dibayar; ini
+ * cadangan saat barang dicatat datang tapi produksi belum tercatat mulai.
  * Hasilnya waktu mulai, atau null kalau PO belum bisa masuk produksi.
  */
 export async function beginProduction(
@@ -124,53 +124,6 @@ export async function beginProduction(
   });
   await moveOrders(tx, poId, ["PAID", "SENT_TO_VENDOR"], "IN_PRODUCTION", now);
   return now;
-}
-
-export async function startProduction(poId: string, body: unknown) {
-  if (!isRecord(body)) return fail("Data produksi tidak valid.");
-  const value = body.estimatedArrivalDate;
-  const date =
-    typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
-      ? new Date(`${value}T00:00:00Z`)
-      : null;
-  if (
-    value != null &&
-    (!date ||
-      !Number.isFinite(date.getTime()) ||
-      date.toISOString().slice(0, 10) !== value)
-  )
-    return fail("Tanggal perkiraan tiba tidak valid.");
-  return prisma.$transaction(async (tx) => {
-    const po = await lockPo(tx, poId, true);
-    if (!po || po.status !== "CLOSED")
-      return po?.status === "COMPLETED" ? poCompleted() : invalidStage();
-    const saved = await tx.preOrder.findUniqueOrThrow({ where: { id: poId } });
-    if (saved.productionStartedAt) {
-      if (
-        (saved.estimatedArrivalDate?.getTime() ?? null) !==
-        (date?.getTime() ?? null)
-      )
-        return invalidStage();
-      return ok({
-        productionStartedAt: saved.productionStartedAt,
-        estimatedArrivalDate: date,
-      });
-    }
-    if (!allSent(await getVendorOrders(tx, poId))) return invalidStage();
-    const now = new Date();
-    await tx.preOrder.update({
-      where: { id: poId },
-      data: { productionStartedAt: now, estimatedArrivalDate: date },
-    });
-    await moveOrders(
-      tx,
-      poId,
-      ["PAID", "SENT_TO_VENDOR"],
-      "IN_PRODUCTION",
-      now,
-    );
-    return ok({ productionStartedAt: now, estimatedArrivalDate: date });
-  });
 }
 
 const qty = (value: unknown): value is number =>
@@ -228,6 +181,9 @@ export async function recordArrivals(poId: string, body: unknown) {
       const key = JSON.stringify([item.productId, item.variantKey]);
       const row = byKey.get(key);
       if (!row || next.has(key)) return fail("Barang atau varian tidak valid.");
+      // Barang datang tidak boleh lebih dari pesanan (sama dengan jendela Catat).
+      if (item.receivedQty > row.promisedQty)
+        return fail("Jumlah diterima tidak boleh lebih dari pesanan.");
       const shortages: Allocation[] = [];
       const seen = new Set<string>();
       if (item.shortages !== undefined && !Array.isArray(item.shortages))

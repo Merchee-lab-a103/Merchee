@@ -25,6 +25,7 @@ test("tahap memakai tanggal dari riwayat portal", () => {
       ["Pesanan diterima", "2026-11-20"],
       ["DP dikonfirmasi", "2026-11-21"],
       ["Bahan", "2026-11-24"],
+      // Nama lama tahap Dikerjakan tetap dikenali.
       ["Produksi", "2026-11-26"],
     ]),
   );
@@ -47,8 +48,7 @@ test("tanpa DP, Diterima memakai tanggal pesanan diterima", () => {
 });
 
 test("status DP sebelum dan sesudah vendor menjawab", () => {
-  assert.equal(progressOf(order("NEW", [])).dp.status, "WAITING_ACCEPT");
-  // Diterima vendor, PIC belum mengirim bukti DP.
+  // Pesanan tanpa bukti DP (data lama): belum dibayar.
   assert.equal(progressOf(order("DP", [])).dp.status, "UNPAID");
   assert.deepEqual(
     progressOf(
@@ -121,10 +121,4 @@ test("alasan vendor ikut tampil ke PIC", () => {
     at: "2026-12-02",
     note: "Belum ada dana masuk",
   });
-  const rejected = progressOf({
-    ...order("REJECTED", []),
-    history: [note("Pesanan ditolak", "Kapasitas penuh")],
-  });
-  assert.equal(rejected.rejectReason, "Kapasitas penuh");
-  assert.equal(progressOf(order("NEW", [])).rejectReason, null);
 });

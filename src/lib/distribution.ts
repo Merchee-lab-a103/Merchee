@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { fail, ok } from "@/lib/api-stub";
 import { isRecord } from "@/lib/buyer-variants";
-import { lockPo, poCompleted } from "@/lib/po-lifecycle";
+import { lockPo } from "@/lib/po-lifecycle";
 import {
   getWorkflowOrders,
   invalidStage,
@@ -25,14 +25,15 @@ export function member(order: WorkflowOrder) {
     claimed: order.claimed,
     claimable:
       order.status === "READY_FOR_PICKUP" || order.status === "PICKED_UP",
+    // "Kaos L · Tumbler": varian langsung di belakang nama barang.
     packageSummary: order.items
-      .map((item) => {
-        const options = Object.values(optionsOf(item.selectedOptions)).join(
-          ", ",
-        );
-        return `${item.quantity > 1 ? `${item.quantity}× ` : ""}${item.product.name}${options ? ` (${options})` : ""}`;
-      })
-      .join(" + "),
+      .map((item) =>
+        [
+          `${item.quantity > 1 ? `${item.quantity}× ` : ""}${item.product.name}`,
+          ...Object.values(optionsOf(item.selectedOptions)),
+        ].join(" "),
+      )
+      .join(" · "),
   };
 }
 
@@ -93,12 +94,13 @@ export async function readDistribution(
       hrName: section.hrName,
       hrWhatsapp: section.hrWhatsapp,
       hrAccessToken: section.hrAccessToken,
-      status:
-        section.distributionStatus === "COMPLETED"
-          ? ("COMPLETED" as const)
-          : shortages.length
-            ? ("SHORTAGE" as const)
-            : section.distributionStatus,
+      // Bidang selesai = semua anggotanya yang sudah lunas sudah mengambil;
+      // batal centang membuatnya belum selesai lagi.
+      status: group.every((order) => order.claimed || !member(order).claimable)
+        ? ("COMPLETED" as const)
+        : shortages.length
+          ? ("SHORTAGE" as const)
+          : ("READY" as const),
       receivedConfirmed: Boolean(section.hrReceivedAt),
       shortageCount: [...totals.values()].reduce((a, b) => a + b, 0),
       shortages,
@@ -217,7 +219,6 @@ export async function readHr(token: string) {
         picWhatsapp: po.picWhatsapp ?? "",
         distributionDate: po.distributionDate,
         distributionLocation: po.distributionLocation,
-        readOnly: po.status === "COMPLETED",
         receivedConfirmed: detail.receivedConfirmed,
         shortages: detail.shortages,
         shortageCount: detail.shortageCount,
@@ -261,7 +262,7 @@ async function withDistribution(
       return notFound();
     if (!po || po.status === "DRAFT" || po.status === "OPEN")
       return token ? notFound() : invalidStage();
-    if (po.status === "COMPLETED") return poCompleted();
+    // PO Selesai tetap boleh: orang yang baru mengambil masih bisa dicentang.
     const stage = await tx.preOrder.findUniqueOrThrow({
       where: { id: poId },
       select: { currentStep: true },
@@ -336,18 +337,16 @@ export function recordReceipt(scope: Scope, body?: unknown) {
         ...(shortages.length ? { shortageNotes: shortages } : {}),
       },
     });
-    const waiting = await tx.subsection.count({
-      where: { poId, hrReceivedAt: null, orders: { some: { poId } } },
-    });
-    if (!waiting)
-      await tx.preOrder.updateMany({
-        where: { id: poId, currentStep: { lt: 6 } },
-        data: { currentStep: 6 },
-      });
+    // PIC "Tandai sudah semua": semua anggota yang sudah lunas ikut diambil.
+    const updatedCount =
+      "token" in scope ? 0 : await setClaimed(tx, { poId, subsectionId }, true);
     return ok({
       status,
       receiptStatus: shortages.length ? "SHORTAGE" : "RECEIVED",
       shortages,
+      updatedCount,
+      financeOpened:
+        "token" in scope ? false : await openFinanceIfDone(tx, poId),
     });
   });
 }
@@ -359,7 +358,7 @@ export function updateClaim(
 ) {
   const claimed = orderId ? (isRecord(body) ? body.claimed : undefined) : true;
   if (typeof claimed !== "boolean")
-    return Promise.resolve(fail("Status klaim tidak valid."));
+    return Promise.resolve(fail("Status diambil tidak valid."));
   return withDistribution(scope, async (tx, poId, subsectionId) => {
     if ("token" in scope) {
       const section = await tx.subsection.findUniqueOrThrow({
@@ -383,21 +382,55 @@ export function updateClaim(
       if (order.status !== "READY_FOR_PICKUP" && order.status !== "PICKED_UP")
         return invalidStage();
     }
-    const at = new Date();
-    const status = claimed ? "PICKED_UP" : "READY_FOR_PICKUP";
-    const changed = await tx.order.updateManyAndReturn({
-      where: {
-        ...where,
-        claimed: !claimed,
-        status: claimed ? "READY_FOR_PICKUP" : "PICKED_UP",
-      },
-      data: { claimed, claimedAt: claimed ? at : null, status },
-      select: { id: true },
+    const updatedCount = await setClaimed(tx, where, claimed);
+    return ok({
+      claimed,
+      updatedCount,
+      financeOpened:
+        claimed && updatedCount > 0 && (await openFinanceIfDone(tx, poId)),
     });
-    if (changed.length)
-      await tx.orderStatusHistory.createMany({
-        data: changed.map(({ id }) => ({ orderId: id, status, createdAt: at })),
-      });
-    return ok({ claimed, updatedCount: changed.length });
   });
+}
+
+/**
+ * PO staff: Keuangan terbuka (tahap 6) begitu semua bidang selesai. Tahapnya
+ * tidak mundur walau centang dibatalkan lagi. `true` kalau baru terbuka sekarang.
+ */
+async function openFinanceIfDone(tx: Prisma.TransactionClient, poId: string) {
+  const po = await tx.preOrder.findUniqueOrThrow({
+    where: { id: poId },
+    select: { targetType: true },
+  });
+  if (po.targetType === "GENERAL") return false;
+  const sections = await readDistribution(tx, poId);
+  if (!sections.every((s) => s.status === "COMPLETED")) return false;
+  const { count } = await tx.preOrder.updateMany({
+    where: { id: poId, currentStep: { lt: 6 } },
+    data: { currentStep: 6 },
+  });
+  return count > 0;
+}
+
+/** Ubah status diambil pesanan yang cocok `where`, beserta riwayat statusnya. */
+async function setClaimed(
+  tx: Prisma.TransactionClient,
+  where: Prisma.OrderWhereInput,
+  claimed: boolean,
+) {
+  const at = new Date();
+  const status = claimed ? "PICKED_UP" : "READY_FOR_PICKUP";
+  const changed = await tx.order.updateManyAndReturn({
+    where: {
+      ...where,
+      claimed: !claimed,
+      status: claimed ? "READY_FOR_PICKUP" : "PICKED_UP",
+    },
+    data: { claimed, claimedAt: claimed ? at : null, status },
+    select: { id: true },
+  });
+  if (changed.length)
+    await tx.orderStatusHistory.createMany({
+      data: changed.map(({ id }) => ({ orderId: id, status, createdAt: at })),
+    });
+  return changed.length;
 }

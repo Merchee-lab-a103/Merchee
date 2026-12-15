@@ -6,6 +6,7 @@ import { CheckIcon } from "lucide-react";
 import {
   ClaimCheckbox,
   MemberList,
+  unclaimedFirst,
   packageLines,
   ShowMore,
   useClaimToggle,
@@ -34,21 +35,19 @@ export function GeneralDistribution({
   onChanged: () => void;
 }) {
   const { po } = usePo();
-  const toggle = useClaimToggle(
+  const claims = useClaimToggle(
     (orderId, claimed) => setOrderClaim(po.id, orderId, claimed),
     onChanged,
   );
-  // PO Selesai: hanya baca.
-  const readOnly = po.status === "COMPLETED";
-  const claims = readOnly ? { ...toggle, isBusy: () => true } : toggle;
   const [search, setSearch] = useState("");
   const [claimingAll, setClaimingAll] = useState(false);
 
   const claimed = members.filter(claims.claimedOf).length;
   const remaining = members.filter((m) => m.claimable && !claims.claimedOf(m));
   const q = search.trim().toLowerCase();
-  const filtered = members.filter(
-    (m) => !q || m.buyerName.toLowerCase().includes(q),
+  const filtered = unclaimedFirst(
+    members.filter((m) => !q || m.buyerName.toLowerCase().includes(q)),
+    claims.claimedOf,
   );
   const { shown, hidden, showAll } = useMemberPreview(filtered);
 
@@ -181,7 +180,7 @@ export function GeneralDistribution({
         <div className="p-4 md:p-5.5">
           <Button
             size="lg"
-            disabled={readOnly || claimingAll || !remaining.length}
+            disabled={claimingAll || !remaining.length}
             onClick={claimAll}
             className="bg-foreground hover:bg-foreground/90 w-full shadow-none"
           >

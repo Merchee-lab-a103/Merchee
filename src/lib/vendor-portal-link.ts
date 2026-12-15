@@ -66,6 +66,8 @@ export async function sendToPortal(
     lines: WorkflowOrder["items"];
     dpAmount: number;
     finalAmount: number;
+    /** Bukti DP/bayar penuh: pesanan masuk ke vendor bersama buktinya. */
+    dpProofUrl: string;
     picId: string;
   },
 ) {
@@ -113,6 +115,7 @@ export async function sendToPortal(
     })),
   );
   const today = jakartaDay();
+  const now = new Date().toISOString();
   // Tanggal kirim dari penawaran vendor; kalau tidak ada, 4 hari sebelum pembagian
   // (sama dengan filter "Sampai sebelum" di Cari vendor).
   const dueDate =
@@ -125,15 +128,19 @@ export async function sendToPortal(
       ownerId,
       poRef: input.vendorOrderId,
       title: po.title,
-      requester: pic?.name ?? "PIC Merchee",
+      requester: pic?.name ?? "Customer Merchee",
       dueDate,
       startDate: today,
       items,
       dpAmount: input.dpAmount,
       finalAmount: input.finalAmount,
-      // Bukti DP menyusul: PIC baru bayar setelah vendor menerima pesanan.
-      dpProofKey: null,
-      history: [{ action: "Pesanan masuk", at: new Date().toISOString() }],
+      // Pesanan langsung diterima; vendor tinggal mengonfirmasi bukti DP-nya.
+      state: "DP",
+      dpProofKey: await copyAsset(tx, input.dpProofUrl),
+      history: [
+        { action: "Pesanan masuk", at: now },
+        { action: DP_PROOF_SENT, at: now, requestId: crypto.randomUUID() },
+      ],
     },
   });
   return true;
@@ -199,15 +206,6 @@ export async function rejectedOrderIds(
     select: { poRef: true, state: true },
   });
   return ids.filter((id) => pickPortal(portals, id)?.state === "REJECTED");
-}
-
-/** Barang dari `productIds` yang dicatat datang kurang dari pesanan. */
-export async function hasShortage(tx: Tx, poId: string, productIds: string[]) {
-  const records = await tx.arrivalRecord.findMany({
-    where: { poId, productId: { in: productIds } },
-    select: { promisedQty: true, receivedQty: true },
-  });
-  return records.some((r) => r.receivedQty < r.promisedQty);
 }
 
 /** Id barang di snapshot pesanan vendor. */

@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 /** Jumlah anggota yang tampil sebelum "+{n} orang lainnya". */
 export const MEMBER_PREVIEW = 7;
 
-/** Kotak centang klaim: sekali klik ganti Belum / Sudah. */
+/** Kotak centang diambil: sekali klik ganti Belum / Sudah. */
 export function ClaimCheckbox({
   checked,
   disabled,
@@ -69,11 +69,20 @@ export function ProgressBar({
   );
 }
 
-/** "Kaos L · lengan pendek + tumbler" → ["Kaos L · lengan pendek", "+ tumbler"] */
+/** "Kaos L · Tumbler · Topi" → ["Kaos L", "Tumbler · Topi"] */
 export function packageLines(summary: string) {
-  const [first, ...rest] = summary.split(" + ");
-  return [first, rest.length ? `+ ${rest.join(" + ")}` : null] as const;
+  const [first, ...rest] = summary.split(" · ");
+  return [first, rest.length ? rest.join(" · ") : null] as const;
 }
+
+/**
+ * Yang belum diambil di atas, yang sudah di bawah; urutan asli tetap di dalam
+ * tiap kelompok. Pindah begitu dicentang, jadi nama berikutnya selalu di atas.
+ */
+export const unclaimedFirst = (
+  members: DistributionMember[],
+  claimedOf: (m: DistributionMember) => boolean,
+) => [...members].sort((a, b) => Number(claimedOf(a)) - Number(claimedOf(b)));
 
 /** Daftar nama yang dipotong jadi 7 dulu; "+{n} orang lainnya" membuka sisanya. */
 export function useMemberPreview<T>(members: T[]) {
@@ -111,7 +120,7 @@ export function ShowMore({
 }
 
 /**
- * Centang klaim yang langsung disimpan. Nilai yang sudah tersimpan diingat di sini,
+ * Centang diambil yang langsung disimpan. Nilai yang sudah tersimpan diingat di sini,
  * jadi centang tidak berkedip balik sambil data dimuat ulang.
  */
 export function useClaimToggle(
@@ -145,7 +154,7 @@ export function useClaimToggle(
     claimedOf: (m: DistributionMember) =>
       busy[m.orderId] ?? saved[m.orderId] ?? m.claimed,
     isBusy: (m: DistributionMember) => !m.claimable || m.orderId in busy,
-    /** Setelah "Tandai semua sudah klaim". */
+    /** Setelah "Tandai sudah semua". */
     markClaimed: (ids: string[]) =>
       setSaved((s) => ({
         ...s,
@@ -193,7 +202,7 @@ export function MemberList({
                   checked={claimed}
                   disabled={claims.isBusy(m)}
                   onChange={(value) => claims.toggle(m, value)}
-                  label={`${m.buyerName} sudah klaim`}
+                  label={`${m.buyerName} sudah diambil`}
                 />
               )}
             </li>
