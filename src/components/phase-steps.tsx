@@ -35,6 +35,11 @@ type PoStage = {
   currentStep: number;
   /** PO umum tidak punya bidang, jadi Keuangan terbuka bersama Pembagian. */
   targetType?: string;
+  /**
+   * Pembayaran vendor yang belum dikonfirmasi: Bayar vendor (DP) atau Produksi
+   * (pelunasan) tetap bernomor, tanpa centang, walau fase berikutnya terbuka.
+   */
+  unconfirmedPayments?: { dp: boolean; final: boolean };
 };
 
 export const phasePath = (poId: string, phase: number) =>
@@ -129,13 +134,16 @@ export function PhaseSteps({
         compact ? "gap-1" : large ? "gap-2" : "gap-1.5",
         // Ruang untuk cincin fokus
         scroll &&
-          "-m-1 [scrollbar-width:none] overflow-x-auto p-1 [&::-webkit-scrollbar]:hidden",
+          "-m-1 scrollbar-none overflow-x-auto p-1 [&::-webkit-scrollbar]:hidden",
         className,
       )}
     >
       {phases.map((label, i) => {
         const step = i + 1;
-        const done = step < reached && step !== current;
+        const unpaid =
+          (step === 4 && po?.unconfirmedPayments?.dp) ||
+          (step === 5 && po?.unconfirmedPayments?.final);
+        const done = step < reached && step !== current && !unpaid;
         const active = step === current;
         const href =
           po && !active && canOpenPhase(po, step)

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ChevronRightIcon, PlusIcon, SearchIcon } from "lucide-react";
 
+import { HelpTip } from "@/components/help-tip";
 import { LoadError } from "@/components/load-failed";
 import { MoneyInput } from "@/components/money-input";
 import { ProductThumb } from "@/components/product-thumb";
@@ -207,7 +208,10 @@ function VendorTable({
         >
           <span>Barang</span>
           <span>Vendor</span>
-          <span>Contoh barang</span>
+          <span className="flex items-center gap-1.5">
+            Contoh barang
+            <SampleHelp />
+          </span>
           <span className="text-right">Modal / pcs</span>
           <span className="text-right">Harga jual</span>
           <span className="text-right">Perkiraan untung</span>
@@ -285,10 +289,6 @@ function VendorTable({
       )}
 
       <div className="text-caption text-muted-foreground flex flex-col gap-1 pt-3 md:border-t md:px-5.75 md:py-4">
-        <p>
-          Contoh barang: pilih <b>Sesuai</b> kalau sampel dari vendor sudah
-          dicek dan cocok, <b>Menunggu</b> kalau sampelnya belum datang.
-        </p>
         <p>Harga jual bisa diubah selama PO belum dibuka.</p>
       </div>
 
@@ -385,6 +385,16 @@ function VendorCell({
         className="text-muted-foreground group-hover/vendor:text-primary size-4 shrink-0"
       />
     </button>
+  );
+}
+
+/** Arti pilihan contoh barang, di judul kolom tabel dan di sheet. */
+function SampleHelp() {
+  return (
+    <HelpTip label="Bantuan contoh barang">
+      Pilih <b>Sesuai</b> kalau sampel dari vendor sudah dicek dan cocok,{" "}
+      <b>Menunggu</b> kalau sampelnya belum datang.
+    </HelpTip>
   );
 }
 
@@ -734,7 +744,10 @@ function VendorForm({
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <span className="text-label font-semibold">Contoh barang</span>
+          <span className="text-label flex items-center gap-1.5 font-semibold">
+            Contoh barang
+            <SampleHelp />
+          </span>
           <div
             role="group"
             aria-label="Contoh barang"

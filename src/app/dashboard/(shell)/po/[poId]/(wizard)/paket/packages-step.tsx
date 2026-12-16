@@ -221,11 +221,13 @@ function PackageEditor({
     .reduce((total, p) => total + p.price, 0);
   const savings = draft.price ? originalPrice - draft.price : 0;
 
-  /** `true` kalau tersimpan (atau sedang dibuat oleh simpanan sebelumnya). */
-  async function save(next: Draft) {
+  /**
+   * `true` kalau tersimpan (atau sedang dibuat oleh simpanan sebelumnya).
+   */
+  async function save(next: Draft, explicit = false) {
     // Nama wajib, tapi belum ada pesan error-nya; cukup tunda simpan.
     if (!next.name.trim() || !next.price || !next.productIds.length) {
-      setChecked(true);
+      if (explicit) setChecked(true);
       return false;
     }
     if (creating.current) return true;
@@ -277,7 +279,7 @@ function PackageEditor({
   // Klik di luar kartu sengaja tidak berbuat apa-apa.
   async function finish() {
     if (dirty.current || !packageId.current)
-      if (!(await save(latest.current))) return;
+      if (!(await save(latest.current, true))) return;
     onClose();
   }
 
