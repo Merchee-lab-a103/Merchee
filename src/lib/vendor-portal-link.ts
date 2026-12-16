@@ -307,3 +307,30 @@ export async function buyerProduction(orderId: string, poId: string) {
       .at(-1)!,
   };
 }
+
+/**
+ * Pembayaran ke vendor Merchee yang belum dikonfirmasi vendornya: `dp` untuk DP
+ * atau bayar penuh, `final` untuk pelunasan. Selama masih ada, stepper tidak
+ * mencentang Bayar vendor atau Produksi, tapi fase berikutnya tetap terbuka.
+ */
+export async function unconfirmedPayments(poId: string) {
+  const orders = await prisma.vendorOrder.findMany({
+    where: { poId, sendStatus: "SENT" },
+    select: { id: true },
+  });
+  const portals = orders.length
+    ? await prisma.portalVendorOrder.findMany({
+        where: { poRef: { in: orders.map((o) => o.id) } },
+      })
+    : [];
+  const progress = orders.flatMap((order) => {
+    const portal = pickPortal(portals, order.id);
+    return portal && portal.state !== "REJECTED" ? [progressOf(portal)] : [];
+  });
+  const waiting = ({ status }: { status: string }) =>
+    status !== "NONE" && status !== "CONFIRMED";
+  return {
+    dp: progress.some((p) => waiting(p.dp)),
+    final: progress.some((p) => waiting(p.final)),
+  };
+}

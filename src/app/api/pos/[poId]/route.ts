@@ -3,6 +3,7 @@ import { ok, fail, parseBody } from "@/lib/api-stub";
 import { requirePoOwner } from "@/lib/auth-session";
 import { prisma } from "@/lib/prisma";
 import { scheduleEditable } from "@/lib/po-schedule";
+import { unconfirmedPayments } from "@/lib/vendor-portal-link";
 import {
   isDraft,
   poNotEditable,
@@ -47,6 +48,7 @@ export async function GET(
       packageCount: po._count.packages,
     },
     publishReadiness: publishReadiness(po),
+    unconfirmedPayments: await unconfirmedPayments(poId),
   });
 }
 

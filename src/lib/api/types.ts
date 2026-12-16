@@ -98,6 +98,8 @@ export type PoDetail = PreOrder & {
     hasPaymentMethods: boolean;
     missingItems: PublishMissingItem[];
   };
+  /** Ada pembayaran DP/pelunasan ke vendor Merchee yang belum dikonfirmasi. */
+  unconfirmedPayments: { dp: boolean; final: boolean };
 };
 
 export type ProductVariant = {
