@@ -286,10 +286,12 @@ function ProductEditor({
   const photoInput = useRef<HTMLInputElement>(null);
   const designInput = useRef<HTMLInputElement>(null);
 
-  /** `true` kalau tersimpan (atau sedang dibuat oleh simpanan sebelumnya). */
-  async function save(next: Draft) {
+  /**
+   * `true` kalau tersimpan (atau sedang dibuat oleh simpanan sebelumnya).
+   */
+  async function save(next: Draft, explicit = false) {
     if (!next.name.trim() || !next.price) {
-      setInvalid(true);
+      if (explicit) setInvalid(true);
       return false;
     }
     setInvalid(false);
@@ -339,7 +341,7 @@ function ProductEditor({
       closeNewVariant();
     }
     if (dirty.current || !productId.current)
-      if (!(await save(latest.current))) return;
+      if (!(await save(latest.current, true))) return;
     onClose();
   }
 
