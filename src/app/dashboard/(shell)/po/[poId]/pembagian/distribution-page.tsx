@@ -7,6 +7,7 @@ import {
   CheckIcon,
   CircleAlertIcon,
   EllipsisIcon,
+  LinkIcon,
   MessageCircleIcon,
 } from "lucide-react";
 
@@ -26,6 +27,7 @@ import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api/client";
+import { copyText } from "@/lib/copy-text";
 import {
   completeSubsection,
   distributionExportUrl,
@@ -329,6 +331,10 @@ function SubsectionCard({
   );
 }
 
+/** Link halaman HR bidang itu; null kalau tokennya belum ada. */
+const hrPageUrl = (s: DistributionSubsection) =>
+  s.hrAccessToken ? `${location.origin}/hr/${s.hrAccessToken}` : null;
+
 /** Link WhatsApp ke HR, berisi link halaman HR bidang itu (kalau tokennya ada). */
 function hrChatLink(po: PoDetail, s: DistributionSubsection) {
   const when = [
@@ -337,8 +343,9 @@ function hrChatLink(po: PoDetail, s: DistributionSubsection) {
   ]
     .filter(Boolean)
     .join(", ");
-  const link = s.hrAccessToken
-    ? ` Konfirmasi penerimaan dan centang anggota yang sudah mengambil di sini: ${location.origin}/hr/${s.hrAccessToken}`
+  const url = hrPageUrl(s);
+  const link = url
+    ? ` Konfirmasi penerimaan dan centang anggota yang sudah mengambil di sini: ${url}`
     : "";
   return waLink(
     s.hrWhatsapp,
@@ -426,15 +433,29 @@ function SubsectionDetail({
               title
             )}
           </h2>
-          <a
-            href={hrChatLink(po, s)}
-            target="_blank"
-            rel="noreferrer"
-            className="text-label text-primary flex items-center gap-1 self-start font-semibold hover:underline"
-          >
-            <MessageCircleIcon aria-hidden className="size-3.5" />
-            {s.hrName} (HR)
-          </a>
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+            <a
+              href={hrChatLink(po, s)}
+              target="_blank"
+              rel="noreferrer"
+              className="text-label text-primary flex items-center gap-1 font-semibold hover:underline"
+            >
+              <MessageCircleIcon aria-hidden className="size-3.5" />
+              {s.hrName} (HR)
+            </a>
+            {s.hrAccessToken && (
+              <button
+                type="button"
+                onClick={() =>
+                  void copyText(hrPageUrl(s)!, "Link halaman HR disalin")
+                }
+                className="text-label text-primary flex items-center gap-1 font-semibold hover:underline"
+              >
+                <LinkIcon aria-hidden className="size-3.5" />
+                Salin link HR
+              </button>
+            )}
+          </div>
         </div>
         <p className="text-h4 shrink-0">
           {detail.data ? taken.length : s.claimedCount}/
