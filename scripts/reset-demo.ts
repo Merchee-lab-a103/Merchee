@@ -2,9 +2,10 @@ import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const project = "merchee-demo";
-const repository = resolve(import.meta.dir, "..");
+const repository = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const file = process.argv[2];
 if (!file || process.argv.length !== 3)
   throw new Error("Usage: bun run reset:demo <active-demo-env-file>");
