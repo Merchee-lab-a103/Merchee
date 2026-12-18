@@ -48,6 +48,9 @@ export type DirectoryFilters = {
   today: string;
 };
 
+/** Syarat yang tidak dipenuhi vendor: jumlah minimal, kapasitas, atau tanggal sampai. */
+export type Unmet = "minimum" | "capacity" | "date";
+
 export type VendorRow = DirectoryVendor & {
   price: number;
   minimum: number;
@@ -55,6 +58,8 @@ export type VendorRow = DirectoryVendor & {
   /** Tingkat harga dari penawaran, atau satu tingkat dari harga mulai vendor. */
   tiers: Tier[];
   quoted: boolean;
+  /** Kosong = sanggup. Vendor terpilih selalu kosong. */
+  unmet: Unmet[];
 };
 
 const same = (a: string, b: string) =>
@@ -130,31 +135,36 @@ function toRow(v: DirectoryVendor, f: DirectoryFilters): VendorRow | null {
     { minimum: item!.minimum, price: item!.price },
   ];
   const price = unitPrice(tiers, f.quantity);
-  if (price === null) return null;
+  const arrival =
+    offer?.delivery ?? addWorkDays(f.today, item!.days, v.closedDates);
+  const unmet: Unmet[] = [];
+  if (!v.selected) {
+    if (price === null) unmet.push("minimum");
+    if (f.quantity !== null && f.quantity > v.capacity) unmet.push("capacity");
+    if (f.before !== null && arrival > f.before) unmet.push("date");
+  }
   return {
     ...v,
-    price,
+    // Di bawah jumlah minimal: tampilkan harga tingkat terendah.
+    price: price ?? unitPrice(tiers, null)!,
     minimum: Math.min(...tiers.map((t) => t.minimum)),
-    arrival: offer?.delivery ?? addWorkDays(f.today, item!.days, v.closedDates),
+    arrival,
     tiers,
     quoted: Boolean(offer),
+    unmet,
   };
 }
 
-/** Vendor yang sanggup jumlah dan tanggal, sudah dicari dan diurutkan. */
+/**
+ * Vendor yang membuat barang ini, sudah dicari dan diurutkan. Vendor yang tidak
+ * sanggup jumlah atau tanggal tetap tampil di bawah, dengan `unmet` terisi.
+ */
 export function directoryRows(vendors: DirectoryVendor[], f: DirectoryFilters) {
   const query = f.query.trim().toLowerCase();
   const rows = vendors
     .filter((v) => v.name.toLowerCase().includes(query))
     .map((v) => toRow(v, f))
-    .filter(
-      (r): r is VendorRow =>
-        r !== null &&
-        // Vendor yang sudah dipilih tetap tampil walau filternya diubah.
-        (r.selected ||
-          ((f.quantity === null || f.quantity <= r.capacity) &&
-            (f.before === null || r.arrival <= f.before))),
-    );
+    .filter((r): r is VendorRow => r !== null);
   const byName = (a: VendorRow, b: VendorRow) =>
     a.name.localeCompare(b.name, "id");
   const compare: Record<VendorSort, (a: VendorRow, b: VendorRow) => number> = {
@@ -165,5 +175,9 @@ export function directoryRows(vendors: DirectoryVendor[], f: DirectoryFilters) {
       b.reviewCount - a.reviewCount ||
       byName(a, b),
   };
-  return rows.sort(compare[f.sort]);
+  return rows.sort(
+    (a, b) =>
+      Number(a.unmet.length > 0) - Number(b.unmet.length > 0) ||
+      compare[f.sort](a, b),
+  );
 }
