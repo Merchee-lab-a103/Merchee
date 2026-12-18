@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
 const project = "merchee-demo";
+const repository = resolve(import.meta.dir, "..");
 const file = process.argv[2];
 if (!file || process.argv.length !== 3)
   throw new Error("Usage: bun run reset:demo <active-demo-env-file>");
@@ -14,6 +15,7 @@ const suffix =
 const next = join(dirname(previous), `merchee-demo-${suffix}.env`);
 const volume = `merchee-demo-postgres-${suffix}`;
 const bucket = `merchee-demo-${suffix}`;
+const image = `merchee-demo-reset-${suffix}`;
 // Compose must resolve project settings from the selected file.
 const env = { ...process.env };
 for (const key of Object.keys(env)) {
@@ -31,8 +33,13 @@ function docker(args: string[], step: string, capture = false) {
     encoding: "utf8",
     stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit",
   });
-  if (result.status !== 0)
-    throw new Error(`Demo reset failed at ${step}.`, { cause: result.error });
+  if (result.status !== 0) {
+    const stderr = result.stderr?.trim();
+    throw new Error(
+      `Demo reset failed at ${step}.${stderr ? `\n${stderr}` : ""}`,
+      { cause: result.error },
+    );
+  }
   return result.stdout ?? "";
 }
 
@@ -48,11 +55,13 @@ function compose(
       "-p",
       project,
       "-f",
-      "compose.production.yml",
+      resolve(repository, "compose.production.yml"),
       "--env-file",
       envFile,
       "--profile",
       "po-close",
+      "--profile",
+      "demo",
       ...args,
     ],
     step,
@@ -83,7 +92,9 @@ function demoConfig(envFile: string) {
     url?.hostname !== "db" ||
     url.pathname !== "/merchee_demo" ||
     !config.volumes?.["postgres-data"]?.external ||
-    !app?.MERCHEE_S3_BUCKET
+    !app?.MERCHEE_S3_BUCKET ||
+    typeof app.NEXT_PUBLIC_APP_URL !== "string" ||
+    !app.NEXT_PUBLIC_APP_URL
   )
     throw new Error(
       "Use an active merchee-demo Compose env file for the dedicated merchee_demo database.",
@@ -91,28 +102,64 @@ function demoConfig(envFile: string) {
   return {
     volume: config.volumes["postgres-data"].name,
     bucket: app.MERCHEE_S3_BUCKET,
+    origin: app.NEXT_PUBLIC_APP_URL,
+    appImage: config.services?.app?.image,
+    seedImage: config.services?.["seed-demo"]?.image,
+    migrationImage: config.services?.migrate?.image,
   };
 }
 
 const previousContents = await readFile(previous, "utf8");
-demoConfig(previous);
-// Replace only the names of the resources being rotated.
+const { origin } = demoConfig(previous);
+// Build from this checkout before stopping the live demo. Dedicated tags keep
+// the images referenced by the previous environment available for rollback.
+docker(
+  [
+    "build",
+    "--target",
+    "runner",
+    "--build-arg",
+    `NEXT_PUBLIC_APP_URL=${origin}`,
+    "-t",
+    `${image}:production`,
+    repository,
+  ],
+  "build demo app and seed",
+);
+docker(
+  [
+    "build",
+    "--target",
+    "migrator",
+    "-t",
+    `${image}:migrate-production`,
+    repository,
+  ],
+  "build demo migrator",
+);
+
 const contents = previousContents.replace(
-  /^\s*(?:export\s+)?(?:POSTGRES_VOLUME|MERCHEE_S3_BUCKET)\s*=.*$/gm,
+  /^\s*(?:export\s+)?(?:POSTGRES_VOLUME|MERCHEE_S3_BUCKET|MERCHEE_IMAGE)\s*=.*$/gm,
   "",
 );
 await writeFile(
   next,
-  `${contents.trimEnd()}\nPOSTGRES_VOLUME=${volume}\nMERCHEE_S3_BUCKET=${bucket}\n`,
+  `${contents.trimEnd()}\nPOSTGRES_VOLUME=${volume}\nMERCHEE_S3_BUCKET=${bucket}\nMERCHEE_IMAGE=${image}\n`,
   {
     mode: 0o600,
     flag: "wx",
   },
 );
 const target = demoConfig(next);
-if (target.volume !== volume || target.bucket !== bucket)
+if (
+  target.volume !== volume ||
+  target.bucket !== bucket ||
+  target.appImage !== `${image}:production` ||
+  target.seedImage !== target.appImage ||
+  target.migrationImage !== `${image}:migrate-production`
+)
   throw new Error(
-    "The reset env file did not resolve to the new volume and bucket.",
+    "The reset env file did not resolve to the new volume, bucket, and image.",
   );
 
 console.info(`Demo environment: ${previous}\nNew demo environment: ${next}`);

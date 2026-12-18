@@ -1,0 +1,43 @@
+division_id,bidang,division_name,coordinator_name,coordinator_whatsapp,member_count
+po-vpo,Inti,PO VPO,,0000000000,3
+sekre,Inti,SEKRE,,0000000000,2
+pi,Inti,PI,,0000000000,20
+dsa,Acad,DSA,HR Acad 1,0000000000,14
+sea,Acad,SEA,HR Acad 1,0000000000,17
+pma,Acad,PMA,HR Acad 1,0000000000,18
+uxa,Acad,UXA,HR Acad 1,0000000000,15
+bizzit,Compe,BizzIT,HR Compe 1,0000000000,13
+ctf,Compe,CTF,HR Compe 1,0000000000,14
+cpc,Compe,CPC,HR Compe 1,0000000000,12
+igi,Compe,IGI,HR Compe 1,0000000000,12
+aic,Compe,AIC,HR Compe 1,0000000000,15
+dad,Compe,DAD,HR Compe 1,0000000000,21
+decor,Creative,Decor,HR Creative 1,0000000000,15
+dna,Creative,DnA,HR Creative 1,0000000000,6
+visdes,Creative,VisDes,HR Creative 1,0000000000,13
+pg,Event,PG,HR Event 1,0000000000,14
+seminar,Event,Seminar,HR Event 1,0000000000,13
+stage,Event,Stage,HR Event 1,0000000000,12
+ec,Finance,EC,HR Finance 1,0000000000,1
+ic,Finance,IC,HR Finance 1,0000000000,1
+jofm,Finance,JOFM,HR Finance 1,0000000000,1
+busdev,Finance,BusDev,HR Finance 1,0000000000,11
+hr-acad,HR,HR Acad,HR Acad 1,0000000000,5
+hr-compe,HR,HR Compe,HR Compe 1,0000000000,7
+hr-event,HR,HR Event,HR Event 1,0000000000,4
+hr-creative,HR,HR Creative,HR Creative 1,0000000000,4
+hr-marketing,HR,HR Marketing,HR Marketing 1,0000000000,3
+hr-partnership,HR,HR Partnership,HR Partnership 1,0000000000,2
+hr-finance,HR,HR Finance,HR Finance 1,0000000000,1
+hr-ope,HR,HR Ope,HR Ope 1,0000000000,3
+hr-it-dev,HR,HR IT Dev,HR IT Dev 1,0000000000,2
+software-engineering,IT Dev,Software Engineering,HR IT Dev 1,0000000000,12
+ui-ux,IT Dev,UI/UX,HR IT Dev 1,0000000000,13
+dgm,Marketing,DGM,HR Marketing 1,0000000000,12
+direct-marketing,Marketing,Direct Marketing,HR Marketing 1,0000000000,9
+editorial-marketing,Marketing,Editorial Marketing,HR Marketing 1,0000000000,10
+medpar,Partnership,MedPar,HR Partnership 1,0000000000,9
+sponsor,Partnership,Sponsor,HR Partnership 1,0000000000,10
+ens,Ope,EnS,HR Ope 1,0000000000,12
+fnb,Ope,FnB,HR Ope 1,0000000000,7
+tnv,Ope,TnV,HR Ope 1,0000000000,5

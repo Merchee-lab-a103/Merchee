@@ -1,0 +1,394 @@
+order_id,buyer_name,bidang,division_id,division_name,role,kaos_qty,kaos_size,kaos_sleeve,lanyard_design,cardholder_design,sticker_set_qty,total_price,payment_status,pickup_status
+cf18-001,PO,Inti,po-vpo,PO VPO,PO,1,M,Panjang,Motif,Motif,0,92000,PAID,PICKED_UP
+cf18-002,VPO 1,Inti,po-vpo,PO VPO,VPO,1,L,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-003,VPO 2,Inti,po-vpo,PO VPO,VPO,1,M,Pendek,Polos,Polos,0,85000,PAID,PICKED_UP
+cf18-004,PI SEKRE,Inti,sekre,SEKRE,PI,1,M,Pendek,Polos,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-005,SEKRE 1,Inti,sekre,SEKRE,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-006,PI Acad 1,Inti,pi,PI,PI,1,S,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-007,PI Acad 2,Inti,pi,PI,PI,1,S,Panjang,Motif,Motif,1,104000,PAID,PICKED_UP
+cf18-008,PI Compe 1,Inti,pi,PI,PI,1,L,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-009,PI Compe 2,Inti,pi,PI,PI,1,M,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-010,PI Creative 1,Inti,pi,PI,PI,1,XS,Panjang,Polos,Polos,0,92000,PAID,NOT_PICKED_UP
+cf18-011,PI Creative 2,Inti,pi,PI,PI,1,M,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-012,PI Event 1,Inti,pi,PI,PI,1,S,Panjang,Motif,Motif,1,104000,PAID,NOT_PICKED_UP
+cf18-013,PI Event 2,Inti,pi,PI,PI,1,L,Panjang,Motif,Motif,1,104000,PAID,NOT_PICKED_UP
+cf18-014,PI HR 1,Inti,pi,PI,PI,1,M,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-015,PI HR 2,Inti,pi,PI,PI,1,S,Panjang,Motif,Motif,1,104000,PAID,NOT_PICKED_UP
+cf18-016,PI IT Dev 1,Inti,pi,PI,PI,1,M,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-017,PI IT Dev 2,Inti,pi,PI,PI,1,L,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-018,PI Marketing 1,Inti,pi,PI,PI,1,L,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-019,PI Marketing 2,Inti,pi,PI,PI,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-020,PI Ope 1,Inti,pi,PI,PI,1,L,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-021,PI Ope 2,Inti,pi,PI,PI,1,M,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-022,PI Partnership 1,Inti,pi,PI,PI,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-023,PI Partnership 2,Inti,pi,PI,PI,1,XS,Pendek,Polos,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-024,PI Finance 1,Inti,pi,PI,PI,1,XS,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-025,PI Finance 2,Inti,pi,PI,PI,1,XS,Panjang,Motif,Polos,0,92000,PAID,NOT_PICKED_UP
+cf18-026,PIC DSA,Acad,dsa,DSA,PIC,1,L,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-027,VPIC DSA,Acad,dsa,DSA,VPIC,1,XL,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-028,DSA 1,Acad,dsa,DSA,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-029,DSA 2,Acad,dsa,DSA,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-030,DSA 3,Acad,dsa,DSA,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-031,DSA 4,Acad,dsa,DSA,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-032,DSA 5,Acad,dsa,DSA,Staff,1,XL,Pendek,Motif,Polos,0,85000,PENDING_VERIFICATION,NOT_PICKED_UP
+cf18-033,DSA 6,Acad,dsa,DSA,Staff,1,L,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-034,DSA 7,Acad,dsa,DSA,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-035,DSA 8,Acad,dsa,DSA,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-036,DSA 9,Acad,dsa,DSA,Staff,1,L,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-037,DSA 10,Acad,dsa,DSA,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-038,DSA 11,Acad,dsa,DSA,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-039,DSA 12,Acad,dsa,DSA,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-040,PIC SEA,Acad,sea,SEA,PIC,1,L,Panjang,Motif,Motif,1,104000,PAID,PICKED_UP
+cf18-041,VPIC SEA,Acad,sea,SEA,VPIC,1,M,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-042,SEA 1,Acad,sea,SEA,Staff,1,XL,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-043,SEA 2,Acad,sea,SEA,Staff,1,L,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-044,SEA 3,Acad,sea,SEA,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-045,SEA 4,Acad,sea,SEA,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-046,SEA 5,Acad,sea,SEA,Staff,1,XL,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-047,SEA 6,Acad,sea,SEA,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-048,SEA 7,Acad,sea,SEA,Staff,1,XS,Panjang,Motif,Motif,0,92000,PAID,PICKED_UP
+cf18-049,SEA 8,Acad,sea,SEA,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-050,SEA 9,Acad,sea,SEA,Staff,1,L,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-051,SEA 10,Acad,sea,SEA,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-052,SEA 11,Acad,sea,SEA,Staff,0,,,Polos,Polos,0,0,PAID,PICKED_UP
+cf18-053,SEA 12,Acad,sea,SEA,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-054,SEA 13,Acad,sea,SEA,Staff,1,S,Panjang,Motif,Motif,1,104000,PAID,PICKED_UP
+cf18-055,SEA 14,Acad,sea,SEA,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-056,SEA 15,Acad,sea,SEA,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-057,PIC PMA,Acad,pma,PMA,PIC,1,M,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-058,VPIC PMA,Acad,pma,PMA,VPIC,1,XL,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-059,PMA 1,Acad,pma,PMA,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-060,PMA 2,Acad,pma,PMA,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-061,PMA 3,Acad,pma,PMA,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-062,PMA 4,Acad,pma,PMA,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-063,PMA 5,Acad,pma,PMA,Staff,1,S,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-064,PMA 6,Acad,pma,PMA,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-065,PMA 7,Acad,pma,PMA,Staff,1,M,Pendek,Polos,Polos,0,85000,PAID,PICKED_UP
+cf18-066,PMA 8,Acad,pma,PMA,Staff,1,M,Panjang,Motif,Polos,0,92000,PAID,PICKED_UP
+cf18-067,PMA 9,Acad,pma,PMA,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-068,PMA 10,Acad,pma,PMA,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-069,PMA 11,Acad,pma,PMA,Staff,1,XL,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-070,PMA 12,Acad,pma,PMA,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-071,PMA 13,Acad,pma,PMA,Staff,1,XS,Panjang,Motif,Motif,0,92000,PAID,PICKED_UP
+cf18-072,PMA 14,Acad,pma,PMA,Staff,1,M,Panjang,Motif,Motif,0,92000,PAID,PICKED_UP
+cf18-073,PMA 15,Acad,pma,PMA,Staff,1,XL,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-074,PMA 16,Acad,pma,PMA,Staff,1,5XL,Panjang,Motif,Motif,0,92000,PAID,PICKED_UP
+cf18-075,PIC UXA,Acad,uxa,UXA,PIC,1,S,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-076,VPIC UXA,Acad,uxa,UXA,VPIC,1,M,Panjang,Motif,Motif,1,104000,PAID,PICKED_UP
+cf18-077,UXA 1,Acad,uxa,UXA,Staff,1,S,Panjang,Motif,Motif,0,92000,PAID,PICKED_UP
+cf18-078,UXA 2,Acad,uxa,UXA,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-079,UXA 3,Acad,uxa,UXA,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-080,UXA 4,Acad,uxa,UXA,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-081,UXA 5,Acad,uxa,UXA,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-082,UXA 6,Acad,uxa,UXA,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-083,UXA 7,Acad,uxa,UXA,Staff,1,S,Pendek,Polos,Polos,0,85000,PAID,PICKED_UP
+cf18-084,UXA 8,Acad,uxa,UXA,Staff,1,2XL,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-085,UXA 9,Acad,uxa,UXA,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-086,UXA 10,Acad,uxa,UXA,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-087,UXA 11,Acad,uxa,UXA,Staff,0,,,Polos,Polos,0,0,PAID,PICKED_UP
+cf18-088,UXA 12,Acad,uxa,UXA,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-089,UXA 13,Acad,uxa,UXA,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-090,PIC BizzIT,Compe,bizzit,BizzIT,PIC,1,S,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-091,VPIC BizzIT,Compe,bizzit,BizzIT,VPIC,1,S,Pendek,Polos,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-092,BizzIT 1,Compe,bizzit,BizzIT,Staff,1,S,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-093,BizzIT 2,Compe,bizzit,BizzIT,Staff,1,L,Pendek,Polos,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-094,BizzIT 3,Compe,bizzit,BizzIT,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-095,BizzIT 4,Compe,bizzit,BizzIT,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-096,BizzIT 5,Compe,bizzit,BizzIT,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-097,BizzIT 6,Compe,bizzit,BizzIT,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-098,BizzIT 7,Compe,bizzit,BizzIT,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-099,BizzIT 8,Compe,bizzit,BizzIT,Staff,1,S,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-100,BizzIT 9,Compe,bizzit,BizzIT,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-101,BizzIT 10,Compe,bizzit,BizzIT,Staff,1,S,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-102,BizzIT 11,Compe,bizzit,BizzIT,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-103,PIC CTF,Compe,ctf,CTF,PIC,1,XL,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-104,VPIC CTF,Compe,ctf,CTF,VPIC,1,XL,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-105,CTF 1,Compe,ctf,CTF,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-106,CTF 2,Compe,ctf,CTF,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-107,CTF 3,Compe,ctf,CTF,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-108,CTF 4,Compe,ctf,CTF,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-109,CTF 5,Compe,ctf,CTF,Staff,1,2XL,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-110,CTF 6,Compe,ctf,CTF,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-111,CTF 7,Compe,ctf,CTF,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-112,CTF 8,Compe,ctf,CTF,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-113,CTF 9,Compe,ctf,CTF,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-114,CTF 10,Compe,ctf,CTF,Staff,1,2XL,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-115,CTF 11,Compe,ctf,CTF,Staff,1,L,Panjang,Motif,Motif,1,104000,PAID,PICKED_UP
+cf18-116,CTF 12,Compe,ctf,CTF,Staff,1,XL,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-117,PIC CPC,Compe,cpc,CPC,PIC,1,M,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-118,VPIC CPC,Compe,cpc,CPC,VPIC,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-119,CPC 1,Compe,cpc,CPC,Staff,1,XL,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-120,CPC 2,Compe,cpc,CPC,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-121,CPC 3,Compe,cpc,CPC,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-122,CPC 4,Compe,cpc,CPC,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-123,CPC 5,Compe,cpc,CPC,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-124,CPC 6,Compe,cpc,CPC,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-125,CPC 7,Compe,cpc,CPC,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-126,CPC 8,Compe,cpc,CPC,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-127,CPC 9,Compe,cpc,CPC,Staff,1,L,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-128,CPC 10,Compe,cpc,CPC,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-129,PIC IGI,Compe,igi,IGI,PIC,0,,,Polos,Polos,0,0,PAID,PICKED_UP
+cf18-130,VPIC IGI,Compe,igi,IGI,VPIC,1,L,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-131,IGI 1,Compe,igi,IGI,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-132,IGI 2,Compe,igi,IGI,Staff,0,,,Polos,Polos,0,0,PAID,PICKED_UP
+cf18-133,IGI 3,Compe,igi,IGI,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-134,IGI 4,Compe,igi,IGI,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-135,IGI 5,Compe,igi,IGI,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-136,IGI 6,Compe,igi,IGI,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-137,IGI 7,Compe,igi,IGI,Staff,1,4XL,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-138,IGI 8,Compe,igi,IGI,Staff,1,M,Pendek,Polos,Polos,0,85000,PAID,PICKED_UP
+cf18-139,IGI 9,Compe,igi,IGI,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-140,IGI 10,Compe,igi,IGI,Staff,1,S,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-141,PIC AIC,Compe,aic,AIC,PIC,1,S,Panjang,Motif,Polos,0,92000,PAID,NOT_PICKED_UP
+cf18-142,VPIC AIC,Compe,aic,AIC,VPIC,1,XS,Panjang,Motif,Motif,1,104000,PAID,NOT_PICKED_UP
+cf18-143,AIC 1,Compe,aic,AIC,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-144,AIC 2,Compe,aic,AIC,Staff,1,2XL,Pendek,Polos,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-145,AIC 3,Compe,aic,AIC,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-146,AIC 4,Compe,aic,AIC,Staff,1,L,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-147,AIC 5,Compe,aic,AIC,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-148,AIC 6,Compe,aic,AIC,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-149,AIC 7,Compe,aic,AIC,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-150,AIC 8,Compe,aic,AIC,Staff,1,S,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-151,AIC 9,Compe,aic,AIC,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-152,AIC 10,Compe,aic,AIC,Staff,1,XS,Panjang,Motif,Polos,0,92000,PAID,NOT_PICKED_UP
+cf18-153,AIC 11,Compe,aic,AIC,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-154,AIC 12,Compe,aic,AIC,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-155,AIC 13,Compe,aic,AIC,Staff,1,XL,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-156,PIC DAD,Compe,dad,DAD,PIC,1,XS,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-157,VPIC DAD,Compe,dad,DAD,VPIC,1,XL,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-158,DAD 1,Compe,dad,DAD,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-159,DAD 2,Compe,dad,DAD,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-160,DAD 3,Compe,dad,DAD,Staff,1,XL,Panjang,Motif,Polos,0,92000,PAID,NOT_PICKED_UP
+cf18-161,DAD 4,Compe,dad,DAD,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-162,DAD 5,Compe,dad,DAD,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-163,DAD 6,Compe,dad,DAD,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-164,DAD 7,Compe,dad,DAD,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-165,DAD 8,Compe,dad,DAD,Staff,1,L,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-166,DAD 9,Compe,dad,DAD,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-167,DAD 10,Compe,dad,DAD,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-168,DAD 11,Compe,dad,DAD,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-169,DAD 12,Compe,dad,DAD,Staff,1,L,Panjang,Motif,Polos,0,92000,PAID,NOT_PICKED_UP
+cf18-170,DAD 13,Compe,dad,DAD,Staff,1,XL,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-171,DAD 14,Compe,dad,DAD,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-172,DAD 15,Compe,dad,DAD,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-173,DAD 16,Compe,dad,DAD,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-174,DAD 17,Compe,dad,DAD,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-175,DAD 18,Compe,dad,DAD,Staff,0,,,,,0,0,PAID,NOT_PICKED_UP
+cf18-176,DAD 19,Compe,dad,DAD,Staff,0,,,,,0,0,PAID,NOT_PICKED_UP
+cf18-177,PIC Decor,Creative,decor,Decor,PIC,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-178,VPIC Decor,Creative,decor,Decor,VPIC,1,M,Panjang,Motif,Motif,1,104000,PAID,NOT_PICKED_UP
+cf18-179,Decor 1,Creative,decor,Decor,Staff,1,L,Panjang,Motif,Motif,0,92000,PENDING_VERIFICATION,NOT_PICKED_UP
+cf18-180,Decor 2,Creative,decor,Decor,Staff,1,2XL,Pendek,Polos,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-181,Decor 3,Creative,decor,Decor,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-182,Decor 4,Creative,decor,Decor,Staff,1,M,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-183,Decor 5,Creative,decor,Decor,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-184,Decor 6,Creative,decor,Decor,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-185,Decor 7,Creative,decor,Decor,Staff,1,S,Panjang,Motif,Polos,0,92000,PAID,NOT_PICKED_UP
+cf18-186,Decor 8,Creative,decor,Decor,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-187,Decor 9,Creative,decor,Decor,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-188,Decor 10,Creative,decor,Decor,Staff,1,XS,Pendek,Polos,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-189,Decor 11,Creative,decor,Decor,Staff,1,2XL,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-190,Decor 12,Creative,decor,Decor,Staff,1,XL,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-191,Decor 13,Creative,decor,Decor,Staff,1,3XL,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-192,PIC DnA,Creative,dna,DnA,PIC,1,M,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-193,VPIC DnA,Creative,dna,DnA,VPIC,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-194,DnA 1,Creative,dna,DnA,Staff,1,4XL,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-195,DnA 2,Creative,dna,DnA,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-196,DnA 3,Creative,dna,DnA,Staff,1,XL,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-197,DnA 4,Creative,dna,DnA,Staff,1,L,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-198,PIC VisDes,Creative,visdes,VisDes,PIC,1,L,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-199,VPIC VisDes,Creative,visdes,VisDes,VPIC,1,S,Pendek,Polos,Polos,0,85000,PAID,PICKED_UP
+cf18-200,VisDes 1,Creative,visdes,VisDes,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-201,VisDes 2,Creative,visdes,VisDes,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-202,VisDes 3,Creative,visdes,VisDes,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-203,VisDes 4,Creative,visdes,VisDes,Staff,1,5XL,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-204,VisDes 5,Creative,visdes,VisDes,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-205,VisDes 6,Creative,visdes,VisDes,Staff,1,2XL,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-206,VisDes 7,Creative,visdes,VisDes,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-207,VisDes 8,Creative,visdes,VisDes,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-208,VisDes 9,Creative,visdes,VisDes,Staff,1,M,Pendek,Polos,Polos,0,85000,PAID,PICKED_UP
+cf18-209,VisDes 10,Creative,visdes,VisDes,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-210,VisDes 11,Creative,visdes,VisDes,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-211,PIC PG,Event,pg,PG,PIC,1,XS,Panjang,Motif,Motif,1,104000,PAID,NOT_PICKED_UP
+cf18-212,VPIC PG,Event,pg,PG,VPIC,1,XS,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-213,PG 1,Event,pg,PG,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-214,PG 2,Event,pg,PG,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-215,PG 3,Event,pg,PG,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-216,PG 4,Event,pg,PG,Staff,1,M,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-217,PG 5,Event,pg,PG,Staff,1,XL,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-218,PG 6,Event,pg,PG,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-219,PG 7,Event,pg,PG,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-220,PG 8,Event,pg,PG,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-221,PG 9,Event,pg,PG,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-222,PG 10,Event,pg,PG,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-223,PG 11,Event,pg,PG,Staff,1,L,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-224,PG 12,Event,pg,PG,Staff,1,S,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-225,PIC Seminar,Event,seminar,Seminar,PIC,1,M,Panjang,Motif,Motif,0,92000,PAID,NOT_PICKED_UP
+cf18-226,VPIC Seminar,Event,seminar,Seminar,VPIC,1,XL,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-227,Seminar 1,Event,seminar,Seminar,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-228,Seminar 2,Event,seminar,Seminar,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-229,Seminar 3,Event,seminar,Seminar,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-230,Seminar 4,Event,seminar,Seminar,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-231,Seminar 5,Event,seminar,Seminar,Staff,1,XL,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-232,Seminar 6,Event,seminar,Seminar,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-233,Seminar 7,Event,seminar,Seminar,Staff,1,L,Pendek,Polos,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-234,Seminar 8,Event,seminar,Seminar,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-235,Seminar 9,Event,seminar,Seminar,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-236,Seminar 10,Event,seminar,Seminar,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-237,Seminar 11,Event,seminar,Seminar,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-238,PIC Stage,Event,stage,Stage,PIC,1,XS,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-239,VPIC Stage,Event,stage,Stage,VPIC,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-240,Stage 1,Event,stage,Stage,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-241,Stage 2,Event,stage,Stage,Staff,1,L,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-242,Stage 3,Event,stage,Stage,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-243,Stage 4,Event,stage,Stage,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-244,Stage 5,Event,stage,Stage,Staff,1,S,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-245,Stage 6,Event,stage,Stage,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-246,Stage 7,Event,stage,Stage,Staff,1,S,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-247,Stage 8,Event,stage,Stage,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-248,Stage 9,Event,stage,Stage,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-249,Stage 10,Event,stage,Stage,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-250,PIC EC,Finance,ec,EC,PIC,1,L,Pendek,Polos,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-251,PIC IC,Finance,ic,IC,PIC,1,M,Panjang,Motif,Motif,0,92000,PAID,NOT_PICKED_UP
+cf18-252,PIC JOFM,Finance,jofm,JOFM,PIC,1,M,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-253,PIC BusDev,Finance,busdev,BusDev,PIC,1,S,Panjang,Motif,Motif,1,104000,PAID,NOT_PICKED_UP
+cf18-254,VPIC BusDev,Finance,busdev,BusDev,VPIC,1,XS,Panjang,Polos,Polos,0,92000,PAID,NOT_PICKED_UP
+cf18-255,BusDev 1,Finance,busdev,BusDev,Staff,1,XL,Panjang,Motif,Polos,0,92000,PAID,NOT_PICKED_UP
+cf18-256,BusDev 2,Finance,busdev,BusDev,Staff,1,S,Panjang,Polos,Polos,0,92000,PAID,NOT_PICKED_UP
+cf18-257,BusDev 3,Finance,busdev,BusDev,Staff,1,M,Panjang,Motif,Motif,0,92000,PAID,NOT_PICKED_UP
+cf18-258,BusDev 4,Finance,busdev,BusDev,Staff,1,XL,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-259,BusDev 5,Finance,busdev,BusDev,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-260,BusDev 6,Finance,busdev,BusDev,Staff,1,L,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-261,BusDev 7,Finance,busdev,BusDev,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-262,BusDev 8,Finance,busdev,BusDev,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-263,BusDev 9,Finance,busdev,BusDev,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-264,HR Acad 1,HR,hr-acad,HR Acad,BPH,1,S,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-265,HR Acad 2,HR,hr-acad,HR Acad,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-266,HR Acad 3,HR,hr-acad,HR Acad,Staff,1,S,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-267,HR Acad 4,HR,hr-acad,HR Acad,Staff,1,L,Panjang,Motif,Motif,0,92000,PAID,NOT_PICKED_UP
+cf18-268,HR Acad 5,HR,hr-acad,HR Acad,Staff,1,XL,Panjang,Motif,Motif,0,92000,PAID,NOT_PICKED_UP
+cf18-269,HR Compe 1,HR,hr-compe,HR Compe,BPH,1,XS,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-270,HR Compe 2,HR,hr-compe,HR Compe,Staff,1,2XL,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-271,HR Compe 3,HR,hr-compe,HR Compe,Staff,1,S,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-272,HR Compe 4,HR,hr-compe,HR Compe,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-273,HR Compe 5,HR,hr-compe,HR Compe,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-274,HR Compe 6,HR,hr-compe,HR Compe,Staff,1,3XL,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-275,HR Compe 7,HR,hr-compe,HR Compe,Staff,1,L,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-276,HR Event 1,HR,hr-event,HR Event,BPH,1,XL,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-277,HR Event 2,HR,hr-event,HR Event,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-278,HR Event 3,HR,hr-event,HR Event,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-279,HR Event 4,HR,hr-event,HR Event,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-280,HR Creative 1,HR,hr-creative,HR Creative,BPH,1,M,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-281,HR Creative 2,HR,hr-creative,HR Creative,Staff,1,S,Panjang,Motif,Motif,0,92000,PAID,PICKED_UP
+cf18-282,HR Creative 3,HR,hr-creative,HR Creative,Staff,1,S,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-283,HR Creative 4,HR,hr-creative,HR Creative,Staff,1,XL,Panjang,Polos,Polos,0,92000,PAID,NOT_PICKED_UP
+cf18-284,HR Marketing 1,HR,hr-marketing,HR Marketing,BPH,1,M,Pendek,Polos,Polos,0,85000,PAID,PICKED_UP
+cf18-285,HR Marketing 2,HR,hr-marketing,HR Marketing,Staff,1,XL,Pendek,Polos,Polos,0,85000,PAID,PICKED_UP
+cf18-286,HR Marketing 3,HR,hr-marketing,HR Marketing,Staff,1,XS,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-287,HR Partnership 1,HR,hr-partnership,HR Partnership,BPH,1,M,Pendek,Polos,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-288,HR Partnership 2,HR,hr-partnership,HR Partnership,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-289,HR Finance 1,HR,hr-finance,HR Finance,BPH,1,L,Pendek,Polos,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-290,HR Ope 1,HR,hr-ope,HR Ope,BPH,1,M,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-291,HR Ope 2,HR,hr-ope,HR Ope,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-292,HR Ope 3,HR,hr-ope,HR Ope,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-293,HR IT Dev 1,HR,hr-it-dev,HR IT Dev,BPH,0,,,,,0,0,PAID,NOT_PICKED_UP
+cf18-294,HR IT Dev 2,HR,hr-it-dev,HR IT Dev,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-295,PIC Software Engineering,IT Dev,software-engineering,Software Engineering,PIC,1,XL,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-296,VPIC Software Engineering,IT Dev,software-engineering,Software Engineering,VPIC,0,,,Polos,Polos,0,0,PAID,PICKED_UP
+cf18-297,VPIC Software Engineering 2,IT Dev,software-engineering,Software Engineering,VPIC,1,4XL,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-298,Software Engineering 1,IT Dev,software-engineering,Software Engineering,Staff,1,L,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-299,Software Engineering 2,IT Dev,software-engineering,Software Engineering,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-300,Software Engineering 3,IT Dev,software-engineering,Software Engineering,Staff,1,XL,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-301,Software Engineering 4,IT Dev,software-engineering,Software Engineering,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-302,Software Engineering 5,IT Dev,software-engineering,Software Engineering,Staff,1,L,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-303,Software Engineering 6,IT Dev,software-engineering,Software Engineering,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-304,Software Engineering 7,IT Dev,software-engineering,Software Engineering,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-305,Software Engineering 8,IT Dev,software-engineering,Software Engineering,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-306,Software Engineering 9,IT Dev,software-engineering,Software Engineering,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-307,PIC UI/UX,IT Dev,ui-ux,UI/UX,PIC,1,L,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-308,VPIC UI/UX,IT Dev,ui-ux,UI/UX,VPIC,1,L,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-309,UI/UX 1,IT Dev,ui-ux,UI/UX,Staff,0,,,Polos,Polos,0,0,PAID,PICKED_UP
+cf18-310,UI/UX 2,IT Dev,ui-ux,UI/UX,Staff,0,,,Polos,Polos,0,0,PAID,PICKED_UP
+cf18-311,UI/UX 3,IT Dev,ui-ux,UI/UX,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-312,UI/UX 4,IT Dev,ui-ux,UI/UX,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-313,UI/UX 5,IT Dev,ui-ux,UI/UX,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-314,UI/UX 6,IT Dev,ui-ux,UI/UX,Staff,1,L,Panjang,Motif,Polos,0,92000,PAID,PICKED_UP
+cf18-315,UI/UX 7,IT Dev,ui-ux,UI/UX,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-316,UI/UX 8,IT Dev,ui-ux,UI/UX,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-317,UI/UX 9,IT Dev,ui-ux,UI/UX,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-318,UI/UX 10,IT Dev,ui-ux,UI/UX,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-319,UI/UX 11,IT Dev,ui-ux,UI/UX,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-320,PIC DGM,Marketing,dgm,DGM,PIC,1,XL,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-321,VPIC DGM,Marketing,dgm,DGM,VPIC,1,S,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-322,DGM 1,Marketing,dgm,DGM,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-323,DGM 2,Marketing,dgm,DGM,Staff,1,M,Pendek,Polos,Polos,0,85000,PENDING_VERIFICATION,NOT_PICKED_UP
+cf18-324,DGM 3,Marketing,dgm,DGM,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-325,DGM 4,Marketing,dgm,DGM,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-326,DGM 5,Marketing,dgm,DGM,Staff,1,4XL,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-327,DGM 6,Marketing,dgm,DGM,Staff,1,S,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-328,DGM 7,Marketing,dgm,DGM,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-329,DGM 8,Marketing,dgm,DGM,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-330,DGM 9,Marketing,dgm,DGM,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-331,DGM 10,Marketing,dgm,DGM,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-332,PIC Direct Marketing,Marketing,direct-marketing,Direct Marketing,PIC,1,2XL,Pendek,Polos,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-333,VPIC Direct Marketing,Marketing,direct-marketing,Direct Marketing,VPIC,1,XL,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-334,Direct Marketing 1,Marketing,direct-marketing,Direct Marketing,Staff,1,L,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-335,Direct Marketing 2,Marketing,direct-marketing,Direct Marketing,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-336,Direct Marketing 3,Marketing,direct-marketing,Direct Marketing,Staff,1,L,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-337,Direct Marketing 4,Marketing,direct-marketing,Direct Marketing,Staff,1,XS,Panjang,Polos,Polos,0,92000,PAID,NOT_PICKED_UP
+cf18-338,Direct Marketing 5,Marketing,direct-marketing,Direct Marketing,Staff,1,S,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-339,Direct Marketing 6,Marketing,direct-marketing,Direct Marketing,Staff,0,,,,,0,0,PAID,NOT_PICKED_UP
+cf18-340,Direct Marketing 7,Marketing,direct-marketing,Direct Marketing,Staff,1,2XL,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-341,PIC Editorial Marketing,Marketing,editorial-marketing,Editorial Marketing,PIC,1,M,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-342,VPIC Editorial Marketing,Marketing,editorial-marketing,Editorial Marketing,VPIC,1,M,Pendek,Polos,Polos,0,85000,PAID,PICKED_UP
+cf18-343,Editorial Marketing 1,Marketing,editorial-marketing,Editorial Marketing,Staff,1,XL,Panjang,Motif,Polos,0,92000,PAID,NOT_PICKED_UP
+cf18-344,Editorial Marketing 2,Marketing,editorial-marketing,Editorial Marketing,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-345,Editorial Marketing 3,Marketing,editorial-marketing,Editorial Marketing,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-346,Editorial Marketing 4,Marketing,editorial-marketing,Editorial Marketing,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-347,Editorial Marketing 5,Marketing,editorial-marketing,Editorial Marketing,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-348,Editorial Marketing 6,Marketing,editorial-marketing,Editorial Marketing,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-349,Editorial Marketing 7,Marketing,editorial-marketing,Editorial Marketing,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-350,Editorial Marketing 8,Marketing,editorial-marketing,Editorial Marketing,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-351,PIC MedPar,Partnership,medpar,MedPar,PIC,1,M,Pendek,Polos,Polos,0,85000,PAID,PICKED_UP
+cf18-352,VPIC MedPar,Partnership,medpar,MedPar,VPIC,1,XL,Pendek,Motif,Motif,1,97000,PAID,PICKED_UP
+cf18-353,MedPar 1,Partnership,medpar,MedPar,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-354,MedPar 2,Partnership,medpar,MedPar,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-355,MedPar 3,Partnership,medpar,MedPar,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-356,MedPar 4,Partnership,medpar,MedPar,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-357,MedPar 5,Partnership,medpar,MedPar,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-358,MedPar 6,Partnership,medpar,MedPar,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-359,MedPar 7,Partnership,medpar,MedPar,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-360,PIC Sponsor,Partnership,sponsor,Sponsor,PIC,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-361,VPIC Sponsor,Partnership,sponsor,Sponsor,VPIC,1,2XL,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-362,Sponsor 1,Partnership,sponsor,Sponsor,Staff,1,M,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-363,Sponsor 2,Partnership,sponsor,Sponsor,Staff,1,S,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-364,Sponsor 3,Partnership,sponsor,Sponsor,Staff,0,,,Motif,Polos,0,0,PAID,PICKED_UP
+cf18-365,Sponsor 4,Partnership,sponsor,Sponsor,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-366,Sponsor 5,Partnership,sponsor,Sponsor,Staff,0,,,Polos,Polos,0,0,PAID,PICKED_UP
+cf18-367,Sponsor 6,Partnership,sponsor,Sponsor,Staff,0,,,Polos,Polos,0,0,PAID,PICKED_UP
+cf18-368,Sponsor 7,Partnership,sponsor,Sponsor,Staff,0,,,Motif,Motif,0,0,PAID,PICKED_UP
+cf18-369,Sponsor 8,Partnership,sponsor,Sponsor,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-370,PIC EnS,Ope,ens,EnS,PIC,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-371,VPIC EnS,Ope,ens,EnS,VPIC,1,M,Pendek,Motif,Polos,0,85000,PAID,NOT_PICKED_UP
+cf18-372,EnS 1,Ope,ens,EnS,Staff,1,M,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-373,EnS 2,Ope,ens,EnS,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-374,EnS 3,Ope,ens,EnS,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-375,EnS 4,Ope,ens,EnS,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-376,EnS 5,Ope,ens,EnS,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-377,EnS 6,Ope,ens,EnS,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-378,EnS 7,Ope,ens,EnS,Staff,1,2XL,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-379,EnS 8,Ope,ens,EnS,Staff,0,,,Motif,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-380,EnS 9,Ope,ens,EnS,Staff,1,L,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-381,EnS 10,Ope,ens,EnS,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-382,PIC FnB,Ope,fnb,FnB,PIC,1,M,Pendek,Motif,Polos,0,85000,PAID,PICKED_UP
+cf18-383,VPIC FnB,Ope,fnb,FnB,VPIC,1,S,Pendek,Motif,Motif,0,85000,PAID,PICKED_UP
+cf18-384,FnB 1,Ope,fnb,FnB,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-385,FnB 2,Ope,fnb,FnB,Staff,0,,,Motif,Motif,0,0,PAID,NOT_PICKED_UP
+cf18-386,FnB 3,Ope,fnb,FnB,Staff,1,M,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-387,FnB 4,Ope,fnb,FnB,Staff,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-388,FnB 5,Ope,fnb,FnB,Staff,1,5XL,Panjang,Motif,Polos,0,92000,PAID,NOT_PICKED_UP
+cf18-389,PIC TnV,Ope,tnv,TnV,PIC,1,L,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-390,VPIC TnV,Ope,tnv,TnV,VPIC,1,S,Pendek,Motif,Motif,1,97000,PAID,NOT_PICKED_UP
+cf18-391,TnV 1,Ope,tnv,TnV,Staff,1,XS,Pendek,Motif,Motif,0,85000,PAID,NOT_PICKED_UP
+cf18-392,TnV 2,Ope,tnv,TnV,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP
+cf18-393,TnV 3,Ope,tnv,TnV,Staff,0,,,Polos,Polos,0,0,PAID,NOT_PICKED_UP

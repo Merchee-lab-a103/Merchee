@@ -53,6 +53,10 @@ dc_demo run --rm seed-demo && dc_demo up -d app
 ```
 
 Service `seed-demo` menunggu migrasi dan inisialisasi bucket selesai.
+Seed ini membuat PO **COMPFEST 18 · Rekap** dan **COMPFEST 18 · Checkout** dari
+`scripts/products.csv`, `scripts/divisions.csv`, dan `scripts/orders.csv`.
+Buka PO Rekap dari dashboard PIC Demo atau masuk sebagai Pembeli Demo untuk
+membuat pesanan baru di PO Checkout.
 Perintah di atas memulai app setelah seed berhasil. Di lokal, siapkan
 database `merchee_demo` dan storage privat, jalankan
 `bunx --bun prisma migrate deploy --config prisma7.config.ts`, lalu
@@ -62,11 +66,13 @@ set `MERCHEE_PAYMENT_PROOF_DIR` ke direktori absolut khusus demo.
 Seed ulang mempertahankan perubahan reviewer dan menambahkan fixture Vendor
 yang belum ada. Untuk reset ketiga peran, tutup trafik dan jalankan
 `bun run reset:demo /etc/merchee/demo.env` dari repo dengan file env demo aktif.
-Gunakan file env baru yang dicetak untuk perintah Compose berikutnya. Reset
-menyimpan volume dan bucket sebelumnya. Untuk rollback, hentikan app demo,
+Reset membangun image aplikasi, seed, dan migrator dari checkout saat ini
+sebelum menghentikan demo. Gunakan file env baru yang dicetak untuk perintah
+Compose berikutnya. Reset menyimpan image, volume, dan bucket sebelumnya.
+Untuk rollback, hentikan app demo,
 aktifkan kembali database dengan file env sebelumnya, jalankan ulang
 `storage-init` dengan file tersebut, lalu mulai kembali app dan worker demo
-yang sebelumnya aktif. Tenggat dimulai kembali dari tanggal seed baru.
+yang sebelumnya aktif. Jadwal kedua PO mengikuti tanggal di seed COMPFEST.
 
 ## Deploy produksi
 

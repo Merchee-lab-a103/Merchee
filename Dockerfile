@@ -53,6 +53,7 @@ COPY --from=builder --chown=bun:bun /app/.next/static ./.next/static
 COPY --from=builder --chown=bun:bun /app/close-expired-pos.js ./
 COPY --from=builder --chown=bun:bun /app/import-payment-proofs.js ./
 COPY --from=builder --chown=bun:bun /app/seed-demo.js ./
+COPY --from=builder --chown=bun:bun /app/scripts/products.csv /app/scripts/orders.csv /app/scripts/divisions.csv ./scripts/
 
 USER bun
 

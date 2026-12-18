@@ -1,0 +1,6 @@
+product_id,name,base_price,variant_type,variant_options,price_note
+kaos,Kaos,85000,Ukuran,XS|S|M|L|XL|2XL|3XL|4XL|5XL,
+kaos,Kaos,85000,Lengan,Pendek|Panjang,Panjang +7000
+lanyard,Lanyard,0,Desain,Motif|Polos,"jatah panitia, tidak dijual"
+cardholder,Cardholder,0,Desain,Motif|Polos,"jatah panitia, tidak dijual"
+sticker-set,Sticker Set,12000,,,
