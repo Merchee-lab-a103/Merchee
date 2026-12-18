@@ -92,7 +92,7 @@ test("harga per pcs mengikuti tingkat jumlah", () => {
   );
 });
 
-test("vendor yang tidak sanggup jumlah atau tanggal tidak ditampilkan", () => {
+test("vendor yang tidak sanggup tetap tampil di bawah dengan alasannya", () => {
   const vendors = [
     vendor("minimal", {
       items: [{ name: "Kaos", minimum: 150, price: 60_000, days: 5 }],
@@ -106,20 +106,36 @@ test("vendor yang tidak sanggup jumlah atau tanggal tidak ditampilkan", () => {
     }),
     vendor("sanggup"),
   ];
-  assert.deepEqual(ids(vendors, filters({ before: "2026-12-10" })), [
-    "sanggup",
-  ]);
-  // Tanpa jumlah dan tanggal: semua vendor kaos tampil.
+  const rows = directoryRows(vendors, filters({ before: "2026-12-10" }));
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.unmet]),
+    [
+      ["sanggup", []],
+      ["lambat", ["date"]],
+      ["minimal", ["minimum"]],
+      ["kapasitas", ["capacity"]],
+    ],
+  );
+  // Di bawah minimal tetap ada harga: tingkat terendah.
+  assert.equal(rows[2].price, 60_000);
+  // Tanpa jumlah dan tanggal: semua vendor kaos sanggup.
   assert.deepEqual(
     ids(vendors, filters({ quantity: null, before: null })).sort(),
     ["kapasitas", "lambat", "minimal", "sanggup"],
   );
-  // Vendor terpilih tetap tampil.
+  assert.ok(
+    directoryRows(vendors, filters({ quantity: null, before: null })).every(
+      (r) => !r.unmet.length,
+    ),
+  );
+  // Vendor terpilih tidak pernah dianggap tidak sanggup.
   vendors[1].selected = true;
-  assert.deepEqual(ids(vendors, filters({ before: "2026-12-10" })), [
-    "kapasitas",
-    "sanggup",
-  ]);
+  assert.deepEqual(
+    directoryRows(vendors, filters({ before: "2026-12-10" }))
+      .filter((r) => !r.unmet.length)
+      .map((r) => r.id),
+    ["kapasitas", "sanggup"],
+  );
 });
 
 test("penawaran vendor menggantikan harga mulai dan tanggal", () => {

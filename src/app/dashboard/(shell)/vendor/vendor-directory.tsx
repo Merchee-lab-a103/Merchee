@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { CheckIcon, FileTextIcon, SearchIcon, StarIcon } from "lucide-react";
 
 import { DateField } from "@/components/date-field";
+import { ReasonTip } from "@/components/help-tip";
 import { LoadError } from "@/components/load-failed";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -34,6 +35,7 @@ import {
   itemNames,
   shiftDate,
   tierNote,
+  type Unmet,
   type VendorRow,
   type VendorSort,
 } from "@/lib/vendor-directory";
@@ -189,11 +191,13 @@ function Directory({
         </span>
       );
     const size = mobile ? "default" : "sm";
+    const reason = unmetReason(row);
     if (state === "SENT")
-      return (
+      return withReason(
+        reason,
         <Button
           size={size}
-          disabled={busy !== null}
+          disabled={busy !== null || Boolean(reason)}
           onClick={() =>
             void run(
               row,
@@ -205,13 +209,17 @@ function Directory({
           className="w-fit"
         >
           {busy === row.id ? "Memilih…" : "Pilih vendor"}
-        </Button>
+        </Button>,
       );
-    return (
+    return withReason(
+      reason ??
+        (canRequest
+          ? null
+          : "Isi jumlah dan tanggal sampai untuk minta penawaran."),
       <Button
         size={size}
         variant={mobile ? "default" : "outline"}
-        disabled={busy !== null || !canRequest}
+        disabled={busy !== null || !canRequest || Boolean(reason)}
         onClick={() =>
           void run(
             row,
@@ -228,8 +236,19 @@ function Directory({
         className={cn("w-fit", !mobile && "text-accent-foreground")}
       >
         {busy === row.id ? "Mengirim…" : "Minta penawaran"}
-      </Button>
+      </Button>,
     );
+  }
+
+  /** Alasan vendor tidak bisa dipilih atau dimintai penawaran. */
+  function unmetReason(row: VendorRow) {
+    if (!row.unmet.length) return null;
+    const reasons = {
+      minimum: `Minimal order ${row.minimum} pcs.`,
+      capacity: `Kapasitas vendor hanya ${row.capacity} pcs, kurang dari ${quantity} pcs.`,
+      date: `Baru bisa sampai ${shortDate(row.arrival)}.`,
+    };
+    return row.unmet.map((key) => reasons[key]).join(" ");
   }
 
   function rating(row: VendorRow, stacked = false) {
@@ -493,7 +512,7 @@ function Directory({
           <div className="bg-card flex flex-col items-center gap-2 rounded-xl border px-5.75 py-8 text-center md:rounded-none md:border-0">
             <p className="text-body-sm text-muted-foreground">
               {vendors.length
-                ? "Belum ada vendor yang sanggup. Coba ubah jumlah, tanggal, atau jenis barang."
+                ? "Belum ada vendor untuk jenis barang ini. Coba pilih jenis barang lain."
                 : "Belum ada vendor yang terdaftar di Merchee."}
             </p>
             {/* Jalan keluar supaya PIC tidak buntu: barang ini dibeli di toko saja. */}
@@ -539,11 +558,13 @@ function Directory({
                     <div className="text-label text-foreground-secondary flex flex-col items-end">
                       <span>
                         Min.{" "}
-                        <b className="text-foreground">{row.minimum} pcs</b>
+                        <b className={unmetText(row, "minimum")}>
+                          {row.minimum} pcs
+                        </b>
                       </span>
                       <span>
                         Sampai{" "}
-                        <b className="text-foreground">
+                        <b className={unmetText(row, "date")}>
                           {shortDate(row.arrival)}
                         </b>
                       </span>
@@ -567,10 +588,20 @@ function Directory({
                       {note(row)}
                     </span>
                   </div>
-                  <span className="text-body-sm text-center font-bold">
+                  <span
+                    className={cn(
+                      "text-body-sm text-center font-bold",
+                      unmetText(row, "minimum"),
+                    )}
+                  >
                     {row.minimum} pcs
                   </span>
-                  <span className="text-body-sm text-center font-bold">
+                  <span
+                    className={cn(
+                      "text-body-sm text-center font-bold",
+                      unmetText(row, "date"),
+                    )}
+                  >
                     {shortDate(row.arrival)}
                   </span>
                   {context && (
@@ -602,6 +633,14 @@ function Directory({
     </div>
   );
 }
+
+// hover disabled button dengan alasan
+function withReason(reason: string | null, button: ReactNode) {
+  return reason ? <ReasonTip reason={reason}>{button}</ReasonTip> : button;
+}
+
+const unmetText = (row: VendorRow, key: Unmet) =>
+  row.unmet.includes(key) ? "text-destructive" : "text-foreground";
 
 function VendorName({ row }: { row: VendorRow }) {
   return (

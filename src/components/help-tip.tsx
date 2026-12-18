@@ -32,13 +32,51 @@ export function HelpTip({
       >
         ?
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner sideOffset={8} className="z-50">
-          <Popover.Popup className="bg-foreground text-primary-foreground text-body-sm shadow-card-raised max-w-64 rounded-lg px-3.5 py-2.5 outline-none">
-            {children}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+      <TipPopup>{children}</TipPopup>
     </Popover.Root>
+  );
+}
+
+/**
+ * Membungkus tombol nonaktif: alasannya muncul saat di-hover di desktop, dan
+ * saat diketuk di HP. Tombol nonaktif sendiri tidak menangkap pointer.
+ */
+export function ReasonTip({
+  reason,
+  children,
+  className,
+}: {
+  reason: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Popover.Root>
+      <Popover.Trigger
+        openOnHover
+        delay={100}
+        nativeButton={false}
+        render={<span tabIndex={0} />}
+        className={cn(
+          "focus-visible:ring-ring inline-flex w-fit cursor-not-allowed rounded-full outline-none focus-visible:ring-4",
+          className,
+        )}
+      >
+        {children}
+      </Popover.Trigger>
+      <TipPopup>{reason}</TipPopup>
+    </Popover.Root>
+  );
+}
+
+function TipPopup({ children }: { children: ReactNode }) {
+  return (
+    <Popover.Portal>
+      <Popover.Positioner sideOffset={8} className="z-50">
+        <Popover.Popup className="bg-foreground text-primary-foreground text-body-sm shadow-card-raised max-w-64 rounded-lg px-3.5 py-2.5 outline-none">
+          {children}
+        </Popover.Popup>
+      </Popover.Positioner>
+    </Popover.Portal>
   );
 }
