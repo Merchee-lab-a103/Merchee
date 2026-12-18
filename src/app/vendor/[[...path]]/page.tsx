@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { getServerSession } from "@/lib/auth-session";
 import { prisma } from "@/lib/prisma";
@@ -14,6 +14,7 @@ import {
   displayLongDate,
   stateLabel,
   stateVariant,
+  type History,
   type Item,
   type ProductRule,
 } from "@/modules/vendor/model";
@@ -23,6 +24,13 @@ import { VendorShell, VendorWelcome } from "@/modules/vendor/shell";
 import { card } from "@/modules/vendor/styles";
 
 export const instant = false;
+
+/**
+ * Waktu dibuat dari id: `cuid()` Prisma = "c" + milidetik dalam base36 (8
+ * karakter). Id yang ditulis manual, mis. data demo, menghasilkan null.
+ */
+const createdAt = (id: string) =>
+  /^c[a-z0-9]{24}$/.test(id) ? parseInt(id.slice(1, 9), 36) : null;
 
 async function designFiles(items: Item[], path: string): Promise<DesignFile[]> {
   const keys = [
@@ -193,29 +201,85 @@ export default async function VendorPage({
       state: true,
       items: true,
     } as const;
-    const orderBy = [{ dueDate: "asc" as const }, { id: "asc" as const }];
-    const rows = orders
-      ? (
-          await prisma.portalVendorOrder.findMany({
-            where: { ownerId },
-            orderBy,
-          })
-        ).map(({ id, title, dueDate, state, items, ...order }) => {
-          const progress = progressOf({ state, dueDate, ...order });
-          // Vendor sudah bilang DP/pelunasan belum masuk: tinggal menunggu
-          // bukti baru dari PIC, jadi tidak perlu dijawab vendor.
-          const waiting =
-            (state === "DP" && progress.dp.status === "NOT_RECEIVED") ||
-            (state === "SHIPPED" && progress.final.status === "NOT_RECEIVED");
-          return { id, title, dueDate, state, items, waiting };
-        })
-      : (
-          await prisma.portalVendorQuote.findMany({
-            where: { ownerId },
-            orderBy,
-            select,
-          })
-        ).map((quote) => ({ ...quote, waiting: false }));
+    const rows = (
+      orders
+        ? (await prisma.portalVendorOrder.findMany({ where: { ownerId } })).map(
+            ({ id, title, dueDate, state, items, ...order }) => {
+              const progress = progressOf({ state, dueDate, ...order });
+              // Vendor sudah bilang DP/pelunasan belum masuk: tinggal menunggu
+              // bukti baru dari PIC, jadi tidak perlu dijawab vendor.
+              const waiting =
+                (state === "DP" && progress.dp.status === "NOT_RECEIVED") ||
+                (state === "SHIPPED" &&
+                  progress.final.status === "NOT_RECEIVED");
+              const history = order.history as unknown as History[];
+              const received = (
+                history.find((entry) => entry.action === "Pesanan masuk") ??
+                history[0]
+              )?.at;
+              return {
+                id,
+                title,
+                dueDate,
+                state,
+                items,
+                waiting,
+                // Dibayar penuh di depan: tidak ada pelunasan, jadi pesanan
+                // berhenti di Dikirim dan tidak pernah jadi Lunas.
+                finished:
+                  state === "DONE" ||
+                  state === "REJECTED" ||
+                  (state === "SHIPPED" && progress.final.status === "NONE"),
+                at: createdAt(id) ?? (received ? Date.parse(received) : 0),
+              };
+            },
+          )
+        : (
+            await prisma.portalVendorQuote.findMany({
+              where: { ownerId },
+              select,
+            })
+          ).map((quote) => ({
+            ...quote,
+            waiting: false,
+            finished: quote.state !== "OPEN",
+            at: createdAt(quote.id) ?? 0,
+          }))
+    ).sort((a, b) => b.at - a.at);
+    // Pesanan selesai/ditolak dan penawaran yang sudah dijawab dilipat di bawah.
+    const finished = rows.filter((row) => row.finished);
+    const active = rows.filter((row) => !row.finished);
+    const list = (items: typeof rows) => (
+      <ul className="grid gap-3">
+        {items.map((row) => (
+          <li key={row.id}>
+            <Link
+              href={`/vendor/${section}/${row.id}`}
+              className={`${card} hover:border-primary flex flex-wrap items-center justify-between gap-3`}
+            >
+              <div className="min-w-0">
+                <strong className="text-h6 wrap-break-word">{row.title}</strong>
+                <p className="text-muted-foreground text-label">
+                  {(row.items as unknown as Item[]).reduce(
+                    (sum, item) => sum + item.qty,
+                    0,
+                  )}{" "}
+                  pcs · Sampai sebelum {displayLongDate(row.dueDate)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <Badge
+                  variant={row.waiting ? "outline" : stateVariant(row.state)}
+                >
+                  {row.waiting ? "Menunggu bukti baru" : stateLabel(row.state)}
+                </Badge>
+                <ChevronRightIcon className="size-4" aria-hidden="true" />
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    );
     content = (
       <>
         <VendorHeading title={orders ? "Pesanan" : "Penawaran"} />
@@ -224,41 +288,24 @@ export default async function VendorPage({
             {orders ? "Belum ada pesanan." : "Belum ada permintaan penawaran."}
           </p>
         ) : (
-          <ul className="grid gap-3">
-            {rows.map((row) => (
-              <li key={row.id}>
-                <Link
-                  href={`/vendor/${section}/${row.id}`}
-                  className={`${card} hover:border-primary flex flex-wrap items-center justify-between gap-3`}
-                >
-                  <div className="min-w-0">
-                    <strong className="text-h6 wrap-break-word">
-                      {row.title}
-                    </strong>
-                    <p className="text-muted-foreground text-label">
-                      {(row.items as unknown as Item[]).reduce(
-                        (sum, item) => sum + item.qty,
-                        0,
-                      )}{" "}
-                      pcs · Sampai sebelum {displayLongDate(row.dueDate)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <Badge
-                      variant={
-                        row.waiting ? "outline" : stateVariant(row.state)
-                      }
-                    >
-                      {row.waiting
-                        ? "Menunggu bukti baru"
-                        : stateLabel(row.state)}
-                    </Badge>
-                    <ChevronRightIcon className="size-4" aria-hidden="true" />
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <div className="grid gap-5">
+            {active.length > 0 && list(active)}
+            {finished.length > 0 && (
+              <details open={!active.length} className="group">
+                <summary className="text-muted-foreground text-label flex cursor-pointer list-none items-center gap-3 font-semibold [&::-webkit-details-marker]:hidden">
+                  <span className="flex items-center gap-1.5 whitespace-nowrap">
+                    Selesai ({finished.length})
+                    <ChevronDownIcon
+                      className="size-4 transition-transform group-open:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className="bg-border h-px flex-1" />
+                </summary>
+                <div className="mt-3">{list(finished)}</div>
+              </details>
+            )}
+          </div>
         )}
       </>
     );
